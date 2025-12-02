@@ -1,0 +1,70 @@
+{
+  "$schema": "https://raw.githubusercontent.com/grafana/grafana/main/docs/sources/developers/plugins/plugin.schema.json",
+  "type": "app",
+  "name": "Ertis-Opentwinsv20-App",
+  "id": "ertis-ertisopentwinsv20-app",
+  "info": {
+    "keywords": ["app"],
+    "description": "",
+    "author": {
+      "name": "Ertis"
+    },
+    "logos": {
+      "small": "img/logo.svg",
+      "large": "img/logo.svg"
+    },
+    "screenshots": [],
+    "version": "%VERSION%",
+    "updated": "%TODAY%"
+  },
+  "includes": [
+    {
+      
+      "type": "page",
+      "name": "Opentwinsv2",
+      "path": "/a/ertis-ertisopentwinsv20-app/opentwinsv2",
+      "addToNav": true,
+      "defaultNav": false,
+      "component": "MainPage"
+      
+    },
+    {
+      "type": "page",
+      "icon": "cog",
+      "name": "Configuration",
+      "path": "/plugins/ertis-ertisopentwinsv20-app",
+      "role": "Admin",
+      "addToNav": true
+    },
+    {
+      "name": "Twins",
+      "path": "/twins",
+      "component": "TwinsPage"
+    },
+    {
+      "name": "Things",
+      "path": "/things",
+      "component": "ThingsPage"
+    },
+    {
+      "name": "Things",
+      "path": "/twinform",
+      "title": "Create Twin",
+      "component": "TwinForm"
+    }
+  ],
+"routes": [
+    {
+      "path": "things/*",
+      "url": "{{ .JsonData.apiUrlThings }}"
+    },
+    {
+      "path": "twins/*",
+      "url": "{{ .JsonData.apiUrlTwins }}"
+    }
+  ],
+  "dependencies": {
+    "grafanaDependency": ">=10.4.0",
+    "plugins": []
+  }
+}
