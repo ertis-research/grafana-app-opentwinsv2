@@ -18,6 +18,7 @@ function App(props: AppRootProps) {
   return (
     <Routes>
       <Route path={ROUTES.MainPage} element={<MainPage />} />
+      
       <Route path={ROUTES.TwinsPage} element={<TwinsPage />} />
       <Route path={ROUTES.ThingsPage} element={<ThingsPage />} />
 
