@@ -48,9 +48,9 @@
     },
     {
       "name": "Things",
-      "path": "/twinform",
-      "title": "Create Twin",
-      "component": "TwinForm"
+      "path": "/thingform",
+      "title": "Create Thing",
+      "component": "ThingForm"
     }
   ],
 "routes": [

@@ -1,13 +1,13 @@
 import React from 'react';
 import { useForm, useFieldArray } from 'react-hook-form';
-import { Field, Input, Button, Collapse, TextArea, Stack, Switch, RadioButtonGroup,CodeEditor } from '@grafana/ui';
+import { Field, Input, Button, Collapse, TextArea, Stack, Switch, RadioButtonGroup } from '@grafana/ui';
 import { PluginPage } from '@grafana/runtime';
-import { createOrUpdateTwinService } from "../../services/ThingsService";
+import { createOrUpdateThingService } from "../../services/ThingsService";
 
 import { FormData, TypeSelectProps } from "../types/typesForm"
 import { CodeEditorField } from "../types/CodeEditorField"
 
-export function TwinsForm() {
+export function ThingsForm() {
   const { control, handleSubmit, watch, setValue, getValues } = useForm<FormData>({
     defaultValues: {
       "@context": "",
@@ -23,7 +23,6 @@ export function TwinsForm() {
     },
   });
 
-  // Abrir seccion de la propiedad
   const [openSection, setOpenSection] = React.useState<string | null>(null);
   // Tabs
   const [selectedTab, setSelectedTab] = React.useState("form");
@@ -52,13 +51,13 @@ export function TwinsForm() {
     try {
       console.log("Enviando al backend:", data);
 
-      const result = await createOrUpdateTwinService(data);
+      const result = await createOrUpdateThingService(data);
 
       console.log("Respuesta del backend:", result);
 
-      alert("Twin creado correctamente");
+      alert("Thing creado correctamente");
     } catch (error) {
-      console.error("Error enviando el Twin:", error);
+      console.error("Error enviando el Thing:", error);
       alert("Error al enviar.");
     }
   };
@@ -66,7 +65,6 @@ export function TwinsForm() {
 
 
 
-  // Comprobar si se envia bien el json manual
   const handleManualJsonSubmit = () => {
     try {
       setJsonError(null);
@@ -184,7 +182,7 @@ export function TwinsForm() {
   return (
     <PluginPage>
       <Stack gap={3} direction="column">
-        <h2>Create new Twin</h2>
+        <h2>Create new Thing</h2>
 
         {/* Tabs */}
         <RadioButtonGroup
@@ -210,7 +208,7 @@ export function TwinsForm() {
                       <Field label="@context" required>
                         <Input
                           value={getValues("@context") || ""}
-                          onChange={(e: React.ChangeEvent<HTMLInputElement>) => //El visual da error con esto, asi que esto elimina el error y hace que TypeScript sepa que e.target es un input.
+                          onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
                             setValue("@context", e.target.value)
                           }
                         />
@@ -547,7 +545,7 @@ export function TwinsForm() {
                               <Input
                                 value={current["otv2:event"] ?? ""}
                                 onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                                  setValue(`otv2:subscribedEvents.${index}.["otv2:event"]`, e.target.value)
+                                  setValue(`otv2:subscribedEvents.${index}.otv2:event`, e.target.value)
                                 }
                               />
                             </Field>
@@ -557,7 +555,7 @@ export function TwinsForm() {
                               <Input
                                 value={current["otv2:type"] ?? ""}
                                 onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                                  setValue(`otv2:subscribedEvents.${index}.["otv2:type"]`, e.target.value)
+                                  setValue(`otv2:subscribedEvents.${index}.otv2:type`, e.target.value)
                                 }
                               />
                             </Field>
@@ -572,7 +570,7 @@ export function TwinsForm() {
                                 }
                                 onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
                                   setValue(
-                                    `otv2:subscribedEvents.${index}.["otv2:source"]`,
+                                    `otv2:subscribedEvents.${index}.otv2:source`,
                                     e.target.value.split(",").map((s) => s.trim())
                                   )
                                 }
@@ -585,7 +583,7 @@ export function TwinsForm() {
                                 checked={!!current["otv2:autoEmitState"]}
                                 onChange={() =>
                                   setValue(
-                                    `otv2:subscribedEvents.${index}.["otv2:autoEmitState"]`,
+                                    `otv2:subscribedEvents.${index}.otv2:autoEmitState`,
                                     !current["otv2:autoEmitState"]
                                   )
                                 }
@@ -619,7 +617,6 @@ export function TwinsForm() {
                       >
                         <Stack gap={2} direction="column">
 
-                          {/* CAMBIAR NOMBRE DE LA KEY */}
                           <Field label="Rule name (key)">
                             <Input
                               defaultValue={ruleName}
@@ -628,22 +625,19 @@ export function TwinsForm() {
                           </Field>
 
                           
-                          {/* otv2:if - USAMOS EL NUEVO COMPONENTE */}
                           <CodeEditorField
                             label="otv2:if"
-                            name={`otv2:rules.${ruleName}.otv2:if`} // El nombre del campo en RHF
-                            initialValue={ruleData["otv2:if"]} // El valor del formulario (Objeto)
-                            setValue={setValue} // La función de React Hook Form
+                            name={`otv2:rules.${ruleName}.otv2:if`}
+                            initialValue={ruleData["otv2:if"]} 
+                            setValue={setValue} 
                           />
 
-                          {/* otv2:then - USAMOS EL NUEVO COMPONENTE */}
                           <CodeEditorField
                             label="otv2:then"
-                            name={`otv2:rules.${ruleName}.otv2:then`} // El nombre del campo en RHF
-                            initialValue={ruleData["otv2:then"]} // El valor del formulario (Objeto)
-                            setValue={setValue} // La función de React Hook Form
+                            name={`otv2:rules.${ruleName}.otv2:then`}
+                            initialValue={ruleData["otv2:then"]}
+                            setValue={setValue}
                           />
-
 
                           <Button
                             type="button"
@@ -661,10 +655,7 @@ export function TwinsForm() {
                     ))}
                   </div>
 
-
-
-
-                  <Button type="submit" variant="primary">Create Twin</Button>
+                  <Button type="submit" variant="primary">Create Thing</Button>
                 </Stack>
               </form>
             </div>

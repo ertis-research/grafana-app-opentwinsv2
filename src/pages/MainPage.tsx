@@ -1,71 +1,50 @@
 import React, { useState } from 'react';
-// import { css } from '@emotion/css';
-// import { GrafanaTheme2 } from '@grafana/data';
-import { /*LinkButton,*/ Tab, TabContent, TabsBar/*, useStyles2*/ } from '@grafana/ui';
-// import { prefixRoute } from '../utils/utils.routing';
-// import { ROUTES } from '../constants';
+import { RadioButtonGroup, useStyles2 } from '@grafana/ui';
+import { PluginPage } from '@grafana/runtime';
+import { css } from '@emotion/css';
 import { testIds } from '../components/testIds';
-import { PluginPage,  } from '@grafana/runtime';
-
 
 import { TwinsPage } from './TwinsPage';
 import { ThingsPage } from './ThingsPage';
 
-
-
-const tabsInit = [
-  { label: 'Twins', active: true },
-  { label: 'Things', active: false },
-];
-
 function MainPage() {
-  // const s = useStyles2(getStyles);
-  const [state, updateState] = useState(tabsInit);
-  
+  const [activeTab, setActiveTab] = useState('twins');
+  const styles = useStyles2(getStyles);
+
+  const options = [
+    { label: 'Twins', value: 'twins' },
+    { label: 'Things', value: 'things' },
+  ];
 
   return (
     <PluginPage>
       <div data-testid={testIds.pageOne.container}>
-        Main Page
         
-        <TabsBar>
+        <div className={styles.navBar}>
+          <RadioButtonGroup 
+            options={options}
+            value={activeTab}
+            onChange={(value) => setActiveTab(value!)}
+          />
+        </div>
 
-          {state.map((tab, index) => {
-            return <Tab
-              key={index}
-              label={tab.label}
-              active={tab.active}
-            //   counter={}
-              onChange={() =>
-                updateState(
-                  state.map((t, idx) => ({
-                    ...t,
-                    active: idx === index,
-                  }))
-                )
-              }
-              
-            />
-            console.log(state)
-        })}
-        </TabsBar>
-
-        <TabContent>
-          {state[0].active && <TwinsPage />}
-          {state[1].active && <ThingsPage />}
-        </TabContent>
+        <div className={styles.tabContent}>
+          {activeTab === 'twins' && <TwinsPage />}
+          {activeTab === 'things' && <ThingsPage />}
+        </div>
         
       </div>
     </PluginPage>
   );
 }
 
-
+const getStyles = (theme: any) => ({
+  navBar: css`
+    margin-bottom: ${theme.spacing(2)};
+  `,
+  tabContent: css`
+    margin-top: ${theme.spacing(2)};
+  `
+});
 
 export default MainPage;
-
-// const getStyles = (theme: GrafanaTheme2) => ({
-//   marginTop: css`
-//     margin-top: ${theme.spacing(2)};
-//   `,
-// });

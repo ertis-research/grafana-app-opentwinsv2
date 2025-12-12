@@ -10,7 +10,7 @@ import { ROUTES } from '../../constants';
 
 import { TwinsPage }  from '../../pages/TwinsPage';
 import { ThingsPage }  from '../../pages/ThingsPage';
-import { TwinsForm }  from '../twins/Form';
+import { ThingsForm }  from '../things/Form';
 
 const MainPage = React.lazy(() => import('../../pages/MainPage'));
 
@@ -22,7 +22,7 @@ function App(props: AppRootProps) {
       <Route path={ROUTES.TwinsPage} element={<TwinsPage />} />
       <Route path={ROUTES.ThingsPage} element={<ThingsPage />} />
 
-      <Route path={ROUTES.TwinForm} element={<TwinsForm />} />
+      <Route path={ROUTES.ThingForm} element={<ThingsForm />} />
 
        {/* Default page */}
       <Route path="*" element={<MainPage />} />

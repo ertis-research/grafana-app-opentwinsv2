@@ -13,14 +13,11 @@ type AppPluginSettings = {
 };
 
 type State = {
-  // The URL to reach our custom API.
   apiUrl: string;
   apiUrlThings: string;
   apiUrlTwins: string;
 
-  // Tells us if the API key secret is set.
   isApiKeySet: boolean;
-  // A secret key for our custom API.
   apiKey: string;
 };
 
@@ -56,9 +53,6 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
   };
 
   const onSubmit = (e: any) => {
-    // if (isSubmitDisabled) {
-    //   return;
-    // }
     e.preventDefault();
 
     console.log('state', state);
@@ -70,8 +64,6 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
         apiUrlThings: state.apiUrlThings,
         apiUrlTwins: state.apiUrlTwins,
       },
-      // This cannot be queried later by the frontend.
-      // We don't want to override it in case it was set previously and left untouched now.
       secureJsonData: state.isApiKeySet
         ? undefined
         : {
@@ -160,8 +152,6 @@ const updatePluginAndReload = async (pluginId: string, data: Partial<PluginMeta<
     console.log('0');
     await updatePlugin(pluginId, data);
 
-    // Reloading the page as the changes made here wouldn't be propagated to the actual plugin otherwise.
-    // This is not ideal, however unfortunately currently there is no supported way for updating the plugin state.
     window.location.reload();
   } catch (e) {
     console.error('Error while updating the plugin', e);

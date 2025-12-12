@@ -11,5 +11,6 @@ export enum ROUTES {
   TwinsPage = 'TwinsPage',
   ThingsPage = 'ThingsPage',
   SimplePage = 'simplepage',
-  TwinForm = 'TwinForm',
+  ThingForm = 'ThingForm',
+
 }
