@@ -1,13 +1,13 @@
 {
   "$schema": "https://raw.githubusercontent.com/grafana/grafana/main/docs/sources/developers/plugins/plugin.schema.json",
   "type": "app",
-  "name": "Ertis-Opentwinsv20-App",
-  "id": "ertis-ertisopentwinsv20-app",
+  "name": "OpenTwinsV2",
+  "id": "ertis-opentwinsv2-app",
   "info": {
     "keywords": ["app"],
     "description": "",
     "author": {
-      "name": "Ertis"
+      "name": "ERTIS"
     },
     "logos": {
       "small": "img/logo.svg",
@@ -17,54 +17,45 @@
     "version": "%VERSION%",
     "updated": "%TODAY%"
   },
-  "includes": [
+  "routes": [
     {
-      
-      "type": "page",
-      "name": "Opentwinsv2",
-      "path": "/a/ertis-ertisopentwinsv20-app/opentwinsv2",
-      "addToNav": true,
-      "defaultNav": false,
-      "component": "MainPage"
-      
-    },
-    {
-      "type": "page",
-      "icon": "cog",
-      "name": "Configuration",
-      "path": "/plugins/ertis-ertisopentwinsv20-app",
-      "role": "Admin",
-      "addToNav": true
-    },
-    {
-      "name": "Twins",
-      "path": "/twins",
-      "component": "TwinsPage"
-    },
-    {
-      "name": "Things",
-      "path": "/things",
-      "component": "ThingsPage"
-    },
-    {
-      "name": "Things",
-      "path": "/thingform",
-      "title": "Create Thing",
-      "component": "ThingForm"
+      "path": "api",
+      "url": "{{ .JsonData.apiUrl }}",
+      "method": "*"
     }
   ],
-"routes": [
+  "includes": [
     {
-      "path": "things/*",
-      "url": "{{ .JsonData.apiUrlThings }}"
+      "type": "page",
+      "name": "Home",
+      "path": "/a/%PLUGIN_ID%/home",
+      "addToNav": true,
+      "defaultNav": true
     },
     {
-      "path": "twins/*",
-      "url": "{{ .JsonData.apiUrlTwins }}"
+      "type": "page",
+      "name": "Page with tabs",
+      "path": "/a/%PLUGIN_ID%/page-with-tabs",
+      "addToNav": true,
+      "defaultNav": false
+    },
+    {
+      "type": "page",
+      "name": "Page with drilldown",
+      "path": "/a/%PLUGIN_ID%/page-with-drilldown",
+      "addToNav": true,
+      "defaultNav": false
+    },
+    {
+      "type": "page",
+      "name": "Hello world",
+      "path": "/a/%PLUGIN_ID%/hello-world",
+      "addToNav": true,
+      "defaultNav": false
     }
   ],
   "dependencies": {
-    "grafanaDependency": ">=10.4.0",
+    "grafanaDependency": ">=12.3.0",
     "plugins": []
   }
 }

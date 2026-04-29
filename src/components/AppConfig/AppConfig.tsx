@@ -1,69 +1,71 @@
-import React, { ChangeEvent, Fragment, useState } from 'react';
-import { lastValueFrom } from 'rxjs';
+import React, { useState, ChangeEvent } from 'react';
+import { Button, Field, Input, useStyles2, FieldSet, SecretInput } from '@grafana/ui';
+import { PluginConfigPageProps, AppPluginMeta, PluginMeta, GrafanaTheme2 } from '@grafana/data';
+import { getBackendSrv, locationService } from '@grafana/runtime';
 import { css } from '@emotion/css';
-import { AppPluginMeta, GrafanaTheme2, PluginConfigPageProps, PluginMeta } from '@grafana/data';
-import { getBackendSrv } from '@grafana/runtime';
-import { Button, Field, FieldSet, Input, useStyles2 } from '@grafana/ui';
 import { testIds } from '../testIds';
+import { lastValueFrom } from 'rxjs';
 
-type AppPluginSettings = {
+type JsonData = {
   apiUrl?: string;
-  apiUrlThings?: string;
-  apiUrlTwins?: string;
+  isApiKeySet?: boolean;
 };
 
 type State = {
+  // The URL to reach our custom API.
   apiUrl: string;
-  apiUrlThings: string;
-  apiUrlTwins: string;
-
+  // Tells us if the API key secret is set.
+  // Set to `true` ONLY if it has already been set and haven't been changed.
+  // (We unfortunately need an auxiliray variable for this, as `secureJsonData` is never exposed to the browser after it is set)
   isApiKeySet: boolean;
+  // An secret key for our custom API.
   apiKey: string;
 };
 
-export interface AppConfigProps extends PluginConfigPageProps<AppPluginMeta<AppPluginSettings>> {}
+export interface AppConfigProps extends PluginConfigPageProps<AppPluginMeta<JsonData>> {}
 
 const AppConfig = ({ plugin }: AppConfigProps) => {
   const s = useStyles2(getStyles);
-  const { enabled, pinned, jsonData, secureJsonFields } = plugin.meta;
-  console.log("jsonData", jsonData);
-
+  const { enabled, pinned, jsonData } = plugin.meta;
   const [state, setState] = useState<State>({
     apiUrl: jsonData?.apiUrl || '',
-    apiUrlThings: jsonData?.apiUrlThings || '',
-    apiUrlTwins: jsonData?.apiUrlTwins || '',
     apiKey: '',
-    isApiKeySet: Boolean(secureJsonFields?.apiKey),
+    isApiKeySet: Boolean(jsonData?.isApiKeySet),
   });
 
-  // const isSubmitDisabled = Boolean(!state.apiUrl || (!state.isApiKeySet && !state.apiKey));
+  const isSubmitDisabled = Boolean(!state.apiUrl || (!state.isApiKeySet && !state.apiKey));
 
-  // const onResetApiKey = () =>
-  //   setState({
-  //     ...state,
-  //     apiKey: '',
-  //     isApiKeySet: false,
-  //   });
-
-  const onChange = (event: ChangeEvent<HTMLInputElement>) => {
+  const onResetApiKey = () =>
     setState({
       ...state,
-      [event.target.name]: event.target.value.trim(),
+      apiKey: '',
+      isApiKeySet: false,
+    });
+
+  const onChangeApiKey = (event: ChangeEvent<HTMLInputElement>) => {
+    setState({
+      ...state,
+      apiKey: event.target.value.trim(),
     });
   };
 
-  const onSubmit = (e: any) => {
-    e.preventDefault();
+  const onChangeApiUrl = (event: ChangeEvent<HTMLInputElement>) => {
+    setState({
+      ...state,
+      apiUrl: event.target.value.trim(),
+    });
+  };
 
-    console.log('state', state);
+  const onSubmit = () => {
     updatePluginAndReload(plugin.meta.id, {
       enabled,
       pinned,
       jsonData: {
         apiUrl: state.apiUrl,
-        apiUrlThings: state.apiUrlThings,
-        apiUrlTwins: state.apiUrlTwins,
+        isApiKeySet: true,
       },
+      // This cannot be queried later by the frontend.
+      // We don't want to override it in case it was set previously and left untouched now.
       secureJsonData: state.isApiKeySet
         ? undefined
         : {
@@ -73,66 +75,42 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
   };
 
   return (
-    <Fragment>
-      <form onSubmit={onSubmit} id='hola'>
-        <FieldSet label="API Settings">
-          {/* <Field label="API Key" description="A secret key for authenticating to our custom API">
+    <form onSubmit={onSubmit}>
+      <FieldSet label="API Settings" className={s.marginTopXl}>
+        {/* API Key */}
+        <Field label="API Key" description="A secret key for authenticating to our custom API">
           <SecretInput
             width={60}
-            id="config-api-key"
             data-testid={testIds.appConfig.apiKey}
-            name="apiKey"
-            value={state.apiKey}
+            id="api-key"
+            value={state?.apiKey}
             isConfigured={state.isApiKeySet}
             placeholder={'Your secret API key'}
-            onChange={onChange}
+            onChange={onChangeApiKey}
             onReset={onResetApiKey}
           />
         </Field>
 
+        {/* API Url */}
         <Field label="API Url" description="" className={s.marginTop}>
           <Input
             width={60}
-            name="apiUrl"
-            id="config-api-url"
+            id="api-url"
             data-testid={testIds.appConfig.apiUrl}
-            value={state.apiUrl}
+            label={`API Url`}
+            value={state?.apiUrl}
             placeholder={`E.g.: http://mywebsite.com/api/v1`}
-            onChange={onChange}
+            onChange={onChangeApiUrl}
           />
-        </Field> */}
+        </Field>
 
-          <Field label="Things Url" description="" className={s.marginTop}>
-            <Input
-              width={60}
-              name="apiUrlThings"
-              id="config-api-url-things"
-              // data-testid={testIds.appConfig.apiUrl}
-              value={state.apiUrlThings}
-              placeholder={`E.g.: http://mywebsite.com/api/v1`}
-              onChange={onChange}
-            />
-          </Field>
-
-          <Field label="Twins Url" description="" className={s.marginTop}>
-            <Input
-              width={60}
-              name="apiUrlTwins"
-              id="config-api-url-twins"
-              // data-testid={testIds.appConfig.apiUrl}
-              value={state.apiUrlTwins}
-              placeholder={`E.g.: http://mywebsite.com/api/v1`}
-              onChange={onChange}
-            />
-          </Field>
-        </FieldSet>
-      </form>
-      <div className={s.marginTop}>
-        <Button type="submit" data-testid={testIds.appConfig.submit} form='hola'>
-          Save API settings
-        </Button>
-      </div>
-    </Fragment>
+        <div className={s.marginTop}>
+          <Button type="submit" data-testid={testIds.appConfig.submit} disabled={isSubmitDisabled}>
+            Save API settings
+          </Button>
+        </div>
+      </FieldSet>
+    </form>
   );
 };
 
@@ -145,27 +123,31 @@ const getStyles = (theme: GrafanaTheme2) => ({
   marginTop: css`
     margin-top: ${theme.spacing(3)};
   `,
+  marginTopXl: css`
+    margin-top: ${theme.spacing(6)};
+  `,
 });
 
-const updatePluginAndReload = async (pluginId: string, data: Partial<PluginMeta<AppPluginSettings>>) => {
+const updatePluginAndReload = async (pluginId: string, data: Partial<PluginMeta<JsonData>>) => {
   try {
-    console.log('0');
     await updatePlugin(pluginId, data);
 
-    window.location.reload();
+    // Reloading the page as the changes made here wouldn't be propagated to the actual plugin otherwise.
+    // This is not ideal, however unfortunately currently there is no supported way for updating the plugin state.
+    locationService.reload();
   } catch (e) {
     console.error('Error while updating the plugin', e);
   }
 };
 
 const updatePlugin = async (pluginId: string, data: Partial<PluginMeta>) => {
-  console.log('1');
-  const response = await getBackendSrv().fetch({
+  const response = getBackendSrv().fetch({
     url: `/api/plugins/${pluginId}/settings`,
     method: 'POST',
     data,
   });
-  console.log('2');
 
-  return lastValueFrom(response);
+  const dataResponse = await lastValueFrom(response);
+
+  return dataResponse.data;
 };

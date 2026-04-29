@@ -1,34 +1,52 @@
 import React from 'react';
-import { Route, Routes } from 'react-router-dom';
+import { SceneApp, useSceneApp } from '@grafana/scenes';
 import { AppRootProps } from '@grafana/data';
-import { ROUTES } from '../../constants';
-// const PageOne = React.lazy(() => import('../../pages/PageOne'));
-// const PageTwo = React.lazy(() => import('../../pages/PageTwo'));
-// const PageThree = React.lazy(() => import('../../pages/PageThree'));
-// const PageFour = React.lazy(() => import('../../pages/PageFour'));
+import { config } from '@grafana/runtime';
+import { Alert } from '@grafana/ui';
+import { DATASOURCE_REF } from '../../constants';
+import { PluginPropsContext } from '../../utils/utils.plugin';
+import { helloWorldPage } from '../../pages/HelloWorld/helloWorldPage';
+import { homePage } from '../../pages/Home/homePage';
+import { withDrilldownPage } from '../../pages/WithDrilldown/withDrilldownPage';
+import { withTabsPage } from '../../pages/WithTabs/withTabsPage';
+import { ontologiesPage } from 'pages/Ontologies/ontologiesPage';
 
+function getSceneApp() {
+  return new SceneApp({
+    pages: [helloWorldPage, homePage, withDrilldownPage, withTabsPage, ontologiesPage("test")],
+    urlSyncOptions: {
+      updateUrlOnInit: true,
+      createBrowserHistorySteps: true,
+    },
+  });
+}
 
-import { TwinsPage }  from '../../pages/TwinsPage';
-import { ThingsPage }  from '../../pages/ThingsPage';
-import { ThingsForm }  from '../things/Form';
+function AppWithScenes() {
+  const scene = useSceneApp(getSceneApp);
 
-const MainPage = React.lazy(() => import('../../pages/MainPage'));
-
-function App(props: AppRootProps) {
   return (
-    <Routes>
-      <Route path={ROUTES.MainPage} element={<MainPage />} />
-      
-      <Route path={ROUTES.TwinsPage} element={<TwinsPage />} />
-      <Route path={ROUTES.ThingsPage} element={<ThingsPage />} />
+    <>
+      {!config.datasources[DATASOURCE_REF.uid] && (
+        <Alert title={`Missing ${DATASOURCE_REF.uid} datasource`}>
+          These demos depend on <b>testdata</b> datasource: <code>{JSON.stringify(DATASOURCE_REF)}</code>. See{' '}
+          <a href="https://github.com/grafana/grafana/tree/main/devenv#set-up-your-development-environment">
+            https://github.com/grafana/grafana/tree/main/devenv#set-up-your-development-environment
+          </a>{' '}
+          for more details.
+        </Alert>
+      )}
 
-      <Route path={ROUTES.ThingForm} element={<ThingsForm />} />
-
-       {/* Default page */}
-      <Route path="*" element={<MainPage />} />
-    </Routes>
+      <scene.Component model={scene} />
+    </>
   );
 }
 
+function App(props: AppRootProps) {
+  return (
+    <PluginPropsContext.Provider value={props}>
+      <AppWithScenes />
+    </PluginPropsContext.Provider>
+  );
+}
 
 export default App;

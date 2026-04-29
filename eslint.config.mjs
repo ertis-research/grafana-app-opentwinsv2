@@ -34,15 +34,6 @@ export default defineConfig([
       '**/.idea',
       '**/.eslintcache',
     ],
-    rules: {
-      'react/prop-types': 'off',
-      'react-hooks/exhaustive-deps': 'off',
-      'react/jsx-key': 'off',
-      'react-hooks/rules-of-hooks': 'off',
-      '@typescript-eslint/naming-convention': 'off',
-      '@typescript-eslint/no-deprecated': 'off',
-      'react-hooks/set-state-in-effect': 'off'
-    },
   },
   ...baseConfig,
 ]);

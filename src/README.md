@@ -2,7 +2,7 @@
 
 Remove any remaining comments before publishing as these may be displayed on Grafana.com -->
 
-# Ertis-Opentwinsv20-App
+# Opentwinsv2
 
 <!-- To help maximize the impact of your README and improve usability for users, we propose the following loose structure:
 
