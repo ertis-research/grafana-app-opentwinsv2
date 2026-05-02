@@ -19,7 +19,7 @@
   },
   "routes": [
     {
-      "path": "api",
+      "path": "api/*",
       "url": "{{ .JsonData.apiUrl }}",
       "method": "*"
     }

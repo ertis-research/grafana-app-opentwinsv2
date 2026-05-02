@@ -1,19 +1,31 @@
 import React from 'react';
 import { SceneApp, useSceneApp } from '@grafana/scenes';
-import { AppRootProps } from '@grafana/data';
-import { config } from '@grafana/runtime';
-import { Alert } from '@grafana/ui';
-import { DATASOURCE_REF } from '../../constants';
+import { AppRootProps, GrafanaTheme2 } from '@grafana/data';
 import { PluginPropsContext } from '../../utils/utils.plugin';
-import { helloWorldPage } from '../../pages/HelloWorld/helloWorldPage';
-import { homePage } from '../../pages/Home/homePage';
-import { withDrilldownPage } from '../../pages/WithDrilldown/withDrilldownPage';
-import { withTabsPage } from '../../pages/WithTabs/withTabsPage';
 import { ontologiesPage } from 'pages/Ontologies/ontologiesPage';
+import { Navbar } from './AppHeader';
+import { useStyles2 } from '@grafana/ui';
+import { css } from '@emotion/css';
+
+// --- Layout Styles ---
+const getStyles = (theme: GrafanaTheme2) => ({
+  appLayout: css`
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    width: 100%;
+    background-color: ${theme.colors.background.primary};
+  `,
+  sceneContainer: css`
+    flex-grow: 1;
+    overflow-y: auto;
+    position: relative;
+  `,
+});
 
 function getSceneApp() {
   return new SceneApp({
-    pages: [helloWorldPage, homePage, withDrilldownPage, withTabsPage, ontologiesPage("test")],
+    pages: [ontologiesPage],
     urlSyncOptions: {
       updateUrlOnInit: true,
       createBrowserHistorySteps: true,
@@ -23,21 +35,18 @@ function getSceneApp() {
 
 function AppWithScenes() {
   const scene = useSceneApp(getSceneApp);
+  const styles = useStyles2(getStyles);
 
   return (
-    <>
-      {!config.datasources[DATASOURCE_REF.uid] && (
-        <Alert title={`Missing ${DATASOURCE_REF.uid} datasource`}>
-          These demos depend on <b>testdata</b> datasource: <code>{JSON.stringify(DATASOURCE_REF)}</code>. See{' '}
-          <a href="https://github.com/grafana/grafana/tree/main/devenv#set-up-your-development-environment">
-            https://github.com/grafana/grafana/tree/main/devenv#set-up-your-development-environment
-          </a>{' '}
-          for more details.
-        </Alert>
-      )}
-
-      <scene.Component model={scene} />
-    </>
+<div className={styles.appLayout}>
+      {/* Custom Global Navbar */}
+      <Navbar />
+      
+      {/* Scene Render Area */}
+      <div className={styles.sceneContainer}>
+        <scene.Component model={scene} />
+      </div>
+    </div>
   );
 }
 

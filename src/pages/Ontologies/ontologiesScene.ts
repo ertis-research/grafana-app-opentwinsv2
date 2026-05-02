@@ -1,11 +1,7 @@
 import {
     EmbeddedScene,
     SceneFlexLayout,
-    SceneFlexItem,
-    SceneVariableSet,
-    CustomVariable,
-    SceneControlsSpacer,
-    VariableValueSelectors,
+    SceneFlexItem
 } from '@grafana/scenes';
 import { OntologyGraphScene } from './OntologyGraphScene';
 
@@ -21,24 +17,10 @@ import { OntologyGraphScene } from './OntologyGraphScene';
  *
  * @param pluginApiUrl - Base URL of the ontology API (e.g. "https://api.example.com").
  */
-export function getOntologiesScene(pluginApiUrl: string): EmbeddedScene {
-    // Placeholder variable – OntologyGraphScene will hydrate the options once
-    // it fetches the list of available ontology IDs from the API.
-    const ontologyIdVariable = new CustomVariable({
-        name: 'ontologyId',
-        label: 'Ontology',
-        description: 'Select an ontology to visualise',
-        value: '',
-        query: '', // populated dynamically by OntologyGraphScene
-        isMulti: false,
-        includeAll: false,
-    });
-
-    const graphScene = new OntologyGraphScene({ pluginApiUrl });
+export function getOntologiesScene(): EmbeddedScene {
+    const graphScene = new OntologyGraphScene();
 
     return new EmbeddedScene({
-        $variables: new SceneVariableSet({ variables: [ontologyIdVariable] }),
-        controls: [new VariableValueSelectors({}), new SceneControlsSpacer()],
         body: new SceneFlexLayout({
             direction: 'column',
             children: [
