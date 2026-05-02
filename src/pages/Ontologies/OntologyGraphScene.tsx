@@ -130,6 +130,7 @@ export class OntologyGraphScene extends SceneObjectBase<OntologyGraphSceneState>
       this.setState({ 
         deletingOntology: false, 
         selectedOntologyId: null,
+        ontologyList: this.state.ontologyList.filter(o => o.id !== selectedOntologyId),
         nodes: [],
         edges: [],
         rawJsonLd: null

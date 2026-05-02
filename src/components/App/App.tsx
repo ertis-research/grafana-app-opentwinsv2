@@ -6,6 +6,9 @@ import { ontologiesPage } from 'pages/Ontologies/ontologiesPage';
 import { Navbar } from './AppHeader';
 import { useStyles2 } from '@grafana/ui';
 import { css } from '@emotion/css';
+import { overviewPage } from 'pages/Overview/overviewPage';
+import { thingsPage } from 'pages/Things/thingsPage';
+import { twinsPage } from 'pages/Twins/twinsPage';
 
 // --- Layout Styles ---
 const getStyles = (theme: GrafanaTheme2) => ({
@@ -25,7 +28,7 @@ const getStyles = (theme: GrafanaTheme2) => ({
 
 function getSceneApp() {
   return new SceneApp({
-    pages: [ontologiesPage],
+    pages: [overviewPage, ontologiesPage, thingsPage, twinsPage],
     urlSyncOptions: {
       updateUrlOnInit: true,
       createBrowserHistorySteps: true,

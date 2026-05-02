@@ -192,8 +192,14 @@ export function getStyles(theme: GrafanaTheme2) {
       font-weight: 500;
       border: none;
       transition: background 0.2s;
-      &:hover:not(:disabled) { background: ${theme.colors.primary.shade}; }
-      &:disabled { opacity: 0.5; cursor: not-allowed; }
+      &:hover:not([data-disabled="true"]) { 
+      background: ${theme.colors.primary.shade}; 
+      }
+      &[data-disabled="true"] { 
+        opacity: 0.5; 
+        cursor: not-allowed; 
+        background: ${theme.colors.primary.shade}; 
+      }
     `,
     secondaryBtn: css`
       background: ${panelBg};

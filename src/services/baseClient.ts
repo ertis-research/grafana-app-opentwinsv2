@@ -44,7 +44,6 @@ export class BaseApiClient {
 
             if (!response.ok) {
                 const errorText = await response.text();
-                console.error(`[API Error] ${method} ${endpoint}:`, errorText);
                 throw new Error(`Error ${response.status}: ${errorText}`);
             }
             const result = await response.json();

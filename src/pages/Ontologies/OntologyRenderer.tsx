@@ -59,6 +59,8 @@ export function OntologyGraphSceneRenderer({ model }: SceneComponentProps<Ontolo
   // Derived variables
   const selectedNodeData = state.selectedNodeId ? state.allNodes.find((n: any) => n.id === state.selectedNodeId)?.data : null;
   const outgoingRelations = state.selectedNodeId ? state.allEdges.filter((e: any) => e.source === state.selectedNodeId) : [];
+  const isDisabled = state.uploadingFile || !uploadId.trim();
+
 
   return (
     <div className={styles.wrapper}>
@@ -76,12 +78,12 @@ export function OntologyGraphSceneRenderer({ model }: SceneComponentProps<Ontolo
               type="text"
               placeholder="Ontology ID..."
               value={uploadId}
-              onChange={e => setUploadId(e.target.value)}
               className={styles.inputField}
+              onChange={e => setUploadId(e.currentTarget.value)}
             />
-            <label className={styles.primaryBtn} style={{ width: '100%', textAlign: 'center' }}>
+            <label className={styles.primaryBtn} style={{ width: '100%', textAlign: 'center' }} data-disabled={isDisabled}>
               {state.uploadingFile ? 'Uploading…' : 'Select & Upload File'}
-              <input type="file" accept=".ttl" style={{ display: 'none' }} onChange={handleFileUpload} disabled={state.uploadingFile} />
+              <input type="file" accept=".ttl" style={{ display: 'none' }} onChange={handleFileUpload} disabled={isDisabled} />
             </label>
           </div>
         </div>

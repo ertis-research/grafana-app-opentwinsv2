@@ -16,7 +16,7 @@ const getStyles = (theme: GrafanaTheme2) => ({
     align-items: center;
     justify-content: space-between;
     padding: ${theme.spacing(1, 2)};
-    background-color: ${theme.colors.background.secondary};
+    background-color: ${theme.colors.background.primary};
     border-bottom: 1px solid ${theme.colors.border.weak};
     position: sticky;
     top: 0;
@@ -90,10 +90,7 @@ const getStyles = (theme: GrafanaTheme2) => ({
      display: flex;
      align-items: center;
      justify-content: center;
-     background: ${theme.colors.background.primary};
      padding: 8px;
-     border-radius: ${theme.shape.borderRadius()};
-     box-shadow: ${theme.shadows.z1};
   `,
   logoImage: css`
     height: 24px; 
