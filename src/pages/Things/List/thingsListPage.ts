@@ -1,13 +1,9 @@
-import { ThingsRouter } from './ThingsRouter';
-import { EmbeddedScene, SceneAppPage, SceneFlexItem, SceneFlexLayout, SceneReactObject } from '@grafana/scenes';
+import { EmbeddedScene, SceneAppPage,  SceneFlexItem, SceneFlexLayout, SceneReactObject } from '@grafana/scenes';
 import { prefixRoute } from 'utils/utils.routing';
-import { ROUTES } from '../../constants';
+import { ROUTES } from '../../../constants';
 import { PageLayoutType } from '@grafana/data';
+import { ThingListScene } from './ThingsListScene';
 
-const ThingsRouterWrapper = () => {
-    console.log("ThingsRouterWrapper rendered");
-    return ThingsRouter({ basePath: prefixRoute(ROUTES.Things) });
-};
 
 function getScene(): EmbeddedScene {
     return new EmbeddedScene({
@@ -17,7 +13,7 @@ function getScene(): EmbeddedScene {
                 new SceneFlexItem({
                     ySizing: 'fill',
                     body: new SceneReactObject({
-                        component: ThingsRouterWrapper
+                        component: ThingListScene,
                     })
                 }),
             ],
@@ -31,7 +27,7 @@ function getScene(): EmbeddedScene {
 export const thingsPage = new SceneAppPage({
     title: 'Things',
     url: prefixRoute(ROUTES.Things),
-    routePath: prefixRoute(ROUTES.Things) + '(.*)',
+    routePath: ROUTES.Things,
     getScene: () => getScene(),
-    layout: PageLayoutType.Canvas
+    layout: PageLayoutType.Canvas,
 });

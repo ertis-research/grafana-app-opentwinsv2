@@ -1,17 +1,16 @@
 import React, { useState, useEffect } from 'react';
 import { useStyles2, Spinner } from '@grafana/ui';
-import { getThingStyles } from './thingsStyles';
-import { WoTThing } from './thingsTypes';
+import { getThingStyles } from '../List/thingsListStyles';
 import { thingService } from 'services/thingService';
+import { WoTThing } from 'utils/types';
 
 interface ThingDetailsSceneProps {
-  thingId: string; // Recibimos SOLO el ID
-  onBack: () => void;
+  thingId: string;
 }
 
 type TabKey = 'overview' | 'properties' | 'links' | 'events' | 'rules' | 'raw';
 
-export const ThingDetailsScene: React.FC<ThingDetailsSceneProps> = ({ thingId, onBack }) => {
+export const ThingDetailsScene: React.FC<ThingDetailsSceneProps> = ({ thingId }) => {
   const styles = useStyles2(getThingStyles);
   
   // Estados de carga y datos
@@ -58,7 +57,7 @@ export const ThingDetailsScene: React.FC<ThingDetailsSceneProps> = ({ thingId, o
       <div className={styles.container}>
         <div className={styles.headerBar}>
           <h2>Thing Not Found</h2>
-          <button className={styles.secondaryBtn} onClick={onBack}>&larr; Back to list</button>
+          <button className={styles.secondaryBtn}>&larr; Back to list</button>
         </div>
         <p>Could not load the details for ID: <strong>{thingId}</strong></p>
       </div>
@@ -70,7 +69,7 @@ export const ThingDetailsScene: React.FC<ThingDetailsSceneProps> = ({ thingId, o
     <div className={styles.container}>
       <div className={styles.headerBar}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-          <button className={styles.secondaryBtn} onClick={onBack}>
+          <button className={styles.secondaryBtn}>
             &larr; Back
           </button>
           <h2 style={{ margin: 0 }}>{thing.title || 'Unknown Thing'}</h2>

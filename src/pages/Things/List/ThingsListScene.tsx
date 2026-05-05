@@ -1,17 +1,16 @@
 import React, { useState, useCallback, useEffect } from 'react';
 import { useStyles2 } from '@grafana/ui';
 import { locationService } from '@grafana/runtime';
-import { getThingStyles } from './thingsStyles';
-import { WoTThing } from './thingsTypes';
+import { getThingStyles } from './thingsListStyles';
 import { thingService } from 'services/thingService';
+import { WoTThing } from 'utils/types';
 
 const PAGE_SIZE = 24;
 
-interface ThingSceneProps {
-  basePath: string; // Recibido del Router
+interface ThingListSceneProps {
 }
 
-export const ThingScene: React.FC<ThingSceneProps> = ({ basePath }) => {
+export const ThingListScene: React.FC<ThingListSceneProps> = () => {
   const styles = useStyles2(getThingStyles);
   
   const [things, setThings] = useState<WoTThing[]>([]);
@@ -38,9 +37,9 @@ export const ThingScene: React.FC<ThingSceneProps> = ({ basePath }) => {
 
   // --- NAVEGACIÓN ---
 
-  const handleCreate = () => locationService.push(`${basePath}/new`);
-  const handleView = (id: string) => locationService.push(`${basePath}/${encodeURIComponent(id)}`);
-  const handleEdit = (id: string) => locationService.push(`${basePath}/${encodeURIComponent(id)}/edit`);
+  const handleCreate = () => locationService.push(`things/new`);
+  const handleView = (id: string) => locationService.push(`things/${encodeURIComponent(id)}`);
+  const handleEdit = (id: string) => locationService.push(`things/${encodeURIComponent(id)}/edit`);
 
   // --- OTROS MANEJADORES ---
 
@@ -63,7 +62,6 @@ export const ThingScene: React.FC<ThingSceneProps> = ({ basePath }) => {
 
   return (
     <div className={styles.container}>
-      asdadsad
       <div className={styles.headerBar}>
         <div className={styles.searchContainer}>
           <input 
@@ -105,7 +103,7 @@ export const ThingScene: React.FC<ThingSceneProps> = ({ basePath }) => {
               
               {thing.tags && thing.tags.length > 0 && (
                 <div className={styles.cardTags}>
-                  {thing.tags.map(tag => <span key={tag} className={styles.tag}>{tag}</span>)}
+                  {thing.tags.map((tag: any) => <span key={tag} className={styles.tag}>{tag}</span>)}
                 </div>
               )}
             </div>

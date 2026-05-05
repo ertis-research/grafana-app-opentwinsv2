@@ -1,15 +1,17 @@
 import React, { useState, useEffect } from 'react';
 import { TextArea, useStyles2, Spinner } from '@grafana/ui';
-import { getThingStyles } from './thingsStyles';
-import { WoTThing, SceneMode } from './thingsTypes';
+import { getThingStyles } from '../List/thingsListStyles';
 import { thingService } from 'services/thingService';
+import { WoTThing } from 'utils/types';
 
 interface ThingFormSceneProps {
-  mode: SceneMode;
+  mode: SceneMode
   thingId?: string; // Solo viene si mode === 'edit'
   onSaveSuccess: () => void;
   onCancel: () => void;
 }
+
+type SceneMode = 'create' | 'edit';
 
 export const ThingFormScene: React.FC<ThingFormSceneProps> = ({ mode, thingId, onSaveSuccess, onCancel }) => {
   const styles = useStyles2(getThingStyles);

@@ -1,5 +1,5 @@
 // src/services/ThingService.ts
-import { WoTThing } from "pages/Things/thingsTypes";
+import { WoTThing } from "utils/types";
 import { BaseApiClient } from "./baseClient";
 
 export interface PaginatedThings {

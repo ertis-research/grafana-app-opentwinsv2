@@ -4,11 +4,8 @@ import { Icon, IconButton, useStyles2 } from '@grafana/ui';
 import { GrafanaTheme2 } from '@grafana/data';
 import { css } from '@emotion/css';
 import { locationService } from '@grafana/runtime';
-import pluginJson from '../../plugin.json';
 import logoSrc from '../../img/logo.svg'
-
-// IMPORTANT: Replace 'opentwins-app' with your actual plugin ID
-const PLUGIN_BASE_URL = `/a/${pluginJson.id}`;
+import pluginJson from 'plugin.json';
 
 const getStyles = (theme: GrafanaTheme2) => ({
   navContainer: css`
@@ -99,7 +96,11 @@ const getStyles = (theme: GrafanaTheme2) => ({
   `,
 });
 
-export const Navbar = () => {
+interface AppHeaderProps {
+  basePath: string;
+}
+
+export const AppHeader = ({basePath}: AppHeaderProps) => {
   const styles = useStyles2(getStyles);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   
@@ -109,12 +110,12 @@ export const Navbar = () => {
 
   // Define the navigation map based on SceneApp urls
   const navItems = [
-    { path: `${PLUGIN_BASE_URL}/overview`, label: 'Overview' },
-    { path: `${PLUGIN_BASE_URL}/twins`, label: 'Twins' },
-    { path: `${PLUGIN_BASE_URL}/things`, label: 'Things' },
-    { path: `${PLUGIN_BASE_URL}/ontologies`, label: 'Ontologies' },
-    { path: `${PLUGIN_BASE_URL}/sparql`, label: 'SPARQL' },
-    { path: `${PLUGIN_BASE_URL}/connections`, label: 'Connections' },
+    { path: `${basePath}/overview`, label: 'Overview' },
+    { path: `${basePath}/twins`, label: 'Twins' },
+    { path: `${basePath}/things`, label: 'Things' },
+    { path: `${basePath}/ontologies`, label: 'Ontologies' },
+    { path: `${basePath}/sparql`, label: 'SPARQL' },
+    { path: `${basePath}/connections`, label: 'Connections' },
   ];
 
   // Helper to handle SPA routing via Grafana's location service
@@ -142,14 +143,14 @@ export const Navbar = () => {
     </div>
   );
 
-  const isConfigActive = currentPath.startsWith(`${PLUGIN_BASE_URL}/config`);
+  const isConfigActive = currentPath.startsWith(`${basePath}/config`);
 
   return (
     <nav className={styles.navContainer}>
       {/* Brand / Logo */}
       <a 
-        href={`${PLUGIN_BASE_URL}/overview`} 
-        onClick={(e) => handleNavigation(e, `${PLUGIN_BASE_URL}/overview`)} 
+        href={`${basePath}/overview`} 
+        onClick={(e) => handleNavigation(e, `${basePath}/overview`)} 
         className={styles.brandString}
       >
         <div className={styles.logoContainer}>

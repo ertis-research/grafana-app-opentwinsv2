@@ -3,12 +3,14 @@ import { SceneApp, useSceneApp } from '@grafana/scenes';
 import { AppRootProps, GrafanaTheme2 } from '@grafana/data';
 import { PluginPropsContext } from '../../utils/utils.plugin';
 import { ontologiesPage } from 'pages/Ontologies/ontologiesPage';
-import { Navbar } from './AppHeader';
+import { AppHeader } from './AppHeader';
 import { useStyles2 } from '@grafana/ui';
 import { css } from '@emotion/css';
 import { overviewPage } from 'pages/Overview/overviewPage';
-import { thingsPage } from 'pages/Things/thingsPage';
+import { thingsPage } from 'pages/Things/List/thingsListPage';
 import { twinsPage } from 'pages/Twins/twinsPage';
+import pluginJson from 'plugin.json';
+import { thingsDetailsPage } from 'pages/Things/Details/thingsDetailsPage';
 
 // --- Layout Styles ---
 const getStyles = (theme: GrafanaTheme2) => ({
@@ -28,7 +30,15 @@ const getStyles = (theme: GrafanaTheme2) => ({
 
 function getSceneApp() {
   return new SceneApp({
-    pages: [overviewPage, ontologiesPage, thingsPage, twinsPage],
+    pages: [
+      overviewPage, 
+      
+      ontologiesPage, 
+      
+      thingsPage, 
+      thingsDetailsPage, 
+      
+      twinsPage],
     urlSyncOptions: {
       updateUrlOnInit: true,
       createBrowserHistorySteps: true,
@@ -39,12 +49,13 @@ function getSceneApp() {
 function AppWithScenes() {
   const scene = useSceneApp(getSceneApp);
   const styles = useStyles2(getStyles);
+  const basePath = `/a/${pluginJson.id}`;
 
   return (
-<div className={styles.appLayout}>
+    <div className={styles.appLayout}>
       {/* Custom Global Navbar */}
-      <Navbar />
-      
+      <AppHeader basePath={basePath} />
+
       {/* Scene Render Area */}
       <div className={styles.sceneContainer}>
         <scene.Component model={scene} />
