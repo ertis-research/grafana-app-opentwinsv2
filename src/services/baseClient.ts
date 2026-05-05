@@ -57,15 +57,15 @@ export class BaseApiClient {
 
     // --- Métodos de conveniencia (Abstracción) ---
 
-    protected get<T>(endpoint: string, params?: Record<string, any>, headers?: Record<string, string | undefined>) {
+    protected get<T>(endpoint: string, params?: Record<string, any>, headers?: Record<string, string | undefined>): Promise<T> {
         return this.request<T>('GET', endpoint, undefined, params, headers);
     }
 
-    protected post<T>(endpoint: string, data?: any, headers?: Record<string, string | undefined>) {
+    protected post<T>(endpoint: string, data?: any, headers?: Record<string, string | undefined>): Promise<T> {
         return this.request<T>('POST', endpoint, data, undefined, headers);
     }
 
-    protected put<T>(endpoint: string, data?: any, headers?: Record<string, string | undefined>) {
+    protected put<T>(endpoint: string, data?: any, headers?: Record<string, string | undefined>): Promise<T> {
         return this.request<T>('PUT', endpoint, data, undefined, headers);
     }
 

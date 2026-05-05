@@ -1,0 +1,37 @@
+// src/services/ThingService.ts
+import { WoTThing } from "pages/Things/thingsTypes";
+import { BaseApiClient } from "./baseClient";
+
+export interface PaginatedThings {
+  items: WoTThing[];
+  totalCount: number;
+  currentPage: number;
+  pageSize: number;
+  totalPages: number;
+}
+
+const SERVICE_ID = '/things';
+
+class ThingService extends BaseApiClient {
+  getThings(params?: { page?: number; pageSize?: number; search?: string }) {
+    return this.get<PaginatedThings>(`${SERVICE_ID}/things`, params);
+  }
+
+  getThingById(id: string) {
+    return this.get<any>(`${SERVICE_ID}/things/${encodeURIComponent(id)}`);
+  }
+
+  getThingByIdJsonLd(id: string) {
+    return this.get<any>(`${SERVICE_ID}/things/${encodeURIComponent(id)}/export/jsonld`);
+  }
+
+  postThing(thing: WoTThing) {
+    return this.post(`${SERVICE_ID}/things`, thing);
+  }
+
+  deleteThing(id: string) {
+    return this.delete(`${SERVICE_ID}/things/${encodeURIComponent(id)}`);
+  }
+}
+
+export const thingService = new ThingService();

@@ -15,27 +15,29 @@ export interface PaginatedOntologies {
   totalPages: number;
 }
 
+const SERVICE_ID = '/twins';
+
 class OntologyService extends BaseApiClient {
   getOntologies(params?: { page?: number; pageSize?: number; search?: string }) {
-    return this.get<PaginatedOntologies>('/ontologies', { params });
+    return this.get<PaginatedOntologies>(`${SERVICE_ID}/ontologies`, params);
   }
 
   getOntologyById(id: string) {
-    return this.get<any>(`/ontologies/${encodeURIComponent(id)}`);
+    return this.get<any>(`${SERVICE_ID}/ontologies/${encodeURIComponent(id)}`);
   }
 
   getOntologyByIdJsonLd(id: string) {
-    return this.get<any>(`/ontologies/${encodeURIComponent(id)}/export/jsonld`);
+    return this.get<any>(`${SERVICE_ID}/ontologies/${encodeURIComponent(id)}/export/jsonld`);
   }
 
-  async postOntology(id: string, file: File) {
+  postOntology(id: string, file: File) {
     const formData = new FormData();
     formData.append('ontologyFile', file);
-    return this.requestWithNativeFetch('POST',`/ontologies/${encodeURIComponent(id)}`, formData);
+    return this.requestWithNativeFetch('POST',`${SERVICE_ID}/ontologies/${encodeURIComponent(id)}`, formData);
   }
 
   deleteOntology(id: string) {
-    return this.delete(`/ontologies/${encodeURIComponent(id)}`);
+    return this.delete(`${SERVICE_ID}/ontologies/${encodeURIComponent(id)}`);
   }
 }
 

@@ -1,19 +1,24 @@
-import { EmbeddedScene, SceneAppPage, SceneFlexItem, SceneFlexLayout } from '@grafana/scenes';
+import { ThingsRouter } from './ThingsRouter';
+import { EmbeddedScene, SceneAppPage, SceneFlexItem, SceneFlexLayout, SceneReactObject } from '@grafana/scenes';
 import { prefixRoute } from 'utils/utils.routing';
 import { ROUTES } from '../../constants';
 import { PageLayoutType } from '@grafana/data';
-import { OntologyGraphScene } from 'pages/Ontologies/OntologyGraphScene';
+
+const ThingsRouterWrapper = () => {
+    console.log("ThingsRouterWrapper rendered");
+    return ThingsRouter({ basePath: prefixRoute(ROUTES.Things) });
+};
 
 function getScene(): EmbeddedScene {
-    const graphScene = new OntologyGraphScene();
-
     return new EmbeddedScene({
         body: new SceneFlexLayout({
             direction: 'column',
             children: [
                 new SceneFlexItem({
                     ySizing: 'fill',
-                    body: graphScene,
+                    body: new SceneReactObject({
+                        component: ThingsRouterWrapper
+                    })
                 }),
             ],
         }),
@@ -26,7 +31,7 @@ function getScene(): EmbeddedScene {
 export const thingsPage = new SceneAppPage({
     title: 'Things',
     url: prefixRoute(ROUTES.Things),
-    routePath: ROUTES.Things,
+    routePath: prefixRoute(ROUTES.Things) + '(.*)',
     getScene: () => getScene(),
     layout: PageLayoutType.Canvas
 });
