@@ -46,7 +46,7 @@ export function getStyles(theme: GrafanaTheme2) {
     // === TWO COLUMN LAYOUT ===
     wrapper: css`
       display: grid;
-      grid-template-columns: 300px 1fr; /* 2 Columns */
+      grid-template-columns: 300px 1fr;
       gap: 16px;
       width: 100%;
       height: 100%;
@@ -54,7 +54,7 @@ export function getStyles(theme: GrafanaTheme2) {
       
       @media (max-width: 768px) {
         grid-template-columns: 1fr;
-        display: flex; /* Opcional: cambiar a flex para apilar mejor */
+        display: flex;
         flex-direction: column;
       }
     `,
@@ -69,7 +69,7 @@ export function getStyles(theme: GrafanaTheme2) {
     uploadCard: css`
       background: ${surface};
       border: 1px solid ${border};
-      border-radius: ${theme.shape.borderRadius(2)};
+      border-radius: ${theme.shape.radius.default};
       padding: 16px;
       display: flex;
       flex-direction: column;
@@ -78,12 +78,12 @@ export function getStyles(theme: GrafanaTheme2) {
     listCard: css`
       background: ${surface};
       border: 1px solid ${border};
-      border-radius: ${theme.shape.borderRadius(2)};
+      border-radius: ${theme.shape.radius.default};
       padding: 16px;
       display: flex;
       flex-direction: column;
       flex-grow: 1;
-      overflow: hidden; /* Contains the scroll area */
+      overflow: hidden;
     `,
     cardTitle: css`
       margin: 0;
@@ -114,7 +114,7 @@ export function getStyles(theme: GrafanaTheme2) {
       padding: 8px 12px;
       background: ${panelBg};
       border: 1px solid ${border};
-      border-radius: ${theme.shape.borderRadius(1)};
+      border-radius: ${theme.shape.radius.default};
       cursor: pointer;
       font-size: 13px;
       color: ${textPrimary};
@@ -133,6 +133,10 @@ export function getStyles(theme: GrafanaTheme2) {
       color: ${textSecondary};
       text-align: center;
       padding: 8px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 8px;
     `,
 
     // === RIGHT COLUMN (GRAPH AREA) ===
@@ -149,7 +153,7 @@ export function getStyles(theme: GrafanaTheme2) {
       background: ${surface};
       padding: 12px 16px;
       border: 1px solid ${border};
-      border-radius: ${theme.shape.borderRadius(2)};
+      border-radius: ${theme.shape.radius.default};
     `,
     graphTitle: css`
       font-size: 14px;
@@ -158,6 +162,7 @@ export function getStyles(theme: GrafanaTheme2) {
     `,
     graphActions: css`
       display: flex;
+      align-items: center;
       gap: 8px;
     `,
     canvasContainer: css`
@@ -165,71 +170,11 @@ export function getStyles(theme: GrafanaTheme2) {
       flex-grow: 1;
       background: ${surface};
       border: 1px solid ${border};
-      border-radius: ${theme.shape.borderRadius(2)};
+      border-radius: ${theme.shape.radius.default};
       overflow: hidden;
     `,
 
-    // === COMMON UI ELEMENTS ===
-    inputField: css`
-      background: ${panelBg};
-      border: 1px solid ${border};
-      color: ${textPrimary};
-      padding: 8px 12px;
-      border-radius: ${theme.shape.borderRadius(1)};
-      font-size: 13px;
-      outline: none;
-      width: 100%;
-      box-sizing: border-box;
-      &:focus { border-color: ${primaryMain}; }
-    `,
-    primaryBtn: css`
-      background: ${primaryMain};
-      color: ${theme.colors.primary.contrastText};
-      padding: 8px 16px;
-      border-radius: ${theme.shape.borderRadius(1)};
-      cursor: pointer;
-      font-size: 13px;
-      font-weight: 500;
-      border: none;
-      transition: background 0.2s;
-      &:hover:not([data-disabled="true"]) { 
-      background: ${theme.colors.primary.shade}; 
-      }
-      &[data-disabled="true"] { 
-        opacity: 0.5; 
-        cursor: not-allowed; 
-        background: ${theme.colors.primary.shade}; 
-      }
-    `,
-    secondaryBtn: css`
-      background: ${panelBg};
-      color: ${textPrimary};
-      padding: 6px 12px;
-      border-radius: ${theme.shape.borderRadius(1)};
-      border: 1px solid ${border};
-      cursor: pointer;
-      font-size: 13px;
-      &:hover:not(:disabled) { background: ${hoverBg}; border-color: ${primaryMain}; }
-      &:disabled { opacity: 0.5; cursor: not-allowed; }
-    `,
-    secondaryBtnActive: css`
-      background: ${theme.colors.primary.transparent};
-      border-color: ${primaryMain};
-      color: ${primaryMain};
-    `,
-    dangerBtn: css`
-      background: ${theme.colors.error.main};
-      color: white;
-      padding: 6px 12px;
-      border-radius: ${theme.shape.borderRadius(1)};
-      border: none;
-      cursor: pointer;
-      font-size: 13px;
-      &:hover:not(:disabled) { background: ${theme.colors.error.shade}; }
-      &:disabled { opacity: 0.5; cursor: not-allowed; }
-    `,
-
-    // === DETAILS PANEL & OTHER STYLES (Kept standard from original) ===
+    // === DETAILS PANEL ===
     detailsPanel: css`
       position: absolute;
       top: 0; right: 0; bottom: 0;
@@ -253,11 +198,6 @@ export function getStyles(theme: GrafanaTheme2) {
       padding: 16px; border-bottom: 1px solid ${border}; background: ${surface};
     `,
     detailsTitle: css` margin: 0; font-size: 16px; color: ${textPrimary}; word-break: break-word; `,
-    closeButton: css`
-      background: none; border: none; color: ${textSecondary}; cursor: pointer;
-      font-size: 16px; padding: 4px; border-radius: ${theme.shape.borderRadius(1)};
-      &:hover { color: ${textPrimary}; background: ${hoverBg}; }
-    `,
     detailsContent: css` padding: 16px; overflow-y: auto; flex-grow: 1; display: flex; flex-direction: column; gap: 16px; `,
     sectionTitle: css`
       font-size: 11px; text-transform: uppercase; font-weight: 700;
@@ -295,9 +235,7 @@ export function getStyles(theme: GrafanaTheme2) {
       z-index: 15; display: flex; flex-direction: column;
 
       @media (max-width: 768px) {
-        width: 100%;
-        max-width: 100%;
-        border-right: none;
+        width: 100%; max-width: 100%; border-right: none;
       }
     `,
     jsonLdPanelHeader: css`
@@ -310,9 +248,8 @@ export function getStyles(theme: GrafanaTheme2) {
     `,
     controls: css` position: absolute; bottom: 12px; left: 12px; background: ${panelBg}CC; padding: 4px 8px; border-radius: 4px; pointer-events: none; z-index: 10; border: 1px solid ${border}; `,
     nodeCount: css` font-size: 11px; color: ${textSecondary}; font-family: monospace; `,
-    overlay: css` position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 12px; background: rgba(0,0,0,0.5); z-index: 10; color: white; `,
-    spinner: css` width: 22px; height: 22px; border: 2px solid ${border}; border-top-color: ${primaryMain}; border-radius: 50%; animation: spin 0.75s linear infinite; @keyframes spin { to { transform: rotate(360deg); } } `,
-    error: css` position: absolute; top: 12px; left: 50%; transform: translateX(-50%); background: ${theme.colors.error.transparent}; border: 1px solid ${theme.colors.error.border}; color: ${theme.colors.error.text}; padding: 8px 16px; border-radius: ${theme.shape.borderRadius(1)}; z-index: 20; `,
+    overlay: css` position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.5); z-index: 10; color: white; `,
+    error: css` position: absolute; top: 12px; left: 50%; transform: translateX(-50%); background: ${theme.colors.error.transparent}; border: 1px solid ${theme.colors.error.border}; color: ${theme.colors.error.text}; padding: 8px 16px; border-radius: ${theme.shape.radius.default}; z-index: 20; `,
     emptyState: css` position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: ${textSecondary}; font-size: 14px; `,
   };
 }
@@ -324,7 +261,7 @@ function getNodeStyles(theme: GrafanaTheme2) {
   return {
     nodeWrapper: css`
       background: ${theme.colors.background.primary}; border: 2px solid ${theme.colors.border.strong};
-      border-radius: ${theme.shape.borderRadius(2)}; padding: 8px 12px; color: ${theme.colors.text.primary};
+      border-radius: ${theme.shape.radius.default}; padding: 8px 12px; color: ${theme.colors.text.primary};
       font-family: monospace; min-width: 150px; max-width: 220px; position: relative;
       box-shadow: ${theme.shadows.z2}; transition: all 0.3s ease; opacity: 1;
     `,

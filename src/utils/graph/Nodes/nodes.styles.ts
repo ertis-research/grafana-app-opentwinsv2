@@ -7,7 +7,6 @@ export function getNodesStyles(theme: GrafanaTheme2) {
             borderRadius: '4px',
             backgroundColor: '#fff',
             minWidth: '200px',
-            boxShadow: '0 4px 6px rgba(0,0,0,0.1)',
             fontFamily: 'sans-serif',
             overflow: 'hidden'
         },
@@ -18,12 +17,14 @@ export function getNodesStyles(theme: GrafanaTheme2) {
             borderBottom: '1px solid #555',
             color: 'white',
         },
-        // Colores específicos para diferenciar Nodos
         thingHeader: {
-            backgroundColor: '#3274d9', // Azul para el Thing
+            backgroundColor: '#3274d9',
+        },
+        externalThingHeader: {
+            backgroundColor: '#5f5f5f',
         },
         eventHeader: {
-            backgroundColor: '#d97732', // Naranja/Óxido para los Eventos
+            backgroundColor: '#d97732', 
         },
         stereotype: {
             fontSize: '11px',
@@ -71,7 +72,8 @@ export function getNodesStyles(theme: GrafanaTheme2) {
             fontSize: '10px', // Letra más pequeña para el tipo
             color: '#777',
             lineHeight: '1',
-            marginTop: '2px',
+            marginTop: '1px',
+            marginBottom: '3px'
         },
         propertyColValue: {
             textAlign: 'right' as const,

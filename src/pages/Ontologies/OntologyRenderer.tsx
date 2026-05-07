@@ -1,6 +1,6 @@
 import React, { useState, useRef, useCallback } from 'react';
 import { SceneComponentProps } from '@grafana/scenes';
-import { useStyles2 } from '@grafana/ui';
+import { useStyles2, Button, Input, Spinner, IconButton, Icon } from '@grafana/ui';
 import ReactFlow, { Background, Controls, Node } from 'reactflow';
 //@ts-ignore
 import 'reactflow/dist/style.css';
@@ -19,12 +19,12 @@ export function OntologyGraphSceneRenderer({ model }: SceneComponentProps<Ontolo
 
   // References
   const scrollRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null); // Ref para el input de archivo oculto
 
   // --- Handlers ---
   const handleScroll = () => {
     if (!scrollRef.current) { return; }
     const { scrollTop, scrollHeight, clientHeight } = scrollRef.current;
-    // Trigger load more when user is 50px away from bottom
     if (scrollHeight - scrollTop <= clientHeight + 50) {
       model.fetchOntologies();
     }
@@ -38,7 +38,7 @@ export function OntologyGraphSceneRenderer({ model }: SceneComponentProps<Ontolo
       return;
     }
     model.uploadTTL(uploadId, file);
-    e.target.value = '';
+    e.target.value = ''; // Reset input
   };
 
   const handleCopyJsonLd = () => {
@@ -61,7 +61,6 @@ export function OntologyGraphSceneRenderer({ model }: SceneComponentProps<Ontolo
   const outgoingRelations = state.selectedNodeId ? state.allEdges.filter((e: any) => e.source === state.selectedNodeId) : [];
   const isDisabled = state.uploadingFile || !uploadId.trim();
 
-
   return (
     <div className={styles.wrapper}>
       
@@ -74,33 +73,45 @@ export function OntologyGraphSceneRenderer({ model }: SceneComponentProps<Ontolo
         <div className={styles.uploadCard}>
           <h3 className={styles.cardTitle}>Upload TTL Ontology</h3>
           <div className={styles.uploadFormGroup}>
-            <input
+            <Input
               type="text"
               placeholder="Ontology ID..."
               value={uploadId}
-              className={styles.inputField}
               onChange={e => setUploadId(e.currentTarget.value)}
             />
-            <label className={styles.primaryBtn} style={{ width: '100%', textAlign: 'center' }} data-disabled={isDisabled}>
+            {/* Usamos un Botón de Grafana que acciona un input file oculto */}
+            <Button 
+              variant="primary" 
+              fullWidth 
+              disabled={isDisabled}
+              onClick={() => fileInputRef.current?.click()}
+              icon={state.uploadingFile ? "spinner" : "upload"}
+            >
               {state.uploadingFile ? 'Uploading…' : 'Select & Upload File'}
-              <input type="file" accept=".ttl" style={{ display: 'none' }} onChange={handleFileUpload} disabled={isDisabled} />
-            </label>
+            </Button>
+            <input 
+              type="file" 
+              accept=".ttl" 
+              style={{ display: 'none' }} 
+              ref={fileInputRef}
+              onChange={handleFileUpload} 
+              disabled={isDisabled} 
+            />
           </div>
         </div>
 
         {/* Row 2: Search and Infinite Scroll List */}
         <div className={styles.listCard}>
           <h3 className={styles.cardTitle}>Ontologies</h3>
-          <input
-            type="text"
-            placeholder="Search ontologies..."
-            value={state.searchQuery}
-            onChange={(e) => {
-              model.setSearchQuery(e.target.value);
-            }}
-            className={styles.inputField}
-            style={{ marginBottom: '12px' }}
-          />
+          <div style={{ marginBottom: '12px' }}>
+            <Input
+              type="text"
+              placeholder="Search ontologies..."
+              value={state.searchQuery}
+              prefix={<Icon name="search" />}
+              onChange={(e) => model.setSearchQuery(e.currentTarget.value)}
+            />
+          </div>
           
           <div className={styles.scrollArea} onScroll={handleScroll} ref={scrollRef}>
             {state.ontologyList.map((ont: any) => (
@@ -114,7 +125,7 @@ export function OntologyGraphSceneRenderer({ model }: SceneComponentProps<Ontolo
             ))}
             
             {state.loadingList && (
-              <div className={styles.loadingText}>Loading more...</div>
+              <div className={styles.loadingText}><Spinner inline={true} /> Loading more...</div>
             )}
             {!state.hasMore && state.ontologyList.length > 0 && (
               <div className={styles.loadingText}>No more items.</div>
@@ -137,15 +148,18 @@ export function OntologyGraphSceneRenderer({ model }: SceneComponentProps<Ontolo
             {state.selectedOntologyId ? `Viewing: ${state.selectedOntologyId}` : 'No ontology selected'}
           </div>
           <div className={styles.graphActions}>
-            <button
-              className={`${styles.secondaryBtn} ${showJsonLd ? styles.secondaryBtnActive : ''}`}
+            <Button
+              variant={showJsonLd ? "primary" : "secondary"}
+              fill={showJsonLd ? "solid" : "outline"}
               onClick={() => setShowJsonLd(!showJsonLd)}
               disabled={!state.rawJsonLd}
+              icon="brackets-curly"
             >
               {showJsonLd ? 'Hide JSON-LD' : 'View JSON-LD'}
-            </button>
-            <button
-              className={styles.dangerBtn}
+            </Button>
+            <Button
+              variant="destructive"
+              icon={state.deletingOntology ? "spinner" : "trash-alt"}
               onClick={() => {
                 if (window.confirm('Are you sure you want to delete this ontology?')) {
                   model.deleteOntology();
@@ -154,7 +168,7 @@ export function OntologyGraphSceneRenderer({ model }: SceneComponentProps<Ontolo
               disabled={!state.selectedOntologyId || state.deletingOntology}
             >
               {state.deletingOntology ? 'Deleting...' : 'Delete Ontology'}
-            </button>
+            </Button>
           </div>
         </div>
 
@@ -162,11 +176,10 @@ export function OntologyGraphSceneRenderer({ model }: SceneComponentProps<Ontolo
         <div className={styles.canvasContainer}>
           {state.loadingGraph && (
              <div className={styles.overlay}>
-               <span className={styles.spinner} />
-               <span>Building Graph…</span>
+               <Spinner size={32} />
+               <span style={{ marginLeft: '12px' }}>Building Graph…</span>
              </div>
           )}
-          {/* {state.error && <div className={styles.error}>⚠ {state.error}</div>} */}
 
           {!state.nodes.length && !state.loadingGraph && !state.error && (
             <div className={styles.emptyState}>
@@ -198,11 +211,10 @@ export function OntologyGraphSceneRenderer({ model }: SceneComponentProps<Ontolo
             <div className={styles.detailsPanel}>
               <div className={styles.detailsHeader}>
                 <h3 className={styles.detailsTitle}>{selectedNodeData.label}</h3>
-                <button className={styles.closeButton} onClick={() => model.selectNode(null)}>✕</button>
+                <IconButton name="times" onClick={() => model.selectNode(null)} tooltip="Close details" />
               </div>
 
               <div className={styles.detailsContent}>
-                {/* Clickable Types Navigates to corresponding type node if exists */}
                 <div className={styles.sectionTitle}>Types / Classes</div>
                 <div className={styles.typeTags}>
                   {selectedNodeData.types?.length
@@ -267,10 +279,10 @@ export function OntologyGraphSceneRenderer({ model }: SceneComponentProps<Ontolo
               <div className={styles.jsonLdPanelHeader}>
                  <div className={styles.graphTitle}>JSON-LD Source</div>
                  <div className={styles.graphActions}>
-                   <button className={styles.secondaryBtn} onClick={handleCopyJsonLd}>
+                   <Button variant="secondary" size="sm" icon={jsonLdCopied ? "check" : "copy"} onClick={handleCopyJsonLd}>
                      {jsonLdCopied ? 'Copied!' : 'Copy'}
-                   </button>
-                   <button className={styles.closeButton} onClick={() => setShowJsonLd(false)}>✕</button>
+                   </Button>
+                   <IconButton name="times" onClick={() => setShowJsonLd(false)} tooltip="Close JSON-LD" />
                  </div>
               </div>
               <pre className={styles.jsonLdPre}>

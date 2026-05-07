@@ -14,8 +14,7 @@ export function getThingDetailsStyles(theme: GrafanaTheme2) {
     container: css`
       display: flex;
       flex-direction: column;
-      gap: 24px;
-      padding: 16px;
+      gap: 16px;
       height: 100%;
       min-height: 700px;
     `,
@@ -25,20 +24,11 @@ export function getThingDetailsStyles(theme: GrafanaTheme2) {
       align-items: center;
       flex-wrap: wrap;
       gap: 16px;
-      padding-bottom: 16px;
-      border-bottom: 1px solid ${border};
-    `,
-    secondaryBtn: css`
-      background: ${panelBg};
-      color: ${textPrimary};
-      padding: 8px 16px;
-      border-radius: ${theme.shape.borderRadius(1)};
+      graphHeader: css;
+      background: ${surface};
+      padding: 12px 16px;
       border: 1px solid ${border};
-      cursor: pointer;
-      font-size: 13px;
-      &:hover {
-        background: ${hoverBg};
-      }
+      border-radius: ${theme.shape.radius.default};
     `,
 
     // === DETAILS VIEW (VERTICAL MENU LAYOUT) ===
@@ -73,7 +63,7 @@ export function getThingDetailsStyles(theme: GrafanaTheme2) {
       background: ${surface};
       color: ${textSecondary};
       padding: 12px 16px;
-      border-radius: ${theme.shape.borderRadius(1)};
+      border-radius: ${theme.shape.radius.default};
       border: 1px solid transparent;
       cursor: pointer;
       font-size: 14px;
@@ -97,7 +87,7 @@ export function getThingDetailsStyles(theme: GrafanaTheme2) {
       flex-grow: 1;
       background: ${surface};
       border: 1px solid ${border};
-      border-radius: ${theme.shape.borderRadius(2)};
+      border-radius: ${theme.shape.radius.default};
       padding: 24px;
       overflow-y: auto;
       display: flex;
@@ -107,7 +97,7 @@ export function getThingDetailsStyles(theme: GrafanaTheme2) {
     dataCard: css`
       background: ${panelBg};
       border: 1px solid ${border};
-      border-radius: ${theme.shape.borderRadius(1)};
+      border-radius: ${theme.shape.radius.default};
       padding: 16px;
       display: flex;
       flex-direction: column;
@@ -124,7 +114,7 @@ export function getThingDetailsStyles(theme: GrafanaTheme2) {
     codeBlock: css`
       background: ${theme.colors.background.canvas};
       padding: 12px;
-      border-radius: ${theme.shape.borderRadius(1)};
+      border-radius: ${theme.shape.radius.default};
       border: 1px solid ${border};
       font-family: monospace;
       font-size: 12px;
@@ -154,16 +144,16 @@ export function getThingDetailsStyles(theme: GrafanaTheme2) {
       justify-content: space-between;
       background: ${theme.colors.background.canvas};
       padding: 8px 12px;
-      border-radius: ${theme.shape.borderRadius(1)};
+      border-radius: ${theme.shape.radius.default};
       border: 1px solid ${border};
       font-size: 12px;
     `,
     reactFlowContainer: css`
       width: 100%;
-      height: 500px;
+      height: 600px;
       background: ${theme.colors.background.canvas};
       border: 1px solid ${border};
-      border-radius: ${theme.shape.borderRadius(1)};
+      border-radius: ${theme.shape.radius.default};
     `,
     valueHighlight: css`
       color: ${theme.colors.success.text};

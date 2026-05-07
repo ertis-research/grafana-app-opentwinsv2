@@ -1,0 +1,91 @@
+import { GrafanaTheme2 } from '@grafana/data';
+import { css } from '@emotion/css';
+
+export const getAppHeaderStyles = (theme: GrafanaTheme2) => ({
+  navContainer: css`
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: ${theme.spacing(1, 2)};
+    background-color: ${theme.colors.background.primary};
+    border-bottom: 1px solid ${theme.colors.border.weak};
+    position: sticky;
+    top: 0;
+    z-index: 1000;
+  `,
+  brandString: css`
+    display: flex;
+    align-items: center;
+    gap: ${theme.spacing(1)};
+    font-size: ${theme.typography.h3.fontSize};
+    font-weight: ${theme.typography.fontWeightMedium};
+    color: ${theme.colors.text.primary};
+    text-decoration: none;
+    cursor: pointer;
+    
+    &:hover {
+      color: ${theme.colors.text.maxContrast};
+    }
+  `,
+  navLinksDesktop: css`
+    display: none;
+    
+    @media (min-width: 768px) {
+      display: flex;
+      align-items: center;
+      gap: ${theme.spacing(3)};
+    }
+  `,
+  navLinksMobile: css`
+    display: flex;
+    flex-direction: column;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    background-color: ${theme.colors.background.secondary};
+    border-bottom: 1px solid ${theme.colors.border.weak};
+    padding: ${theme.spacing(2)};
+    gap: ${theme.spacing(2)};
+    
+    @media (min-width: 768px) {
+      display: none;
+    }
+  `,
+  link: css`
+    color: ${theme.colors.text.secondary};
+    text-decoration: none;
+    font-weight: ${theme.typography.fontWeightRegular};
+    transition: color 0.2s ease;
+    cursor: pointer;
+
+    &:hover {
+      color: ${theme.colors.text.primary};
+    }
+  `,
+  activeLink: css`
+    color: ${theme.colors.primary.text};
+    font-weight: ${theme.typography.fontWeightMedium};
+  `,
+  actionsContainer: css`
+    display: flex;
+    align-items: center;
+    gap: ${theme.spacing(2)};
+  `,
+  mobileMenuToggle: css`
+    @media (min-width: 768px) {
+      display: none;
+    }
+  `,
+  logoContainer: css`
+     display: flex;
+     align-items: center;
+     justify-content: center;
+     padding: 8px;
+  `,
+  logoImage: css`
+    height: 24px; 
+    width: auto; 
+    display: block; 
+  `,
+});

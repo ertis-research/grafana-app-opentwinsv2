@@ -38,7 +38,6 @@ export function fromThingToGraph(thing: WoTThing, thingState: Record<string, any
                 type: NodeType.EVENT, // Standard node
                 position: { x: 800, y: currentY },
                 data: { label: `${eventName}` },
-                style: { border: '1px solid #3274d9', backgroundColor: '#e5f0ff' }
             });
 
             edges.push({
@@ -53,28 +52,48 @@ export function fromThingToGraph(thing: WoTThing, thingState: Record<string, any
         });
     }
 
+    if (thing.links) {
+        thing.links.forEach((link, index) => {
+            console.log('Processing link:', link);
+            if(link['href'] && link['rel']) {
+            const thingName = link['href'].split('/').pop() || `LinkedThing_${index}`;
+            console.log(thingName);
+            const subNodeId = `sub_${thingName}`;
+            const linkName = link['rel'];
+
+            nodes.push({
+                id: subNodeId,
+                type: NodeType.THING, // Standard node
+                position: { x: 800, y: currentY },
+                data: { label: `${thingName}`, properties: {}, isExternal: true },
+            });
+
+            edges.push({
+                id: `edge_evt_${subNodeId}_${linkName}`,
+                source: mainNodeId,
+                target: subNodeId,
+                label: linkName,
+                markerEnd: { type: MarkerType.ArrowClosed, color: '#50b318' },
+                style: { stroke: '#50b318', strokeWidth: 2 },
+            });
+
+            currentY += 80;
+        }   
+        });
+    }
+
     // 3. Edges to Subscribed Events and their Relations (Source Things)
     if (thing['otv2:subscribedEvents'] && Array.isArray(thing['otv2:subscribedEvents'])) {
         thing['otv2:subscribedEvents'].forEach((subEvent, index) => {
             const eventName = subEvent['otv2:event'] || `SubEvent_${index}`;
-            const subNodeId = `sub_${eventName}_${index}`;
+            const subNodeId = `evt_${eventName}`;
 
             // Node for the Subscribed Event
             nodes.push({
                 id: subNodeId,
                 type: NodeType.EVENT,
                 position: { x: 800, y: currentY },
-                data: { label: `${eventName}` },
-                style: { border: '1px dashed #8e32dc', backgroundColor: '#f3e5ff' }
-            });
-
-            nodes.push({
-                id: subNodeId,
-                type: NodeType.EVENT, // We will map this type to a custom React component
-                position: { x: 800, y: currentY },
-                data: {
-                    label: `${eventName}`
-                }
+                data: { label: `${eventName}` }
             });
 
             // Edge from Main Thing to Subscribed Event
@@ -90,7 +109,7 @@ export function fromThingToGraph(thing: WoTThing, thingState: Record<string, any
             // 4. Relations: If the subscribed event is linked to an external Thing
             if (subEvent['otv2:source']) {
                 const sourceId = subEvent['otv2:source'];
-                const sourceNodeId = `source_${sourceId}`;
+                const sourceNodeId = `sub_${sourceId}`;
 
                 // Create the External Thing node (if not already created by another event)
                 if (!nodes.find(n => n.id === sourceNodeId)) {
@@ -104,7 +123,6 @@ export function fromThingToGraph(thing: WoTThing, thingState: Record<string, any
                             properties: {},
                             isExternal: true
                         },
-                        style: { border: '2px solid #ff9830', backgroundColor: '#fff4e5', fontWeight: 'bold' }
                     });
                 }
 
@@ -113,7 +131,7 @@ export function fromThingToGraph(thing: WoTThing, thingState: Record<string, any
                     id: `edge_source_${index}`,
                     source: subNodeId,
                     target: sourceNodeId,
-                    label: 'otv2:source',
+                    label: 'source',
                     style: { stroke: '#ff9830', strokeWidth: 2 },
                     markerEnd: { type: MarkerType.ArrowClosed, color: '#ff9830' }
                 });

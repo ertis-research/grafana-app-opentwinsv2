@@ -9,13 +9,13 @@ export function getThingListStyles(theme: GrafanaTheme2) {
   const border = theme.colors.border.weak;
   const primaryMain = theme.colors.primary.main;
   const hoverBg = theme.colors.action.hover;
+  const selectedBg = theme.colors.primary.transparent; 
 
   return {
     container: css`
       display: flex;
       flex-direction: column;
-      gap: 24px;
-      padding: 16px;
+      gap: 16px;
       height: 100%;
       min-height: 700px;
     `,
@@ -25,56 +25,109 @@ export function getThingListStyles(theme: GrafanaTheme2) {
       align-items: center;
       flex-wrap: wrap;
       gap: 16px;
-      padding-bottom: 16px;
-      border-bottom: 1px solid ${border};
+      graphHeader: css;
+      background: ${surface};
+      padding: 12px 16px;
+      border: 1px solid ${border};
+      border-radius: ${theme.shape.borderRadius(2)};
+         
     `,
     searchContainer: css`
       flex: 1;
-      min-width: 250px;
-      max-width: 400px;
+      min-width: 300px;
+      max-width: 800px;
+    `,
+    headerActions: css`
+      display: flex;
+      gap: 12px;
+      align-items: center;
     `,
 
     // === SMALLER CARDS GRID ===
     grid: css`
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-      gap: 16px;
+      grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); 
+      gap: 12px; 
       width: 100%;
     `,
     card: css`
+      position: relative;
       background: ${surface};
       border: 1px solid ${border};
       border-radius: ${theme.shape.borderRadius(2)};
       overflow: hidden;
       display: flex;
       flex-direction: column;
-      transition: transform 0.2s, box-shadow 0.2s;
+      cursor: pointer; 
+      transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s;
+      user-select: none; 
+
       &:hover {
         transform: translateY(-4px);
         box-shadow: ${theme.shadows.z2};
         border-color: ${primaryMain};
       }
     `,
+    cardSelectable: css`
+      /* Makes it obvious we are in selection mode */
+      &:hover {
+        background: ${theme.colors.action.hover};
+      }
+    `,
+    cardSelected: css`
+      border: 2px solid ${primaryMain};
+      background: ${selectedBg};
+      box-shadow: 0 0 8px ${theme.colors.primary.transparent};
+      transform: translateY(-2px);
+      &:hover {
+        background: ${selectedBg};
+      }
+    `,
+    
+    // Checkmark indicator for selection mode
+    selectionIndicator: css`
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      width: 20px;
+      height: 20px;
+      border-radius: 4px;
+      border: 2px solid ${theme.colors.border.strong};
+      background: ${theme.colors.background.primary};
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 2;
+      transition: all 0.2s;
+    `,
+    selectionIndicatorActive: css`
+      background: ${primaryMain};
+      border-color: ${primaryMain};
+      color: ${theme.colors.primary.contrastText};
+      font-weight: bold;
+      font-size: 12px;
+    `,
+
     cardImage: css`
       width: 100%;
-      height: 100px;
+      height: 80px; 
       object-fit: cover;
       background: ${theme.colors.background.canvas};
       border-bottom: 1px solid ${border};
     `,
     cardImagePlaceholder: css`
       width: 100%;
-      height: 100px;
+      height: 80px; 
       display: flex;
       align-items: center;
       justify-content: center;
       background: linear-gradient(135deg, ${theme.colors.background.secondary}, ${hoverBg});
       color: ${textSecondary};
-      font-size: 32px;
+      font-size: 24px;
       border-bottom: 1px solid ${border};
     `,
     cardContent: css`
-      padding: 12px;
+      padding: 10px;
       display: flex;
       flex-direction: column;
       flex-grow: 1;
@@ -82,7 +135,7 @@ export function getThingListStyles(theme: GrafanaTheme2) {
     `,
     cardTitle: css`
       margin: 0;
-      font-size: 14px;
+      font-size: 13px;
       font-weight: 600;
       color: ${textPrimary};
       white-space: nowrap;
@@ -91,7 +144,7 @@ export function getThingListStyles(theme: GrafanaTheme2) {
     `,
     cardDesc: css`
       margin: 0;
-      font-size: 12px;
+      font-size: 11px;
       color: ${textSecondary};
       display: -webkit-box;
       -webkit-line-clamp: 2;
@@ -109,80 +162,17 @@ export function getThingListStyles(theme: GrafanaTheme2) {
       padding: 2px 6px;
       border: 1px solid ${border};
       border-radius: 10px;
-      font-size: 10px;
+      font-size: 9px;
       background: ${panelBg};
       color: ${textPrimary};
     `,
     cardActions: css`
       display: flex;
-      justify-content: space-between;
-      padding: 8px 12px;
+      padding: 8px;
       background: ${panelBg};
       border-top: 1px solid ${border};
-      gap: 8px;
     `,
 
-    // === COMUNES VISTA LISTA ===
-    inputField: css`
-      background: ${panelBg};
-      border: 1px solid ${border};
-      color: ${textPrimary};
-      padding: 8px 12px;
-      border-radius: ${theme.shape.borderRadius(1)};
-      font-size: 13px;
-      outline: none;
-      width: 100%;
-      box-sizing: border-box;
-      &:focus { border-color: ${primaryMain}; }
-    `,
-    primaryBtn: css`
-      background: ${primaryMain};
-      color: ${theme.colors.primary.contrastText};
-      padding: 8px 16px;
-      border-radius: ${theme.shape.borderRadius(1)};
-      cursor: pointer;
-      font-size: 13px;
-      font-weight: 500;
-      border: none;
-      transition: background 0.2s;
-      &:hover { background: ${theme.colors.primary.shade}; }
-    `,
-    secondaryBtn: css`
-      background: ${panelBg};
-      color: ${textPrimary};
-      padding: 8px 16px;
-      border-radius: ${theme.shape.borderRadius(1)};
-      border: 1px solid ${border};
-      cursor: pointer;
-      font-size: 13px;
-      &:hover { background: ${hoverBg}; }
-    `,
-    smallBtn: css`
-      background: ${panelBg};
-      color: ${textPrimary};
-      padding: 6px 10px;
-      border-radius: ${theme.shape.borderRadius(1)};
-      border: 1px solid ${border};
-      cursor: pointer;
-      font-size: 12px;
-      flex: 1;
-      text-align: center;
-      &:hover { background: ${hoverBg}; border-color: ${primaryMain}; color: ${primaryMain}; }
-    `,
-    smallDangerBtn: css`
-      background: ${theme.colors.error.transparent};
-      color: ${theme.colors.error.text};
-      padding: 6px 10px;
-      border-radius: ${theme.shape.borderRadius(1)};
-      border: 1px solid ${theme.colors.error.border};
-      cursor: pointer;
-      font-size: 12px;
-      flex: 1;
-      text-align: center;
-      &:hover { background: ${theme.colors.error.main}; color: white; }
-    `,
-
-    // === PAGINATION ===
     paginationContainer: css`
       display: flex;
       justify-content: flex-end;

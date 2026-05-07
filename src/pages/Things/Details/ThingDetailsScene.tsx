@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useStyles2, Spinner } from '@grafana/ui';
+import { useStyles2, Spinner, Button } from '@grafana/ui';
 import { thingService } from 'services/thingService';
 import { WoTThing } from 'utils/types';
 import { getThingDetailsStyles } from './thingDetailsScene.styles';
@@ -72,9 +72,9 @@ export const ThingDetailsScene: React.FC<ThingDetailsSceneProps> = ({ thingId })
       <div className={styles.container}>
         <div className={styles.headerBar}>
           <h2>Thing Not Found</h2>
-          <button className={styles.secondaryBtn} onClick={handleBackToList}>
-            &larr; Back to list
-          </button>
+          <Button variant='secondary' fill='outline' size='md' onClick={handleBackToList}>
+            &larr; Back
+          </Button>
         </div>
         <p>Could not load the details for ID: <strong>{thingId}</strong></p>
       </div>
@@ -86,9 +86,9 @@ export const ThingDetailsScene: React.FC<ThingDetailsSceneProps> = ({ thingId })
     <div className={styles.container}>
       <div className={styles.headerBar}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-          <button className={styles.secondaryBtn} onClick={handleBackToList}>
+          <Button variant='secondary' fill='outline' size='md' onClick={handleBackToList}>
             &larr; Back
-          </button>
+          </Button>
           <h2 style={{ margin: 0 }}>{thing.title || 'Unknown Thing'}</h2>
         </div>
         <span className={styles.badge}>{thing.id}</span>
@@ -145,7 +145,7 @@ export const ThingDetailsScene: React.FC<ThingDetailsSceneProps> = ({ thingId })
               className={`${styles.menuItem} ${activeTab === 'subscribedEvents' ? styles.menuItemActive : ''}`}
               onClick={() => setActiveTab('subscribedEvents')}
             >
-              Subscribed Events
+              Subscribed events
             </button>
           )}
 

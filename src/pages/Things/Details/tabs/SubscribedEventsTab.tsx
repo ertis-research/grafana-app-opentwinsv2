@@ -7,12 +7,12 @@ export const SubscribedEventsTab: React.FC<{ thing: any }> = ({ thing }) => {
   
     return (
     <>
-      <h3>Subscribed Events (otv2)</h3>
+      <h3>Subscribed events</h3>
       <div className={styles.eventGrid}>
         {thing['otv2:subscribedEvents'].map((event: any, index: number) => (
           <div key={index} className={styles.dataCard}>
             <div className={styles.dataHeader}>
-              Target: {event['otv2:event']}
+              {event['otv2:event']}
             </div>
             
             <div style={{ display: 'grid', gap: '8px' }}>

@@ -29,56 +29,66 @@ export const ThingNode: React.FC<NodeProps<ThingNodeData>> = ({ data }) => {
     }
   };
 
-  return (
-    <div style={styles.wrapper}>
-      <Handle type="target" position={Position.Left} />
+  const getThingInternal = <div style={styles.wrapper}>
+    <Handle type="target" position={Position.Left} />
 
-      {/* Node Header */}
-      <div style={{ ...styles.headerBase, ...styles.thingHeader }}>
-        <div style={styles.stereotype}>&laquo;Thing&raquo;</div>
-        <div style={styles.title}>{data.label}</div>
-      </div>
-
-      {/* Node Body (Properties/Attributes) */}
-      <div style={styles.propertyList}>
-        {Object.entries(data.properties).map(([key, propValue]) => {
-          const propertyState = data.state?.[key];
-          const currentValue = propertyState?.value;
-          const hasValue = currentValue !== undefined && currentValue !== null;
-
-          return (
-            <div key={key} style={styles.propertyRow}>
-              
-              {/* COLUMNA 1: Nombre y Tipo */}
-              <div style={styles.propertyColName}>
-                <span style={styles.propertyName}>{key}</span>
-                <span style={styles.propertyType}>{propValue.type || 'any'}</span>
-              </div>
-              
-              {/* COLUMNA 2: Valor actual */}
-              <div 
-                style={{ 
-                  ...styles.propertyColValue, 
-                  color: hasValue ? '#2b2b2b' : '#999',
-                  cursor: hasValue && propertyState?.lastUpdate ? 'help' : 'default',
-                }}
-                title={propertyState?.lastUpdate ? `Last update: ${formatDate(propertyState.lastUpdate)}` : undefined}
-              >
-                {hasValue ? formatValue(currentValue) : '-'}
-              </div>
-              
-            </div>
-          );
-        })}
-        
-        {Object.keys(data.properties).length === 0 && (
-          <div style={styles.noProperties}>
-            No properties
-          </div>
-        )}
-      </div>
-
-      <Handle type="source" position={Position.Right} />
+    {/* Node Header */}
+    <div style={{ ...styles.headerBase, ...styles.thingHeader }}>
+      <div style={styles.stereotype}>&laquo;Thing&raquo;</div>
+      <div style={styles.title}>{data.label}</div>
     </div>
-  );
+
+    {/* Node Body (Properties/Attributes) */}
+    <div style={styles.propertyList}>
+      {Object.entries(data.properties).map(([key, propValue], idx) => {
+        const propertyState = data.state?.[key];
+        const currentValue = propertyState?.value;
+        const hasValue = currentValue !== undefined && currentValue !== null;
+        const isLast = idx === Object.keys(data.properties).length - 1;
+
+        return (
+          <div key={key} style={{ ...styles.propertyRow, borderBottom: isLast ? 'none' : styles.propertyRow.borderBottom }}>
+
+            {/* COLUMNA 1: Nombre y Tipo */}
+            <div style={styles.propertyColName}>
+              <span style={styles.propertyName}>{key}</span>
+              <span style={styles.propertyType}>{propValue.type || 'any'}</span>
+            </div>
+
+            {/* COLUMNA 2: Valor actual */}
+            <div
+              style={{
+                ...styles.propertyColValue,
+                color: hasValue ? '#2b2b2b' : '#999',
+                cursor: hasValue && propertyState?.lastUpdate ? 'help' : 'default',
+              }}
+              title={propertyState?.lastUpdate ? `Last update: ${formatDate(propertyState.lastUpdate)}` : undefined}
+            >
+              {hasValue ? formatValue(currentValue) : '-'}
+            </div>
+
+          </div>
+        );
+      })}
+
+      {Object.keys(data.properties).length === 0 && (
+        <div style={styles.noProperties}>
+          No properties
+        </div>
+      )}
+    </div>
+
+    <Handle type="source" position={Position.Right} />
+  </div>;
+
+  const getThingExternal = <div style={styles.wrapper}>
+    <Handle type="target" position={Position.Left} />
+    <div style={{ ...styles.headerBase, ...styles.externalThingHeader }}>
+      <div style={styles.stereotype}>&laquo;Thing&raquo;</div>
+      <div style={styles.title}>{data.label}</div>
+    </div>
+  </div>;
+
+
+  return data.isExternal ? getThingExternal : getThingInternal;
 };

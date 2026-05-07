@@ -4,7 +4,7 @@ import ReactFlow, { Background, Controls, useEdgesState, useNodesState } from 'r
 import 'reactflow/dist/style.css';
 import { getThingDetailsStyles } from '../thingDetailsScene.styles';
 import { useStyles2 } from '@grafana/ui';
-import { fromThingToGraph } from 'utils/graph/utils.graph';
+import { fromThingToGraph } from 'utils/graph/fromThing';
 import { nodeTypes } from 'utils/graph/Nodes/nodeTypes';
 
 export const OverviewTab: React.FC<{ thing: any, thingState: Record<string, any> }> = ({ thing, thingState }) => {

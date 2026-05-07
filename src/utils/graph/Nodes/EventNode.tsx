@@ -27,7 +27,7 @@ export const EventNode: React.FC<NodeProps<EventNodeData>> = ({ data }) => {
 
       {/* Node Body (Solo muestra autoEmit) */}
       <div style={styles.propertyList}>
-        <div style={styles.propertyRow}>
+        <div style={{ ...styles.propertyRow, borderBottom: 'none'}}>
           <span><strong>Auto save</strong></span>
           <span style={{ color: isAutoEmit ? '#32d977' : '#d93232', fontWeight: 'bold' }}>
             {isAutoEmit ? 'true' : 'false'}
