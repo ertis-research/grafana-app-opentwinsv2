@@ -11,6 +11,7 @@ import { thingsPage } from 'pages/Things/List/thingsListPage';
 import { twinsPage } from 'pages/Twins/twinsPage';
 import pluginJson from 'plugin.json';
 import { thingsDetailsPage } from 'pages/Things/Details/thingsDetailsPage';
+import { thingNewFormPage } from 'pages/Things/Form/thingNewFormPage';
 
 // --- Layout Styles ---
 const getStyles = (theme: GrafanaTheme2) => ({
@@ -36,6 +37,7 @@ function getSceneApp() {
       ontologiesPage, 
       
       thingsPage, 
+      thingNewFormPage,
       thingsDetailsPage, 
       
       twinsPage],

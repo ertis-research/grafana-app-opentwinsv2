@@ -24,6 +24,10 @@ class ThingService extends BaseApiClient {
   getThingByIdJsonLd(id: string) {
     return this.get<any>(`${SERVICE_ID}/things/${encodeURIComponent(id)}/export/jsonld`);
   }
+  
+  getThingStateById(id: string) {
+    return this.get<any>(`${SERVICE_ID}/things/${encodeURIComponent(id)}/state`);
+  }
 
   postThing(thing: WoTThing) {
     return this.post(`${SERVICE_ID}/things`, thing);

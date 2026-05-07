@@ -1,75 +1,92 @@
 import React, { useState, useEffect } from 'react';
 import { useStyles2, Spinner } from '@grafana/ui';
-import { getThingStyles } from '../List/thingsListStyles';
 import { thingService } from 'services/thingService';
 import { WoTThing } from 'utils/types';
+import { getThingDetailsStyles } from './thingDetailsScene.styles';
+
+import { OverviewTab } from './tabs/OverviewTab';
+import { PropertiesTab } from './tabs/PropertiesTab';
+import { RelationsTab } from './tabs/RelationsTab';
+import { ActionsTab } from './tabs/ActionsTab';
+import { EventsTab } from './tabs/EventsTab';
+import { SubscribedEventsTab } from './tabs/SubscribedEventsTab';
+import { RulesTab } from './tabs/RulesTab';
+import { RawJsonTab } from './tabs/RawJsonTab';
 
 interface ThingDetailsSceneProps {
   thingId: string;
 }
 
-type TabKey = 'overview' | 'properties' | 'links' | 'events' | 'rules' | 'raw';
+type TabKey = 'overview' | 'properties' | 'relations' | 'actions' | 'events' | 'subscribedEvents' | 'rules' | 'raw';
 
 export const ThingDetailsScene: React.FC<ThingDetailsSceneProps> = ({ thingId }) => {
-  const styles = useStyles2(getThingStyles);
+  const styles = useStyles2(getThingDetailsStyles);
   
-  // Estados de carga y datos
+  // Component States
   const [thing, setThing] = useState<WoTThing | null>(null);
+  const [thingState, setThingState] = useState<Record<string, any>>({});
   const [isLoading, setIsLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<TabKey>('overview');
 
-  // EL COMPONENTE SE CARGA SUS PROPIOS DATOS AL NACER
   useEffect(() => {
-    setIsLoading(true);
-    thingService.getThingById(thingId)
-      .then((data) => {
-        setThing(data as WoTThing); // Asumimos que devuelve el objeto completo
-      })
-      .catch((err) => {
-        console.error("Error al cargar los detalles del Thing:", err);
+    const fetchThingData = async () => {
+      setIsLoading(true); 
+      
+      try {
+        // Fetch TD and current State concurrently
+        const [tdData, stateData] = await Promise.all([
+          thingService.getThingById(thingId),
+          thingService.getThingStateById(thingId).catch(() => ({})) // Fallback to empty object if state fails
+        ]);
+        
+        setThing(tdData as WoTThing);
+        setThingState(stateData || {});
+      } catch (err) {
+        console.error("Error loading Thing details or state:", err);
         setThing(null);
-      })
-      .finally(() => {
+      } finally {
         setIsLoading(false);
-      });
+      }
+    };
+
+    fetchThingData();
   }, [thingId]);
 
-  // Renderizador de JSON helper
-  const renderJsonBlock = (data: any) => (
-    <pre className={styles.codeBlock}>
-      {JSON.stringify(data, null, 2)}
-    </pre>
-  );
+  const handleBackToList = () => {
+    window.history.back();
+  }
 
-  // --- VISTA DE CARGA ---
+  // --- LOADING VIEW ---
   if (isLoading) {
     return (
       <div className={styles.container} style={{ alignItems: 'center', justifyContent: 'center' }}>
         <Spinner size="lg" />
-        <p style={{ marginTop: '16px' }}>Loading Thing data...</p>
+        <p style={{ marginTop: '16px' }}>Loading Thing data and state...</p>
       </div>
     );
   }
 
-  // --- VISTA DE ERROR / NO ENCONTRADO ---
+  // --- ERROR / NOT FOUND VIEW ---
   if (!thing) {
     return (
       <div className={styles.container}>
         <div className={styles.headerBar}>
           <h2>Thing Not Found</h2>
-          <button className={styles.secondaryBtn}>&larr; Back to list</button>
+          <button className={styles.secondaryBtn} onClick={handleBackToList}>
+            &larr; Back to list
+          </button>
         </div>
         <p>Could not load the details for ID: <strong>{thingId}</strong></p>
       </div>
     );
   }
 
-  // --- VISTA PRINCIPAL CON DATOS ---
+  // --- MAIN VIEW WITH DATA ---
   return (
     <div className={styles.container}>
       <div className={styles.headerBar}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-          <button className={styles.secondaryBtn}>
+          <button className={styles.secondaryBtn} onClick={handleBackToList}>
             &larr; Back
           </button>
           <h2 style={{ margin: 0 }}>{thing.title || 'Unknown Thing'}</h2>
@@ -84,7 +101,7 @@ export const ThingDetailsScene: React.FC<ThingDetailsSceneProps> = ({ thingId })
             className={`${styles.menuItem} ${activeTab === 'overview' ? styles.menuItemActive : ''}`}
             onClick={() => setActiveTab('overview')}
           >
-            📋 Overview
+            Overview
           </button>
           
           {thing.properties && Object.keys(thing.properties).length > 0 && (
@@ -92,25 +109,43 @@ export const ThingDetailsScene: React.FC<ThingDetailsSceneProps> = ({ thingId })
               className={`${styles.menuItem} ${activeTab === 'properties' ? styles.menuItemActive : ''}`}
               onClick={() => setActiveTab('properties')}
             >
-              ⚙️ Properties
+              Properties
             </button>
           )}
 
           {thing.links && thing.links.length > 0 && (
             <button 
-              className={`${styles.menuItem} ${activeTab === 'links' ? styles.menuItemActive : ''}`}
-              onClick={() => setActiveTab('links')}
+              className={`${styles.menuItem} ${activeTab === 'relations' ? styles.menuItemActive : ''}`}
+              onClick={() => setActiveTab('relations')}
             >
-              🔗 Links
+              Relations (Links)
+            </button>
+          )}
+
+          {thing.actions && Object.keys(thing.actions).length > 0 && (
+            <button 
+              className={`${styles.menuItem} ${activeTab === 'actions' ? styles.menuItemActive : ''}`}
+              onClick={() => setActiveTab('actions')}
+            >
+              Actions
+            </button>
+          )}
+
+          {thing.events && Object.keys(thing.events).length > 0 && (
+            <button 
+              className={`${styles.menuItem} ${activeTab === 'events' ? styles.menuItemActive : ''}`}
+              onClick={() => setActiveTab('events')}
+            >
+              Events
             </button>
           )}
 
           {thing['otv2:subscribedEvents'] && thing['otv2:subscribedEvents'].length > 0 && (
             <button 
-              className={`${styles.menuItem} ${activeTab === 'events' ? styles.menuItemActive : ''}`}
-              onClick={() => setActiveTab('events')}
+              className={`${styles.menuItem} ${activeTab === 'subscribedEvents' ? styles.menuItemActive : ''}`}
+              onClick={() => setActiveTab('subscribedEvents')}
             >
-              📡 Subscribed Events
+              Subscribed Events
             </button>
           )}
 
@@ -119,7 +154,7 @@ export const ThingDetailsScene: React.FC<ThingDetailsSceneProps> = ({ thingId })
               className={`${styles.menuItem} ${activeTab === 'rules' ? styles.menuItemActive : ''}`}
               onClick={() => setActiveTab('rules')}
             >
-              🤖 Rules & Logic
+              Rules & Logic
             </button>
           )}
 
@@ -127,94 +162,20 @@ export const ThingDetailsScene: React.FC<ThingDetailsSceneProps> = ({ thingId })
             className={`${styles.menuItem} ${activeTab === 'raw' ? styles.menuItemActive : ''}`}
             onClick={() => setActiveTab('raw')}
           >
-            {`{ }`} Raw JSON
+            Raw JSON
           </button>
         </div>
 
-        {/* Right Side: Content Area */}
+        {/* Right Side: Content Area Routing */}
         <div className={styles.detailsContent}>
-          {activeTab === 'overview' && (
-            <>
-              <h3>General Information</h3>
-              <div className={styles.dataCard}>
-                <div className={styles.dataHeader}>Context</div>
-                {renderJsonBlock(thing['@context'])}
-              </div>
-              {thing.description && (
-                <div className={styles.dataCard}>
-                  <div className={styles.dataHeader}>Description</div>
-                  <p style={{ margin: 0 }}>{thing.description}</p>
-                </div>
-              )}
-            </>
-          )}
-
-          {activeTab === 'properties' && thing.properties && (
-            <>
-              <h3>Thing Properties</h3>
-              {Object.entries(thing.properties).map(([key, prop]: [string, any]) => (
-                <div key={key} className={styles.dataCard}>
-                  <div className={styles.dataHeader}>
-                    {key} 
-                    {prop.readOnly && <span style={{ marginLeft: '8px', color: '#ff9830', fontSize: '11px' }}>(Read Only)</span>}
-                  </div>
-                  <div style={{ display: 'grid', gap: '8px' }}>
-                    <div><strong>Type:</strong> <span className={styles.badge}>{prop.type || 'unknown'}</span></div>
-                    {prop['otv2:jsonLogic'] && (
-                      <div style={{ marginTop: '8px' }}>
-                        <strong>Logic (otv2:jsonLogic):</strong>
-                        {renderJsonBlock(prop['otv2:jsonLogic'])}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </>
-          )}
-
-          {activeTab === 'links' && thing.links && (
-            <>
-              <h3>Linked Resources</h3>
-              {thing.links.map((link: any, index: number) => (
-                <div key={index} className={styles.dataCard}>
-                  <div className={styles.dataHeader}>Rel: {link.rel}</div>
-                  <div><strong>Href:</strong> <a href={link.href} target="_blank" rel="noreferrer" style={{ color: '#3274d9' }}>{link.href}</a></div>
-                  <div><strong>Type:</strong> <span className={styles.badge}>{link.type}</span></div>
-                </div>
-              ))}
-            </>
-          )}
-
-          {activeTab === 'events' && thing['otv2:subscribedEvents'] && (
-            <>
-              <h3>Subscribed Events</h3>
-              {thing['otv2:subscribedEvents'].map((event: any, index: number) => (
-                <div key={index} className={styles.dataCard}>
-                  <div className={styles.dataHeader}>Event: {event['otv2:event']}</div>
-                  {renderJsonBlock(event)}
-                </div>
-              ))}
-            </>
-          )}
-
-          {activeTab === 'rules' && thing['otv2:rules'] && (
-            <>
-              <h3>Rules & Internal Logic</h3>
-              {Object.entries(thing['otv2:rules']).map(([ruleName, ruleDef]: [string, any]) => (
-                <div key={ruleName} className={styles.dataCard}>
-                  <div className={styles.dataHeader}>Rule: {ruleName}</div>
-                  {renderJsonBlock(ruleDef)}
-                </div>
-              ))}
-            </>
-          )}
-
-          {activeTab === 'raw' && (
-            <>
-              <h3>Raw Thing Description</h3>
-              {renderJsonBlock(thing)}
-            </>
-          )}
+          {activeTab === 'overview' && <OverviewTab thing={thing} thingState={thingState}/>}
+          {activeTab === 'properties' && <PropertiesTab thing={thing} thingState={thingState}/>}
+          {activeTab === 'relations' && <RelationsTab thing={thing}/>}
+          {activeTab === 'actions' && <ActionsTab thing={thing}/>}
+          {activeTab === 'events' && <EventsTab thing={thing}/>}
+          {activeTab === 'subscribedEvents' && <SubscribedEventsTab thing={thing}/>}
+          {activeTab === 'rules' && <RulesTab thing={thing}/>}
+          {activeTab === 'raw' && <RawJsonTab thing={thing}/>}
         </div>
       </div>
     </div>

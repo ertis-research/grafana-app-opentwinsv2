@@ -1,17 +1,17 @@
 import React, { useState, useCallback, useEffect } from 'react';
 import { useStyles2 } from '@grafana/ui';
 import { locationService } from '@grafana/runtime';
-import { getThingStyles } from './thingsListStyles';
 import { thingService } from 'services/thingService';
 import { WoTThing } from 'utils/types';
+import { getThingListStyles } from './thingsListScene.styles';
 
-const PAGE_SIZE = 24;
+const PAGE_SIZE = 48;
 
 interface ThingListSceneProps {
 }
 
 export const ThingListScene: React.FC<ThingListSceneProps> = () => {
-  const styles = useStyles2(getThingStyles);
+  const styles = useStyles2(getThingListStyles);
   
   const [things, setThings] = useState<WoTThing[]>([]);
   const [searchInput, setSearchInput] = useState('');
@@ -117,6 +117,16 @@ export const ThingListScene: React.FC<ThingListSceneProps> = () => {
           </div>
         ))}
       </div>
+
+      {totalPages > 1 && (
+        <div className={styles.paginationContainer}>
+          <button className={styles.secondaryBtn} disabled={currentPage <= 1} onClick={handlePrevPage}>&larr; Previous</button>
+          <span className={styles.paginationText}>
+            Page <strong>{currentPage}</strong> of {totalPages} <span className={styles.totalCount}>({totalCount} items)</span>
+          </span>
+          <button className={styles.secondaryBtn} disabled={currentPage >= totalPages} onClick={handleNextPage}>Next &rarr;</button>
+        </div>
+      )}
     </div>
   );
 };

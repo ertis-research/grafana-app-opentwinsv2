@@ -1,7 +1,7 @@
 import { GrafanaTheme2 } from '@grafana/data';
 import { css } from '@emotion/css';
 
-export function getThingStyles(theme: GrafanaTheme2) {
+export function getThingListStyles(theme: GrafanaTheme2) {
   const surface = theme.colors.background.secondary;
   const panelBg = theme.colors.background.primary;
   const textPrimary = theme.colors.text.primary;
@@ -37,7 +37,6 @@ export function getThingStyles(theme: GrafanaTheme2) {
     // === SMALLER CARDS GRID ===
     grid: css`
       display: grid;
-      /* Reducido de 280px a 200px para hacer las tarjetas mucho más pequeñas */
       grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
       gap: 16px;
       width: 100%;
@@ -58,24 +57,24 @@ export function getThingStyles(theme: GrafanaTheme2) {
     `,
     cardImage: css`
       width: 100%;
-      height: 100px; /* Altura reducida */
+      height: 100px;
       object-fit: cover;
       background: ${theme.colors.background.canvas};
       border-bottom: 1px solid ${border};
     `,
     cardImagePlaceholder: css`
       width: 100%;
-      height: 100px; /* Altura reducida */
+      height: 100px;
       display: flex;
       align-items: center;
       justify-content: center;
       background: linear-gradient(135deg, ${theme.colors.background.secondary}, ${hoverBg});
       color: ${textSecondary};
-      font-size: 32px; /* Icono más pequeño */
+      font-size: 32px;
       border-bottom: 1px solid ${border};
     `,
     cardContent: css`
-      padding: 12px; /* Padding reducido */
+      padding: 12px;
       display: flex;
       flex-direction: column;
       flex-grow: 1;
@@ -83,7 +82,7 @@ export function getThingStyles(theme: GrafanaTheme2) {
     `,
     cardTitle: css`
       margin: 0;
-      font-size: 14px; /* Título más pequeño */
+      font-size: 14px;
       font-weight: 600;
       color: ${textPrimary};
       white-space: nowrap;
@@ -92,7 +91,7 @@ export function getThingStyles(theme: GrafanaTheme2) {
     `,
     cardDesc: css`
       margin: 0;
-      font-size: 12px; /* Texto más pequeño */
+      font-size: 12px;
       color: ${textSecondary};
       display: -webkit-box;
       -webkit-line-clamp: 2;
@@ -110,44 +109,20 @@ export function getThingStyles(theme: GrafanaTheme2) {
       padding: 2px 6px;
       border: 1px solid ${border};
       border-radius: 10px;
-      font-size: 10px; /* Tags más pequeños */
+      font-size: 10px;
       background: ${panelBg};
       color: ${textPrimary};
     `,
     cardActions: css`
       display: flex;
       justify-content: space-between;
-      padding: 8px 12px; /* Padding reducido */
+      padding: 8px 12px;
       background: ${panelBg};
       border-top: 1px solid ${border};
       gap: 8px;
     `,
 
-    // === FORM VISTA ===
-    formContainer: css`
-      max-width: 600px;
-      margin: 0 auto;
-      width: 100%;
-      background: ${surface};
-      border: 1px solid ${border};
-      border-radius: ${theme.shape.borderRadius(2)};
-      padding: 24px;
-      display: flex;
-      flex-direction: column;
-      gap: 16px;
-    `,
-    formGroup: css`
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    `,
-    label: css`
-      font-size: 13px;
-      font-weight: 500;
-      color: ${textPrimary};
-    `,
-
-    // === COMUNES (Inglés & adaptaciones) ===
+    // === COMUNES VISTA LISTA ===
     inputField: css`
       background: ${panelBg};
       border: 1px solid ${border};
@@ -182,7 +157,6 @@ export function getThingStyles(theme: GrafanaTheme2) {
       font-size: 13px;
       &:hover { background: ${hoverBg}; }
     `,
-    // Añadidos botones pequeños para las tarjetas
     smallBtn: css`
       background: ${panelBg};
       color: ${textPrimary};
@@ -207,16 +181,17 @@ export function getThingStyles(theme: GrafanaTheme2) {
       text-align: center;
       &:hover { background: ${theme.colors.error.main}; color: white; }
     `,
+
     // === PAGINATION ===
     paginationContainer: css`
       display: flex;
-      justify-content: flex-end; /* Alineado a la derecha queda muy elegante arriba del grid */
+      justify-content: flex-end;
       align-items: center;
       gap: 16px;
-      padding-bottom: 8px; /* Espacio antes del grid */
+      padding-bottom: 8px;
       
       @media (max-width: 768px) {
-        justify-content: center; /* En móvil centrado */
+        justify-content: center;
       }
     `,
     paginationText: css`
@@ -227,108 +202,6 @@ export function getThingStyles(theme: GrafanaTheme2) {
       color: ${textSecondary};
       font-size: 12px;
       margin-left: 4px;
-    `,
-    // === DETAILS VIEW (VERTICAL MENU LAYOUT) ===
-    detailsLayout: css`
-      display: flex;
-      flex-direction: row;
-      gap: 24px;
-      height: 100%;
-      min-height: 600px;
-      
-      /* Responsive: On mobile, stack vertically */
-      @media (max-width: 768px) {
-        flex-direction: column;
-      }
-    `,
-    verticalMenu: css`
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      min-width: 220px;
-      flex-shrink: 0;
-      
-      /* Responsive: On mobile, make it a scrollable horizontal row */
-      @media (max-width: 768px) {
-        flex-direction: row;
-        overflow-x: auto;
-        padding-bottom: 8px;
-        min-width: auto;
-      }
-    `,
-    menuItem: css`
-      background: ${surface};
-      color: ${textSecondary};
-      padding: 12px 16px;
-      border-radius: ${theme.shape.borderRadius(1)};
-      border: 1px solid transparent;
-      cursor: pointer;
-      font-size: 14px;
-      font-weight: 500;
-      text-align: left;
-      transition: all 0.2s;
-      white-space: nowrap;
-
-      &:hover {
-        background: ${hoverBg};
-        color: ${textPrimary};
-      }
-    `,
-    menuItemActive: css`
-      background: ${theme.colors.primary.transparent};
-      color: ${primaryMain};
-      border-color: ${primaryMain};
-      font-weight: 600;
-    `,
-    detailsContent: css`
-      flex-grow: 1;
-      background: ${surface};
-      border: 1px solid ${border};
-      border-radius: ${theme.shape.borderRadius(2)};
-      padding: 24px;
-      overflow-y: auto;
-      display: flex;
-      flex-direction: column;
-      gap: 16px;
-    `,
-    dataCard: css`
-      background: ${panelBg};
-      border: 1px solid ${border};
-      border-radius: ${theme.shape.borderRadius(1)};
-      padding: 16px;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    `,
-    dataHeader: css`
-      font-size: 14px;
-      font-weight: 600;
-      color: ${primaryMain};
-      border-bottom: 1px solid ${border};
-      padding-bottom: 8px;
-      margin-bottom: 8px;
-    `,
-    codeBlock: css`
-      background: ${theme.colors.background.canvas};
-      padding: 12px;
-      border-radius: ${theme.shape.borderRadius(1)};
-      border: 1px solid ${border};
-      font-family: monospace;
-      font-size: 12px;
-      color: ${textPrimary};
-      overflow-x: auto;
-      white-space: pre-wrap;
-      margin: 0;
-    `,
-    badge: css`
-      display: inline-block;
-      padding: 2px 8px;
-      background: ${hoverBg};
-      border-radius: 12px;
-      font-size: 11px;
-      font-family: monospace;
-      color: ${textSecondary};
-      border: 1px solid ${border};
     `,
   };
 }

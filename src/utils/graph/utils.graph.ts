@@ -1,0 +1,127 @@
+import { Node, Edge, MarkerType } from 'reactflow'; // or '@xyflow/react'
+import { WoTThing } from 'utils/types';
+import { NodeType } from './Nodes/nodeTypes';
+
+/**
+ * Generates React Flow elements where the central Thing acts as a UML class
+ * holding its properties inside, while linking to events and relations.
+ */
+export function fromThingToGraph(thing: WoTThing, thingState: Record<string, any>): { nodes: Node[], edges: Edge[] } {
+    const nodes: Node[] = [];
+    const edges: Edge[] = [];
+
+    const mainNodeId = thing.id || 'main-thing';
+
+    // 1. Create the Central Node (UML Style)
+    nodes.push({
+        id: mainNodeId,
+        type: NodeType.THING, // We will map this type to a custom React component
+        position: { x: 400, y: 100 },
+        data: {
+            label: thing.title || 'Unknown Thing',
+            description: thing.description,
+            properties: thing.properties || {},
+            state: thingState || {},
+            isExternal: false
+        }
+    });
+
+    let currentY = 100; // Counter to stack the connected nodes vertically
+
+    // 2. Edges to its own Events
+    if (thing.events) {
+        Object.entries(thing.events).forEach(([eventName, eventDef]) => {
+            const eventNodeId = `evt_${eventName}`;
+
+            nodes.push({
+                id: eventNodeId,
+                type: NodeType.EVENT, // Standard node
+                position: { x: 800, y: currentY },
+                data: { label: `${eventName}` },
+                style: { border: '1px solid #3274d9', backgroundColor: '#e5f0ff' }
+            });
+
+            edges.push({
+                id: `edge_evt_${eventName}`,
+                source: mainNodeId,
+                target: eventNodeId,
+                label: 'hasEvent',
+                markerEnd: { type: MarkerType.ArrowClosed }
+            });
+
+            currentY += 80;
+        });
+    }
+
+    // 3. Edges to Subscribed Events and their Relations (Source Things)
+    if (thing['otv2:subscribedEvents'] && Array.isArray(thing['otv2:subscribedEvents'])) {
+        thing['otv2:subscribedEvents'].forEach((subEvent, index) => {
+            const eventName = subEvent['otv2:event'] || `SubEvent_${index}`;
+            const subNodeId = `sub_${eventName}_${index}`;
+
+            // Node for the Subscribed Event
+            nodes.push({
+                id: subNodeId,
+                type: NodeType.EVENT,
+                position: { x: 800, y: currentY },
+                data: { label: `${eventName}` },
+                style: { border: '1px dashed #8e32dc', backgroundColor: '#f3e5ff' }
+            });
+
+            nodes.push({
+                id: subNodeId,
+                type: NodeType.EVENT, // We will map this type to a custom React component
+                position: { x: 800, y: currentY },
+                data: {
+                    label: `${eventName}`
+                }
+            });
+
+            // Edge from Main Thing to Subscribed Event
+            edges.push({
+                id: `edge_sub_${index}`,
+                source: mainNodeId,
+                target: subNodeId,
+                label: 'subscribesTo',
+                animated: true, // Make subscriptions visually distinct
+                markerEnd: { type: MarkerType.ArrowClosed }
+            });
+
+            // 4. Relations: If the subscribed event is linked to an external Thing
+            if (subEvent['otv2:source']) {
+                const sourceId = subEvent['otv2:source'];
+                const sourceNodeId = `source_${sourceId}`;
+
+                // Create the External Thing node (if not already created by another event)
+                if (!nodes.find(n => n.id === sourceNodeId)) {
+                    nodes.push({
+                        id: sourceNodeId,
+                        type: NodeType.THING, //CAMBIA ESTO POR EL THING
+                        position: { x: 1200, y: currentY },
+                        data: {
+                            label: sourceId,
+                            description: thing.description,
+                            properties: {},
+                            isExternal: true
+                        },
+                        style: { border: '2px solid #ff9830', backgroundColor: '#fff4e5', fontWeight: 'bold' }
+                    });
+                }
+
+                // Edge from Subscribed Event to External Source Thing
+                edges.push({
+                    id: `edge_source_${index}`,
+                    source: subNodeId,
+                    target: sourceNodeId,
+                    label: 'otv2:source',
+                    style: { stroke: '#ff9830', strokeWidth: 2 },
+                    markerEnd: { type: MarkerType.ArrowClosed, color: '#ff9830' }
+                });
+            }
+
+            currentY += 80;
+        });
+    }
+
+    return { nodes, edges };
+}

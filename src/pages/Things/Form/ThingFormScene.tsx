@@ -1,20 +1,18 @@
 import React, { useState, useEffect } from 'react';
 import { TextArea, useStyles2, Spinner } from '@grafana/ui';
-import { getThingStyles } from '../List/thingsListStyles';
 import { thingService } from 'services/thingService';
 import { WoTThing } from 'utils/types';
+import { getThingFormStyles } from './thingFormScene.styles';
 
 interface ThingFormSceneProps {
   mode: SceneMode
-  thingId?: string; // Solo viene si mode === 'edit'
-  onSaveSuccess: () => void;
-  onCancel: () => void;
+  thingId?: string;
 }
 
 type SceneMode = 'create' | 'edit';
 
-export const ThingFormScene: React.FC<ThingFormSceneProps> = ({ mode, thingId, onSaveSuccess, onCancel }) => {
-  const styles = useStyles2(getThingStyles);
+export const ThingFormScene: React.FC<ThingFormSceneProps> = ({ mode, thingId }) => {
+  const styles = useStyles2(getThingFormStyles);
   
   const [jsonString, setJsonString] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -25,7 +23,9 @@ export const ThingFormScene: React.FC<ThingFormSceneProps> = ({ mode, thingId, o
       setIsLoading(true);
       thingService.getThingById(thingId)
         .then((data) => {
-          if (data) setJsonString(JSON.stringify(data, null, 2));
+          if (data) {
+            setJsonString(JSON.stringify(data, null, 2));
+          }
         })
         .catch(() => setError('Error loading Thing data.'))
         .finally(() => setIsLoading(false));
@@ -40,6 +40,10 @@ export const ThingFormScene: React.FC<ThingFormSceneProps> = ({ mode, thingId, o
       setJsonString(JSON.stringify(template, null, 2));
     }
   }, [mode, thingId]);
+
+  const handleBackToList = () => {
+    window.history.back();
+  }
 
   const handleSaveClick = async () => {
     setError(null);
@@ -56,7 +60,7 @@ export const ThingFormScene: React.FC<ThingFormSceneProps> = ({ mode, thingId, o
         // Descomenta tu función put:
         // await thingService.putThing(parsedThing.id, parsedThing);
       }
-      onSaveSuccess(); // Volver a la lista
+      handleBackToList(); // Volver a la lista
     } catch (err) {
       setError('Invalid JSON format or API error. Please check your syntax.');
     }
@@ -74,7 +78,7 @@ export const ThingFormScene: React.FC<ThingFormSceneProps> = ({ mode, thingId, o
     <div className={styles.container}>
       <div className={styles.headerBar}>
         <h2>{mode === 'create' ? 'Create New Thing' : 'Edit Thing'}</h2>
-        <button className={styles.secondaryBtn} onClick={onCancel}>&larr; Back to list</button>
+        <button className={styles.secondaryBtn} onClick={handleBackToList}>&larr; Back to list</button>
       </div>
       
       <div className={styles.formContainer} style={{ maxWidth: '800px' }}>
@@ -98,7 +102,7 @@ export const ThingFormScene: React.FC<ThingFormSceneProps> = ({ mode, thingId, o
 
         <div style={{ display: 'flex', gap: '12px', marginTop: '16px' }}>
           <button className={styles.primaryBtn} onClick={handleSaveClick}>Save Thing</button>
-          <button className={styles.secondaryBtn} onClick={onCancel}>Cancel</button>
+          <button className={styles.secondaryBtn} onClick={handleBackToList}>Cancel</button>
         </div>
       </div>
     </div>
