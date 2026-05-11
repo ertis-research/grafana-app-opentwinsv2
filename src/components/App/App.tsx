@@ -12,7 +12,7 @@ import { twinsPage } from 'pages/twins/twinsPage';
 import pluginJson from 'plugin.json';
 import { thingsDetailsPage } from 'pages/things/details/thingsDetailsPage';
 import { thingNewFormPage } from 'pages/things/form/thingNewFormPage';
-
+import { machineLearningPage } from 'pages/MachineLearning/machineLearningPage';
 // --- Layout Styles ---
 const getStyles = (theme: GrafanaTheme2) => ({
   appLayout: css`
@@ -32,15 +32,14 @@ const getStyles = (theme: GrafanaTheme2) => ({
 function getSceneApp() {
   return new SceneApp({
     pages: [
-      overviewPage, 
-      
-      ontologiesPage, 
-      
-      thingsPage, 
+      overviewPage,
+      ontologiesPage,
+      thingsPage,
       thingNewFormPage,
-      thingsDetailsPage, 
-      
-      twinsPage],
+      thingsDetailsPage,
+      machineLearningPage,
+      twinsPage,
+    ],
     urlSyncOptions: {
       updateUrlOnInit: true,
       createBrowserHistorySteps: true,
