@@ -11,3 +11,4 @@ export interface WoTThing {
   // Allow any extra custom properties like otv2:rules
   [key: string]: any; 
 }
+

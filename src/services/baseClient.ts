@@ -10,14 +10,21 @@ export class BaseApiClient {
      * Método central que maneja todas las peticiones HTTP a través del proxy.
      * Utiliza el genérico <T> para saber qué tipo de dato va a devolver.
      */
-    private async request<T>(method: string, endpoint: string, data?: any, params?: any, headers?: Record<string, string | undefined>): Promise<T> {
+    private async request<T>(
+        method: string,
+        endpoint: string,
+        data?: any,
+        params?: any,
+        headers?: Record<string, string | undefined>,
+        signal?: AbortSignal
+    ): Promise<T> {
         try {
-            // getBackendSrv().request es más versátil que .get() o .post() por separado
             const options: any = {
                 url: `${PROXY_BASE_URL}${endpoint}`,
                 method,
                 data,
                 params,
+                signal,
             };
             if (headers) {
                 options.headers = headers;
@@ -25,22 +32,71 @@ export class BaseApiClient {
             console.log('Request options:', options); // Debug
             const responseObservable = getBackendSrv().fetch(options);
             const result = await lastValueFrom(responseObservable);
-            //console.log(result)
             return result.data as T
 
-        } catch (error) {
-            console.error(`[API Error] ${method} ${endpoint}:`, error);
-            // Aquí podrías añadir un sistema de notificaciones global de Grafana si lo deseas
+        } catch (error: any) {
+            if (error?.name !== 'AbortError' && error?.name !== 'CanceledError') {
+                console.error(`[API Error] ${method} ${endpoint}:`, error);
+            }
             throw error;
         }
     }
 
-    protected async requestWithNativeFetch<T>(method: string, endpoint: string, data?: any, params?: any, headers?: Record<string, string | undefined>): Promise<T> {
+    protected get<T>(endpoint: string, params?: Record<string, any>, headers?: Record<string, string | undefined>, signal?: AbortSignal): Promise<T> {
+        return this.request<T>('GET', endpoint, undefined, params, headers, signal);
+    }
+
+    protected post<T>(endpoint: string, data?: any, headers?: Record<string, string | undefined>, signal?: AbortSignal): Promise<T> {
+        return this.request<T>('POST', endpoint, data, undefined, headers, signal);
+    }
+
+    protected put<T>(endpoint: string, data?: any, headers?: Record<string, string | undefined>, signal?: AbortSignal): Promise<T> {
+        return this.request<T>('PUT', endpoint, data, undefined, headers, signal);
+    }
+
+    protected delete<T>(endpoint: string, data?: any, headers?: Record<string, string | undefined>, signal?: AbortSignal) {
+        return this.request<T>('DELETE', endpoint, data, undefined, headers, signal);
+    }
+
+    protected async requestWithNativeFetch<T>(
+        method: string,
+        endpoint: string,
+        data?: any,
+        params?: any,
+        headers?: Record<string, string | undefined>,
+        signal?: AbortSignal
+    ): Promise<T> {
         try {
-            const response = await fetch(`${PROXY_BASE_URL}${endpoint}`, {
+            let url = `${PROXY_BASE_URL}${endpoint}`;
+
+            if (params && Object.keys(params).length > 0) {
+                const queryParams = new URLSearchParams();
+                
+                Object.entries(params).forEach(([key, value]) => {
+                    // Evitamos añadir parámetros que sean undefined o null
+                    if (value !== undefined && value !== null) {
+                        queryParams.append(key, String(value));
+                    }
+                });
+
+                // Añadimos el string resultante a la URL
+                const queryString = queryParams.toString();
+                if (queryString) {
+                    url += `?${queryString}`;
+                }
+            }
+
+            const fetchOptions: RequestInit = {
                 method: method,
                 body: data,
-            });
+                signal: signal,
+            };
+
+            if (headers) {
+                fetchOptions.headers = headers as Record<string, string>;
+            }
+
+            const response = await fetch(url, fetchOptions);
 
             if (!response.ok) {
                 const errorText = await response.text();
@@ -49,27 +105,11 @@ export class BaseApiClient {
             const result = await response.json();
             return result;
 
-        } catch (error) {
-            console.error('[Upload Error]', error);
+        } catch (error: any) {
+            if (error?.name !== 'AbortError') {
+                console.error('[Upload Error]', error);
+            }
             throw error;
         }
-    }
-
-    // --- Métodos de conveniencia (Abstracción) ---
-
-    protected get<T>(endpoint: string, params?: Record<string, any>, headers?: Record<string, string | undefined>): Promise<T> {
-        return this.request<T>('GET', endpoint, undefined, params, headers);
-    }
-
-    protected post<T>(endpoint: string, data?: any, headers?: Record<string, string | undefined>): Promise<T> {
-        return this.request<T>('POST', endpoint, data, undefined, headers);
-    }
-
-    protected put<T>(endpoint: string, data?: any, headers?: Record<string, string | undefined>): Promise<T> {
-        return this.request<T>('PUT', endpoint, data, undefined, headers);
-    }
-
-    protected delete<T>(endpoint: string, data?: any, headers?: Record<string, string | undefined>) {
-        return this.request<T>('DELETE', endpoint, data, undefined, headers);
     }
 }

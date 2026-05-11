@@ -29,7 +29,7 @@ export function getThingListStyles(theme: GrafanaTheme2) {
       background: ${surface};
       padding: 12px 16px;
       border: 1px solid ${border};
-      border-radius: ${theme.shape.borderRadius(2)};
+      border-radius: ${theme.shape.radius.default};
          
     `,
     searchContainer: css`
@@ -54,7 +54,7 @@ export function getThingListStyles(theme: GrafanaTheme2) {
       position: relative;
       background: ${surface};
       border: 1px solid ${border};
-      border-radius: ${theme.shape.borderRadius(2)};
+      border-radius: ${theme.shape.radius.default};
       overflow: hidden;
       display: flex;
       flex-direction: column;

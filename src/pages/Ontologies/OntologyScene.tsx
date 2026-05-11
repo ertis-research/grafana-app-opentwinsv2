@@ -1,19 +1,45 @@
-import { SceneObjectBase } from '@grafana/scenes';
+import { SceneObjectBase, SceneObjectState } from '@grafana/scenes';
 import { NodeChange, applyNodeChanges, Edge, MarkerType, Node } from 'reactflow';
 import ELK from 'elkjs/lib/elk.bundled.js';
 import { ontologyService } from 'services/ontologyService';
-import { JsonLdGraph, JsonLdNode, OntologyGraphSceneState } from './ontologiesTypes';
 import { edgesFromNode, extractProperties, getBestLabel, labelFromId, typeColor } from './ontologiesUtils';
 import { OntologyGraphSceneRenderer } from './OntologyRenderer';
 import { getAppEvents } from '@grafana/runtime';
 import { AppEvents } from '@grafana/data';
+import { NodeType } from 'components/Graph/nodes/nodeTypes';
+import { JsonLdGraph, JsonLdNode } from 'types/jsonLd.types';
 
 const elk = new ELK();
 
-export class OntologyGraphScene extends SceneObjectBase<OntologyGraphSceneState> {
+export interface OntologySceneState extends SceneObjectState {
+  // Pagination and Search State
+  ontologyList: any[];
+  page: number;
+  pageSize: number;
+  searchQuery: string;
+  hasMore: boolean;
+  loadingList: boolean;
+  
+  // Graph State
+  selectedOntologyId: string | null;
+  selectedNodeId: string | null;
+  allNodes: Node[];
+  allEdges: Edge[];
+  nodes: Node[];
+  edges: Edge[];
+  
+  // App Status State
+  loadingGraph: boolean;
+  error: string | null;
+  rawJsonLd: JsonLdGraph | null;
+  uploadingFile: boolean;
+  deletingOntology: boolean;
+}
+
+export class OntologyScene extends SceneObjectBase<OntologySceneState> {
   static Component = OntologyGraphSceneRenderer;
 
-  constructor(initialState: Partial<OntologyGraphSceneState> = {}) {
+  constructor(initialState: Partial<OntologySceneState> = {}) {
     super({
       ...initialState,
       ontologyList: [],
@@ -190,7 +216,7 @@ export class OntologyGraphScene extends SceneObjectBase<OntologyGraphSceneState>
           : n['@type'] ? [labelFromId(n['@type'] as string)] : [];
 
         return {
-          id: n['@id'], type: 'ontologyNode', position: { x: 0, y: 0 },
+          id: n['@id'], type: NodeType.ONTOLOGY, position: { x: 0, y: 0 },
           data: {
             label: getBestLabel(n), types, expanded: false, color: typeColor(types),
             hasChildren: hasChildrenMap.has(n['@id']), properties: extractProperties(n),

@@ -1,104 +1,160 @@
-import React, { useState, useCallback, useEffect } from 'react';
-import { useStyles2, Button, Input, Modal, Icon } from '@grafana/ui';
+import React from 'react';
 import { getAppEvents, locationService } from '@grafana/runtime';
 import { AppEvents } from '@grafana/data';
 import { thingService } from 'services/thingService';
-import { WoTThing } from 'utils/types';
-import { getThingListStyles } from './thingsListScene.styles';
+import { WoTThing } from 'types/wot.types';
+import { SceneObjectBase, SceneObjectState } from '@grafana/scenes';
+import { ThingListSceneRenderer } from './ThingsListRenderer';
 
 const PAGE_SIZE = 48;
 
-interface ThingListSceneProps { }
+export interface ThingListSceneState extends SceneObjectState {
+  things: WoTThing[];
+  searchInput: string;
+  activeSearch: string;
+  currentPage: number;
+  totalPages: number;
+  totalCount: number;
+  isSelectionMode: boolean;
+  selectedThings: Set<string>;
+  lastSelectedIndex: number | null;
+  isDeleteModalOpen: boolean;
+  thingsToDelete: string[];
+}
 
-export const ThingListScene: React.FC<ThingListSceneProps> = () => {
-  const styles = useStyles2(getThingListStyles);
-  const appEvents = getAppEvents();
+export class ThingListScene extends SceneObjectBase<ThingListSceneState> {
+  // Enlazamos el renderer a este modelo
+  public static Component = ThingListSceneRenderer;
 
-  // --- STATE ---
-  const [things, setThings] = useState<WoTThing[]>([]);
-  const [searchInput, setSearchInput] = useState('');
-  const [activeSearch, setActiveSearch] = useState('');
+  private _abortController: AbortController | null = null;
+  private _searchTimeoutId: ReturnType<typeof setTimeout> | null = null;
 
-  const [currentPage, setCurrentPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-  const [totalCount, setTotalCount] = useState(0);
+  public constructor() {
+    super({
+      things: [],
+      searchInput: '',
+      activeSearch: '',
+      currentPage: 1,
+      totalPages: 1,
+      totalCount: 0,
+      isSelectionMode: false,
+      selectedThings: new Set(),
+      lastSelectedIndex: null,
+      isDeleteModalOpen: false,
+      thingsToDelete: [],
+    });
 
-  // Selection & Mode state
-  const [isSelectionMode, setIsSelectionMode] = useState(false);
-  const [selectedThings, setSelectedThings] = useState<Set<string>>(new Set());
-  const [lastSelectedIndex, setLastSelectedIndex] = useState<number | null>(null);
-
-  // Modal state
-  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
-  const [thingsToDelete, setThingsToDelete] = useState<string[]>([]);
+    this.addActivationHandler(() => {
+      this.fetchThings(this.state.currentPage, this.state.activeSearch);
+      return () => {
+        if (this._searchTimeoutId) {
+          clearTimeout(this._searchTimeoutId);
+        }
+      };
+    });
+  }
 
   // --- DATA FETCHING ---
-  const fetchThings = useCallback((pageToFetch: number, searchQuery: string) => {
-    thingService.getThings({ page: pageToFetch, pageSize: PAGE_SIZE, search: searchQuery })
+  public fetchThings = (pageToFetch: number, searchQuery: string) => {
+    const appEvents = getAppEvents();
+
+    if (this._abortController) {
+      this._abortController.abort();
+    }
+
+    this._abortController = new AbortController();
+
+    thingService.getThings({ page: pageToFetch, pageSize: PAGE_SIZE, search: searchQuery }, this._abortController.signal)
       .then((data) => {
-        setThings(data.items || []);
-        setTotalPages(data.totalPages || 1);
-        setTotalCount(data.totalCount || 0);
+        if (!this.isActive) { return; }
+        this.setState({
+          things: data.items || [],
+          totalPages: data.totalPages || 1,
+          totalCount: data.totalCount || 0,
+        });
       })
       .catch((error) => {
+        if (error.name === 'AbortError' || error.name === 'CanceledError') {
+          console.log('Request aborted');
+          return;
+        }
+
         console.error('Failed to fetch things:', error);
         appEvents.publish({
           type: AppEvents.alertError.name,
           payload: ['Fetch Error', 'Could not load Things.'],
         });
       });
-  }, [appEvents]);
+  }
 
-  // --- DEBOUNCE SEARCH ---
-  useEffect(() => {
-    const timeoutId = setTimeout(() => {
-      // Solo actualizamos si el valor realmente ha cambiado
-      if (activeSearch !== searchInput) {
-        setActiveSearch(searchInput);
-        setCurrentPage(1);
+  public setSearchInput = (input: string) => {
+    this.setState({ searchInput: input });
 
-        setSelectedThings(new Set());
-        setLastSelectedIndex(null);
-        setIsSelectionMode(false);
+    if (this._searchTimeoutId) {
+      clearTimeout(this._searchTimeoutId);
+    }
+
+    this._searchTimeoutId = setTimeout(() => {
+      if (this.state.activeSearch !== input) {
+        this.setState({
+          activeSearch: input,
+          currentPage: 1,
+          selectedThings: new Set(),
+          lastSelectedIndex: null,
+          isSelectionMode: false,
+        });
+        this.fetchThings(1, input);
       }
-    }, 400); // Espera 400ms tras la última pulsación
-
-    // Limpiamos el timeout si el usuario sigue escribiendo
-    return () => clearTimeout(timeoutId);
-  }, [searchInput, activeSearch]);
-
-  useEffect(() => {
-    fetchThings(currentPage, activeSearch);
-  }, [currentPage, activeSearch, fetchThings]);
-
-  // --- NAVIGATION ---
-  const handleCreate = () => locationService.push(`things/new`);
-  const handleView = (id: string) => locationService.push(`things/${encodeURIComponent(id)}`);
-
-  const handleNextPage = () => currentPage < totalPages && setCurrentPage(prev => prev + 1);
-  const handlePrevPage = () => currentPage > 1 && setCurrentPage(prev => prev - 1);
-
-  // --- SELECTION LOGIC ---
-  const toggleSelectionMode = () => {
-    setIsSelectionMode(!isSelectionMode);
-    setSelectedThings(new Set());
-    setLastSelectedIndex(null);
+    }, 400);
   };
 
-  const isAllSelected = things.length > 0 && selectedThings.size === things.length;
+  // --- NAVIGATION ---
+  public handleCreate = () => locationService.push(`things/new`);
+  public handleView = (id: string) => locationService.push(`things/${encodeURIComponent(id)}`);
 
-  const toggleSelectAll = () => {
-    if (isAllSelected) {
-      setSelectedThings(new Set()); // Clear selection
-    } else {
-      setSelectedThings(new Set(things.map((t) => t.id))); // Select all current items
+  public handleNextPage = () => {
+    const { currentPage, totalPages, activeSearch } = this.state;
+    if (currentPage < totalPages) {
+      const next = currentPage + 1;
+      this.setState({ currentPage: next });
+      this.fetchThings(next, activeSearch);
     }
   };
 
-  const handleCardClick = (e: React.MouseEvent, id: string, index: number) => {
+  public handlePrevPage = () => {
+    const { currentPage, activeSearch } = this.state;
+    if (currentPage > 1) {
+      const prev = currentPage - 1;
+      this.setState({ currentPage: prev });
+      this.fetchThings(prev, activeSearch);
+    }
+  };
+
+  // --- SELECTION LOGIC ---
+  public toggleSelectionMode = () => {
+    this.setState({
+      isSelectionMode: !this.state.isSelectionMode,
+      selectedThings: new Set(),
+      lastSelectedIndex: null,
+    });
+  };
+
+  public toggleSelectAll = () => {
+    const { things, selectedThings } = this.state;
+    const isAllSelected = things.length > 0 && selectedThings.size === things.length;
+
+    if (isAllSelected) {
+      this.setState({ selectedThings: new Set() }); // Clear selection
+    } else {
+      this.setState({ selectedThings: new Set(things.map((t) => t.id)) }); // Select all current items
+    }
+  };
+
+  public handleCardClick = (e: React.MouseEvent, id: string, index: number) => {
+    const { isSelectionMode, selectedThings, lastSelectedIndex, things } = this.state;
     // If not in selection mode, left click redirects to view
     if (!isSelectionMode) {
-      handleView(id);
+      this.handleView(id);
       return;
     }
 
@@ -120,25 +176,36 @@ export const ThingListScene: React.FC<ThingListSceneProps> = () => {
       } else {
         newSelection.add(id);
       }
-      setLastSelectedIndex(index);
+      this.setState({ lastSelectedIndex: index });
     }
 
-    setSelectedThings(newSelection);
+    this.setState({ selectedThings: newSelection });
   };
 
   // --- DELETION LOGIC ---
-  const openSingleDeleteModal = (e: React.MouseEvent, id: string) => {
+  public openSingleDeleteModal = (e: React.MouseEvent, id: string) => {
     e.stopPropagation(); // Prevents card click
-    setThingsToDelete([id]);
-    setIsDeleteModalOpen(true);
+    this.setState({
+      thingsToDelete: [id],
+      isDeleteModalOpen: true,
+    });
   };
 
-  const openBulkDeleteModal = () => {
-    setThingsToDelete(Array.from(selectedThings));
-    setIsDeleteModalOpen(true);
+  public openBulkDeleteModal = () => {
+    this.setState({
+      thingsToDelete: Array.from(this.state.selectedThings),
+      isDeleteModalOpen: true,
+    });
   };
 
-  const confirmDelete = async () => {
+  public closeDeleteModal = () => {
+    this.setState({ isDeleteModalOpen: false });
+  };
+
+  public confirmDelete = async () => {
+    const { thingsToDelete, currentPage, activeSearch } = this.state;
+    const appEvents = getAppEvents();
+
     try {
       await Promise.all(thingsToDelete.map(id => thingService.deleteThing(id)));
 
@@ -147,10 +214,13 @@ export const ThingListScene: React.FC<ThingListSceneProps> = () => {
         payload: ['Success', `${thingsToDelete.length} Thing(s) deleted successfully.`],
       });
 
-      setSelectedThings(new Set());
-      setIsSelectionMode(false);
-      setIsDeleteModalOpen(false);
-      fetchThings(currentPage, activeSearch);
+      this.setState({
+        selectedThings: new Set(),
+        isSelectionMode: false,
+        isDeleteModalOpen: false,
+      });
+
+      this.fetchThings(currentPage, activeSearch);
 
     } catch (error) {
       console.error(error);
@@ -160,158 +230,4 @@ export const ThingListScene: React.FC<ThingListSceneProps> = () => {
       });
     }
   };
-
-  return (
-    <div className={styles.container}>
-      {/* HEADER SECTION */}
-      <div className={styles.headerBar}>
-        <div className={styles.searchContainer}>
-          <Input
-            type="text"
-            placeholder="Search things..."
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.currentTarget.value)}
-            prefix={<Icon name="search" />}
-          />
-        </div>
-        <div className={styles.headerActions}>
-
-          {/* Contextual buttons based on Selection Mode */}
-          {isSelectionMode ? (
-            <>
-              <Button
-                variant="secondary"
-                onClick={toggleSelectAll}
-                icon={isAllSelected ? "square-shape" : "check-square"}
-              >
-                {isAllSelected ? 'Deselect All' : 'Select All'}
-              </Button>
-              <Button variant="secondary" onClick={toggleSelectionMode}>
-                Cancel Selection
-              </Button>
-              <Button
-                variant="destructive"
-                disabled={selectedThings.size === 0}
-                onClick={openBulkDeleteModal}
-                icon="trash-alt"
-              >
-                Delete Selected ({selectedThings.size})
-              </Button>
-            </>
-          ) : (
-            <>
-              <Button variant="secondary" onClick={toggleSelectionMode} icon="check-square">
-                Select Items
-              </Button>
-              <Button onClick={handleCreate} icon="plus">
-                Add Thing
-              </Button>
-            </>
-          )}
-
-        </div>
-      </div>
-
-      {/* TOP PAGINATION */}
-      <div className={styles.paginationContainer}>
-        <Button variant="secondary" disabled={currentPage <= 1} onClick={handlePrevPage}>&larr; Previous</Button>
-        <span className={styles.paginationText}>
-          Page <strong>{currentPage}</strong> of {totalPages} <span className={styles.totalCount}>({totalCount} items)</span>
-        </span>
-        <Button variant="secondary" disabled={currentPage >= totalPages} onClick={handleNextPage}>Next &rarr;</Button>
-      </div>
-
-      {/* CARDS GRID */}
-      <div className={styles.grid}>
-        {things.map((thing, index) => {
-          const isSelected = selectedThings.has(thing.id);
-
-          // Determine the visual classes based on mode and selection
-          let cardClass = styles.card;
-          if (isSelectionMode) { cardClass += ` ${styles.cardSelectable}`; }
-          if (isSelected) { cardClass += ` ${styles.cardSelected}`; }
-
-          return (
-            <div
-              key={thing.id}
-              className={cardClass}
-              onClick={(e) => handleCardClick(e, thing.id, index)}
-              title={isSelectionMode ? "Click to select. Shift+Click for range." : "Click to view details"}
-            >
-
-              {/* Optional visual indicator for selection mode */}
-              {isSelectionMode && (
-                <div className={`${styles.selectionIndicator} ${isSelected ? styles.selectionIndicatorActive : ''}`}>
-                  {isSelected && '✓'}
-                </div>
-              )}
-
-              {thing.image ? (
-                <img src={thing.image} alt={thing.title} className={styles.cardImage} />
-              ) : (
-                <div className={styles.cardImagePlaceholder}>📦</div>
-              )}
-
-              <div className={styles.cardContent}>
-                <h3 className={styles.cardTitle} title={thing.title}>{thing.title}</h3>
-                <p className={styles.cardDesc}>{thing.description || 'No description available.'}</p>
-
-                {thing.tags && thing.tags.length > 0 && (
-                  <div className={styles.cardTags}>
-                    {thing.tags.map((tag: any) => <span key={tag} className={styles.tag}>{tag}</span>)}
-                  </div>
-                )}
-              </div>
-
-              {/* Hide individual delete buttons when in selection mode to avoid confusion */}
-              {!isSelectionMode && (
-                <div className={styles.cardActions}>
-                  <Button
-                    variant="destructive"
-                    size="sm"
-                    fill="outline"
-                    fullWidth
-                    onClick={(e) => openSingleDeleteModal(e, thing.id)}
-                  >
-                    Delete
-                  </Button>
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
-
-      {/* BOTTOM PAGINATION */}
-      {totalPages > 1 && (
-        <div className={styles.paginationContainer}>
-          <Button variant="secondary" disabled={currentPage <= 1} onClick={handlePrevPage}>&larr; Previous</Button>
-          <span className={styles.paginationText}>
-            Page <strong>{currentPage}</strong> of {totalPages} <span className={styles.totalCount}>({totalCount} items)</span>
-          </span>
-          <Button variant="secondary" disabled={currentPage >= totalPages} onClick={handleNextPage}>Next &rarr;</Button>
-        </div>
-      )}
-
-      {/* DELETE CONFIRMATION MODAL */}
-      <Modal
-        title="Delete confirmation"
-        isOpen={isDeleteModalOpen}
-        onDismiss={() => setIsDeleteModalOpen(false)}
-      >
-        <p>
-          Are you sure you want to delete <strong>{thingsToDelete.length}</strong> selected Thing(s)?
-          This action cannot be undone.
-        </p>
-        <Modal.ButtonRow>
-          <Button variant="secondary" fill="outline" onClick={() => setIsDeleteModalOpen(false)}>
-            Cancel
-          </Button>
-          <Button variant="destructive" onClick={confirmDelete}>
-            Confirm Delete
-          </Button>
-        </Modal.ButtonRow>
-      </Modal>
-    </div>
-  );
-};
+}

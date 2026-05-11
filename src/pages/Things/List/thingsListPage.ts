@@ -1,4 +1,4 @@
-import { EmbeddedScene, SceneAppPage,  SceneFlexItem, SceneFlexLayout, SceneReactObject } from '@grafana/scenes';
+import { EmbeddedScene, SceneAppPage,  SceneFlexItem, SceneFlexLayout } from '@grafana/scenes';
 import { prefixRoute } from 'utils/utils.routing';
 import { ROUTES } from '../../../constants';
 import { PageLayoutType } from '@grafana/data';
@@ -6,15 +6,15 @@ import { ThingListScene } from './ThingsListScene';
 
 
 function getScene(): EmbeddedScene {
+    const scene = new ThingListScene();
+
     return new EmbeddedScene({
         body: new SceneFlexLayout({
             direction: 'column',
             children: [
                 new SceneFlexItem({
                     ySizing: 'fill',
-                    body: new SceneReactObject({
-                        component: ThingListScene,
-                    })
+                    body: scene,
                 }),
             ],
         }),

@@ -1,8 +1,4 @@
-import { JsonLdNode } from "./ontologiesTypes";
-
-// ---------------------------------------------------------------------------
-// Parsers & Formatters
-// ---------------------------------------------------------------------------
+import { JsonLdNode } from "types/jsonLd.types";
 
 /**
  * Extracts a readable label from a URI or ID by finding the last '#' or '/'.

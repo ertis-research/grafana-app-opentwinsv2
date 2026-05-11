@@ -1,5 +1,5 @@
 import React from 'react';
-import { getThingDetailsStyles } from '../thingDetailsScene.styles';
+import { getThingDetailsStyles } from '../thingDetails.styles';
 import { useStyles2 } from '@grafana/ui';
 
 export const RulesTab: React.FC<{ thing: any }> = ({ thing }) => {

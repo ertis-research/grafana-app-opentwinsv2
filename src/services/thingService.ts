@@ -1,5 +1,5 @@
 // src/services/ThingService.ts
-import { WoTThing } from "utils/types";
+import { WoTThing } from "types/wot.types";
 import { BaseApiClient } from "./baseClient";
 
 export interface PaginatedThings {
@@ -13,8 +13,8 @@ export interface PaginatedThings {
 const SERVICE_ID = '/things';
 
 class ThingService extends BaseApiClient {
-  getThings(params?: { page?: number; pageSize?: number; search?: string }) {
-    return this.get<PaginatedThings>(`${SERVICE_ID}/things`, params);
+  getThings(params?: { page?: number; pageSize?: number; search?: string }, signal?: AbortSignal) {
+    return this.get<PaginatedThings>(`${SERVICE_ID}/things`, params, undefined, signal);
   }
 
   getThingById(id: string) {

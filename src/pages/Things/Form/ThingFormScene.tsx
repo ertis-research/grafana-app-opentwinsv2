@@ -1,34 +1,60 @@
-import React, { useState, useEffect } from 'react';
-import { TextArea, useStyles2, Spinner } from '@grafana/ui';
 import { thingService } from 'services/thingService';
-import { WoTThing } from 'utils/types';
-import { getThingFormStyles } from './thingFormScene.styles';
+import { WoTThing } from 'types/wot.types';
+import { SceneObjectBase, SceneObjectState } from '@grafana/scenes';
+import { ThingFormSceneRenderer } from './ThingFormRenderer';
 
-interface ThingFormSceneProps {
-  mode: SceneMode
+export interface ThingFormSceneState extends SceneObjectState {
+  mode: SceneMode;
   thingId?: string;
+  jsonString: string;
+  error: string | null;
+  isLoading: boolean;
 }
 
-type SceneMode = 'create' | 'edit';
+export enum SceneMode {
+  Create = 'create',
+  Edit = 'edit',
+}
 
-export const ThingFormScene: React.FC<ThingFormSceneProps> = ({ mode, thingId }) => {
-  const styles = useStyles2(getThingFormStyles);
-  
-  const [jsonString, setJsonString] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(mode === 'edit');
+export class ThingFormScene extends SceneObjectBase<ThingFormSceneState> {
+  public static Component = ThingFormSceneRenderer;
 
-  useEffect(() => {
+  public constructor(mode: SceneMode, thingId?: string) {
+    super({
+      mode: mode,
+      thingId: thingId,
+      jsonString: '',
+      error: null,
+      isLoading: mode === 'edit', // Si es edit, empieza cargando
+    });
+
+    // El addActivationHandler reemplaza al useEffect original
+    this.addActivationHandler(() => {
+      this.loadInitialData();
+    });
+  }
+
+  private loadInitialData = () => {
+    const { mode, thingId } = this.state;
+
     if (mode === 'edit' && thingId) {
-      setIsLoading(true);
+      this.setState({ isLoading: true });
+
       thingService.getThingById(thingId)
         .then((data) => {
+          if (!this.isActive) { return; } // Protección contra unmount
           if (data) {
-            setJsonString(JSON.stringify(data, null, 2));
+            this.setState({ jsonString: JSON.stringify(data, null, 2) });
           }
         })
-        .catch(() => setError('Error loading Thing data.'))
-        .finally(() => setIsLoading(false));
+        .catch(() => {
+          if (!this.isActive) { return; }
+          this.setState({ error: 'Error loading Thing data.' });
+        })
+        .finally(() => {
+          if (!this.isActive) { return; }
+          this.setState({ isLoading: false });
+        });
     } else {
       // Template para mode === 'create'
       const template = {
@@ -37,20 +63,28 @@ export const ThingFormScene: React.FC<ThingFormSceneProps> = ({ mode, thingId })
         description: "",
         "@context": "https://www.w3.org/2019/wot/td/v1"
       };
-      setJsonString(JSON.stringify(template, null, 2));
+      this.setState({
+        jsonString: JSON.stringify(template, null, 2)
+      });
     }
-  }, [mode, thingId]);
+  };
 
-  const handleBackToList = () => {
+  public handleBackToList = () => {
     window.history.back();
-  }
+  };
 
-  const handleSaveClick = async () => {
-    setError(null);
+  public setJsonString = (value: string) => {
+    this.setState({ jsonString: value });
+  };
+
+  public handleSaveClick = async () => {
+    this.setState({ error: null });
+    const { jsonString, mode } = this.state;
+
     try {
       const parsedThing = JSON.parse(jsonString) as WoTThing;
       if (!parsedThing.id || parsedThing.id.trim() === '') {
-        setError('Validation Error: The "id" property is required.');
+        this.setState({ error: 'Validation Error: The "id" property is required.' });
         return;
       }
       
@@ -60,51 +94,9 @@ export const ThingFormScene: React.FC<ThingFormSceneProps> = ({ mode, thingId })
         // Descomenta tu función put:
         // await thingService.putThing(parsedThing.id, parsedThing);
       }
-      handleBackToList(); // Volver a la lista
+      this.handleBackToList(); // Volver a la lista
     } catch (err) {
-      setError('Invalid JSON format or API error. Please check your syntax.');
+      this.setState({ error: 'Invalid JSON format or API error. Please check your syntax.' });
     }
   };
-
-  if (isLoading) {
-    return (
-      <div className={styles.container} style={{ alignItems: 'center', justifyContent: 'center' }}>
-        <Spinner size="lg" />
-      </div>
-    );
-  }
-
-  return (
-    <div className={styles.container}>
-      <div className={styles.headerBar}>
-        <h2>{mode === 'create' ? 'Create New Thing' : 'Edit Thing'}</h2>
-        <button className={styles.secondaryBtn} onClick={handleBackToList}>&larr; Back to list</button>
-      </div>
-      
-      <div className={styles.formContainer} style={{ maxWidth: '800px' }}>
-        <div className={styles.formGroup}>
-          <label className={styles.label}>Thing Description (JSON format)</label>
-          
-          {error && (
-            <div style={{ color: '#e02f44', backgroundColor: 'rgba(224, 47, 68, 0.1)', padding: '8px', borderRadius: '4px', fontSize: '13px', marginBottom: '8px' }}>
-              {error}
-            </div>
-          )}
-          
-          <TextArea
-            value={jsonString}
-            onChange={(e) => setJsonString(e.currentTarget.value)}
-            rows={20}
-            invalid={!!error}
-            style={{ fontFamily: 'monospace', fontSize: '13px' }}
-          />
-        </div>
-
-        <div style={{ display: 'flex', gap: '12px', marginTop: '16px' }}>
-          <button className={styles.primaryBtn} onClick={handleSaveClick}>Save Thing</button>
-          <button className={styles.secondaryBtn} onClick={handleBackToList}>Cancel</button>
-        </div>
-      </div>
-    </div>
-  );
-};
+}

@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { useStyles2, RadioButtonGroup } from '@grafana/ui';
-import { getThingDetailsStyles } from '../thingDetailsScene.styles';
+import { getThingDetailsStyles } from '../thingDetails.styles';
 
 interface RawJsonTabProps {
   thing: Record<string, any>; // Improved typing over 'any'

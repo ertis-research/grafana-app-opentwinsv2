@@ -1,18 +1,20 @@
-import { EmbeddedScene, SceneAppPage, SceneFlexLayout, SceneReactObject } from '@grafana/scenes';
+import { EmbeddedScene, SceneAppPage, SceneFlexItem, SceneFlexLayout } from '@grafana/scenes';
 import { prefixRoute } from 'utils/utils.routing';
 import { ROUTES } from '../../../constants';
 import { PageLayoutType } from '@grafana/data';
-import { ThingFormScene } from './ThingFormScene';
+import { SceneMode, ThingFormScene } from './ThingFormScene';
 
 
 function getScene(): EmbeddedScene {
+    const scene = new ThingFormScene(SceneMode.Create);
+    
     return new EmbeddedScene({
         body: new SceneFlexLayout({
             direction: 'column',
             children: [
-                new SceneReactObject({
-                    // Pasamos el parámetro a nuestro componente React (si lo usamos)
-                    component: () => ThingFormScene({mode: 'create'}),
+                new SceneFlexItem({
+                    ySizing: 'fill',
+                    body: scene,
                 }),
             ],
         }),

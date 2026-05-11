@@ -1,4 +1,4 @@
-import { WoTThing } from "utils/types";
+import { WoTThing } from "types/wot.types";
 
 export const filterThings = (things: WoTThing[], query: string): WoTThing[] => {
   if (!query) return things;

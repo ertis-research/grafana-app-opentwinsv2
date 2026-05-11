@@ -2,22 +2,22 @@ import React, { useEffect } from 'react';
 import ReactFlow, { Background, Controls, useEdgesState, useNodesState } from 'reactflow';
 //@ts-ignore
 import 'reactflow/dist/style.css';
-import { getThingDetailsStyles } from '../thingDetailsScene.styles';
+import { getThingDetailsStyles } from '../thingDetails.styles';
 import { useStyles2 } from '@grafana/ui';
-import { fromThingToGraph } from 'utils/graph/fromThing';
-import { nodeTypes } from 'utils/graph/Nodes/nodeTypes';
+import { nodeTypes } from 'components/Graph/nodes/nodeTypes';
+import { wotParser } from 'components/Graph/utils/wotParser';
 
 export const OverviewTab: React.FC<{ thing: any, thingState: Record<string, any> }> = ({ thing, thingState }) => {
   // Generate nodes and edges based on the Thing and its links
   const styles = useStyles2(getThingDetailsStyles);
   //const theme = useTheme2()
 
-  const { nodes: initialNodes, edges: initialEdges } = fromThingToGraph(thing, thingState);
+  const { nodes: initialNodes, edges: initialEdges } = wotParser(thing, thingState);
   const [nodes, setNodes, onNodesChange] = useNodesState(initialNodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState(initialEdges);
 
   useEffect(() => {
-    const { nodes: newNodes, edges: newEdges } = fromThingToGraph(thing, thingState);
+    const { nodes: newNodes, edges: newEdges } = wotParser(thing, thingState);
     setNodes(newNodes);
     setEdges(newEdges);
   }, [thing, thingState, setNodes, setEdges]);

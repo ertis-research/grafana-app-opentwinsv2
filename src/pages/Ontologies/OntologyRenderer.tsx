@@ -5,10 +5,11 @@ import ReactFlow, { Background, Controls, Node } from 'reactflow';
 //@ts-ignore
 import 'reactflow/dist/style.css';
 
-import { OntologyGraphScene } from './OntologyGraphScene';
-import { getStyles, nodeTypes } from './ontologiesStyles';
+import { OntologyScene } from './OntologyScene';
+import { nodeTypes } from 'components/Graph/nodes/nodeTypes';
+import { getStyles } from './ontology.styles';
 
-export function OntologyGraphSceneRenderer({ model }: SceneComponentProps<OntologyGraphScene>) {
+export const OntologyGraphSceneRenderer = ({ model }: SceneComponentProps<OntologyScene>) => {
   const state = model.useState();
   const styles = useStyles2(getStyles);
   

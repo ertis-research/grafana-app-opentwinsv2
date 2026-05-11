@@ -1,12 +1,12 @@
 import { Node, Edge, MarkerType } from 'reactflow'; // or '@xyflow/react'
-import { WoTThing } from 'utils/types';
-import { NodeType } from './Nodes/nodeTypes';
+import { WoTThing } from 'types/wot.types';
+import { NodeType } from '../nodes/nodeTypes';
 
 /**
  * Generates React Flow elements where the central Thing acts as a UML class
  * holding its properties inside, while linking to events and relations.
  */
-export function fromThingToGraph(thing: WoTThing, thingState: Record<string, any>): { nodes: Node[], edges: Edge[] } {
+export function wotParser(thing: WoTThing, thingState: Record<string, any>): { nodes: Node[], edges: Edge[] } {
     const nodes: Node[] = [];
     const edges: Edge[] = [];
 

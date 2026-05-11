@@ -1,0 +1,178 @@
+import React from 'react';
+import { useStyles2, Button, Input, Modal, Icon } from '@grafana/ui';
+import { SceneComponentProps } from '@grafana/scenes';
+import { ThingListScene } from './ThingsListScene';
+import { getThingListStyles } from './thingsList.styles';
+
+export const ThingListSceneRenderer = ({ model }: SceneComponentProps<ThingListScene>) => {
+  const styles = useStyles2(getThingListStyles);
+
+  // Extraemos todo el estado desde el modelo
+  const {
+    things,
+    searchInput,
+    currentPage,
+    totalPages,
+    totalCount,
+    isSelectionMode,
+    selectedThings,
+    isDeleteModalOpen,
+    thingsToDelete,
+  } = model.useState();
+
+  const isAllSelected = things.length > 0 && selectedThings.size === things.length;
+
+  return (
+    <div className={styles.container}>
+      {/* HEADER SECTION */}
+      <div className={styles.headerBar}>
+        <div className={styles.searchContainer}>
+          <Input
+            type="text"
+            placeholder="Search things..."
+            value={searchInput}
+            onChange={(e) => model.setSearchInput(e.currentTarget.value)}
+            prefix={<Icon name="search" />}
+          />
+        </div>
+        <div className={styles.headerActions}>
+
+          {/* Contextual buttons based on Selection Mode */}
+          {isSelectionMode ? (
+            <>
+              <Button
+                variant="secondary"
+                onClick={model.toggleSelectAll}
+                icon={isAllSelected ? "square-shape" : "check-square"}
+              >
+                {isAllSelected ? 'Deselect All' : 'Select All'}
+              </Button>
+              <Button variant="secondary" onClick={model.toggleSelectionMode}>
+                Cancel Selection
+              </Button>
+              <Button
+                variant="destructive"
+                disabled={selectedThings.size === 0}
+                onClick={model.openBulkDeleteModal}
+                icon="trash-alt"
+              >
+                Delete Selected ({selectedThings.size})
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button variant="secondary" onClick={model.toggleSelectionMode} icon="check-square">
+                Select Items
+              </Button>
+              <Button onClick={model.handleCreate} icon="plus">
+                Add Thing
+              </Button>
+            </>
+          )}
+
+        </div>
+      </div>
+
+      {/* TOP PAGINATION */}
+      <div className={styles.paginationContainer}>
+        <Button variant="secondary" disabled={currentPage <= 1} onClick={model.handlePrevPage}>&larr; Previous</Button>
+        <span className={styles.paginationText}>
+          Page <strong>{currentPage}</strong> of {totalPages} <span className={styles.totalCount}>({totalCount} items)</span>
+        </span>
+        <Button variant="secondary" disabled={currentPage >= totalPages} onClick={model.handleNextPage}>Next &rarr;</Button>
+      </div>
+
+      {/* CARDS GRID */}
+      <div className={styles.grid}>
+        {things.map((thing, index) => {
+          const isSelected = selectedThings.has(thing.id);
+
+          // Determine the visual classes based on mode and selection
+          let cardClass = styles.card;
+          if (isSelectionMode) { cardClass += ` ${styles.cardSelectable}`; }
+          if (isSelected) { cardClass += ` ${styles.cardSelected}`; }
+
+          return (
+            <div
+              key={thing.id}
+              className={cardClass}
+              onClick={(e) => model.handleCardClick(e, thing.id, index)}
+              title={isSelectionMode ? "Click to select. Shift+Click for range." : "Click to view details"}
+            >
+
+              {/* Optional visual indicator for selection mode */}
+              {isSelectionMode && (
+                <div className={`${styles.selectionIndicator} ${isSelected ? styles.selectionIndicatorActive : ''}`}>
+                  {isSelected && '✓'}
+                </div>
+              )}
+
+              {thing.image ? (
+                <img src={thing.image} alt={thing.title} className={styles.cardImage} />
+              ) : (
+                <div className={styles.cardImagePlaceholder}>📦</div>
+              )}
+
+              <div className={styles.cardContent}>
+                <h3 className={styles.cardTitle} title={thing.title}>{thing.title}</h3>
+                <p className={styles.cardDesc}>{thing.description || 'No description available.'}</p>
+
+                {thing.tags && thing.tags.length > 0 && (
+                  <div className={styles.cardTags}>
+                    {thing.tags.map((tag: any) => <span key={tag} className={styles.tag}>{tag}</span>)}
+                  </div>
+                )}
+              </div>
+
+              {/* Hide individual delete buttons when in selection mode to avoid confusion */}
+              {!isSelectionMode && (
+                <div className={styles.cardActions}>
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    fill="outline"
+                    fullWidth
+                    onClick={(e) => model.openSingleDeleteModal(e, thing.id)}
+                  >
+                    Delete
+                  </Button>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* BOTTOM PAGINATION */}
+      {totalPages > 1 && (
+        <div className={styles.paginationContainer}>
+          <Button variant="secondary" disabled={currentPage <= 1} onClick={model.handlePrevPage}>&larr; Previous</Button>
+          <span className={styles.paginationText}>
+            Page <strong>{currentPage}</strong> of {totalPages} <span className={styles.totalCount}>({totalCount} items)</span>
+          </span>
+          <Button variant="secondary" disabled={currentPage >= totalPages} onClick={model.handleNextPage}>Next &rarr;</Button>
+        </div>
+      )}
+
+      {/* DELETE CONFIRMATION MODAL */}
+      <Modal
+        title="Delete confirmation"
+        isOpen={isDeleteModalOpen}
+        onDismiss={model.closeDeleteModal}
+      >
+        <p>
+          Are you sure you want to delete <strong>{thingsToDelete.length}</strong> selected Thing(s)?
+          This action cannot be undone.
+        </p>
+        <Modal.ButtonRow>
+          <Button variant="secondary" fill="outline" onClick={model.closeDeleteModal}>
+            Cancel
+          </Button>
+          <Button variant="destructive" onClick={model.confirmDelete}>
+            Confirm Delete
+          </Button>
+        </Modal.ButtonRow>
+      </Modal>
+    </div>
+  );
+};

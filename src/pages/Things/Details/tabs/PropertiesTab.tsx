@@ -1,6 +1,6 @@
 import { useStyles2 } from '@grafana/ui';
 import React from 'react';
-import { getThingDetailsStyles } from '../thingDetailsScene.styles';
+import { getThingDetailsStyles } from '../thingDetails.styles';
 
 export const PropertiesTab: React.FC<{ thing: any, thingState: Record<string, any>}> = ({ thing, thingState }) => {
   const styles = useStyles2(getThingDetailsStyles);

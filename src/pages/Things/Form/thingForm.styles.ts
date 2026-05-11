@@ -33,7 +33,7 @@ export function getThingFormStyles(theme: GrafanaTheme2) {
       width: 100%;
       background: ${surface};
       border: 1px solid ${border};
-      border-radius: ${theme.shape.borderRadius(2)};
+      border-radius: ${theme.shape.radius.default};
       padding: 24px;
       display: flex;
       flex-direction: column;
@@ -53,7 +53,7 @@ export function getThingFormStyles(theme: GrafanaTheme2) {
       background: ${primaryMain};
       color: ${theme.colors.primary.contrastText};
       padding: 8px 16px;
-      border-radius: ${theme.shape.borderRadius(1)};
+      border-radius: ${theme.shape.radius.default};
       cursor: pointer;
       font-size: 13px;
       font-weight: 500;
@@ -65,7 +65,7 @@ export function getThingFormStyles(theme: GrafanaTheme2) {
       background: ${panelBg};
       color: ${textPrimary};
       padding: 8px 16px;
-      border-radius: ${theme.shape.borderRadius(1)};
+      border-radius: ${theme.shape.radius.default};
       border: 1px solid ${border};
       cursor: pointer;
       font-size: 13px;
