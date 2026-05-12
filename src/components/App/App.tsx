@@ -2,16 +2,16 @@ import React from 'react';
 import { SceneApp, useSceneApp } from '@grafana/scenes';
 import { AppRootProps, GrafanaTheme2 } from '@grafana/data';
 import { PluginPropsContext } from '../../utils/utils.plugin';
-import { ontologiesPage } from 'pages/ontologies1/ontologiesPage';
+import { ontologiesPage } from 'pages/ontologies/ontologiesPage';
 import { AppHeader } from './AppHeader';
 import { useStyles2 } from '@grafana/ui';
 import { css } from '@emotion/css';
-import { overviewPage } from 'pages/overview1/overviewPage';
-import { thingsPage } from 'pages/things1/list/thingsListPage';
-import { twinsPage } from 'pages/twins1/twinsPage';
+import { overviewPage } from 'pages/overview/overviewPage';
+import { thingsPage } from 'pages/things/list/thingsListPage';
+import { twinsPage } from 'pages/twins/twinsPage';
 import pluginJson from 'plugin.json';
-import { thingsDetailsPage } from 'pages/things1/details/thingsDetailsPage';
-import { thingNewFormPage } from 'pages/things1/form/thingNewFormPage';
+import { thingsDetailsPage } from 'pages/things/details/thingsDetailsPage';
+import { thingNewFormPage } from 'pages/things/form/thingNewFormPage';
 import { machineLearningPage } from 'pages/MachineLearning/machineLearningPage';
 // --- Layout Styles ---
 const getStyles = (theme: GrafanaTheme2) => ({
