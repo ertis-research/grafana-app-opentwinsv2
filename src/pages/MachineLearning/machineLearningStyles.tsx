@@ -21,4 +21,3 @@ export function getStyles(theme: GrafanaTheme2) {
     `,
   };
 }
-
