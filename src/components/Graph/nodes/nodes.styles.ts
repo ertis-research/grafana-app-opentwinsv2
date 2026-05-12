@@ -1,3 +1,4 @@
+import { css } from '@emotion/css';
 import { GrafanaTheme2 } from '@grafana/data';
 
 export function getNodesStyles(theme: GrafanaTheme2) {
@@ -87,6 +88,50 @@ export function getNodesStyles(theme: GrafanaTheme2) {
             fontStyle: 'italic',
             textAlign: 'center' as const,
             padding: '6px'
-        }
+        },
+        ontologyWrapper: css`
+            border: 2px solid ${theme.colors.border.strong};
+            border-radius: 4px;
+            background-color: ${theme.colors.background.primary};
+            min-width: 200px;
+            font-family: sans-serif;
+            position: relative; /* Necesario para el expandButton absoluto */
+            box-shadow: ${theme.shadows.z2};
+            transition: all 0.3s ease;
+        `,
+        ontologySelected: css`
+            background: ${theme.colors.primary.transparent};
+        `,
+        ontologyDimmed: css`
+            opacity: 0.4;
+        `,
+        handle: css`
+            background: ${theme.colors.border.strong} !important;
+            width: 8px !important;
+            height: 8px !important;
+        `,
+        expandButton: css`
+            position: absolute;
+            right: -8px;
+            bottom: -8px;
+            background: ${theme.colors.background.secondary};
+            color: ${theme.colors.text.primary};
+            border: 1px solid ${theme.colors.border.weak};
+            border-radius: 50%;
+            width: 18px;
+            height: 18px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            font-size: 12px;
+            cursor: pointer;
+            box-shadow: ${theme.shadows.z1};
+            &:hover {
+                background: ${theme.colors.action.hover} !important;
+                color: ${theme.colors.primary.main} !important;
+                border-color: ${theme.colors.primary.main};
+            }
+        `
     };
 }

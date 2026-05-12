@@ -2,7 +2,7 @@ import { EmbeddedScene, SceneAppPage, SceneFlexItem, SceneFlexLayout } from '@gr
 import { prefixRoute } from 'utils/utils.routing';
 import { ROUTES } from '../../constants';
 import { PageLayoutType } from '@grafana/data';
-import { OntologyScene } from 'pages/ontologies/OntologyScene';
+import { OntologyScene } from 'pages/ontologies1/OntologyScene';
 
 function getScene(): EmbeddedScene {
     const graphScene = new OntologyScene();
@@ -21,12 +21,12 @@ function getScene(): EmbeddedScene {
 }
 
 /**
- * Returns the SceneAppPage for the Overview section.
+ * Returns the SceneAppPage for the Twins section.
  */
-export const overviewPage = new SceneAppPage({
-    title: 'Overview',
-    url: prefixRoute(ROUTES.Overview),
-    routePath: ROUTES.Overview,
+export const twinsPage = new SceneAppPage({
+    title: 'Twins',
+    url: prefixRoute(ROUTES.Twins),
+    routePath: ROUTES.Twins,
     getScene: () => getScene(),
     layout: PageLayoutType.Canvas
 });
