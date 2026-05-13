@@ -21,5 +21,11 @@ export interface MachineLearningSceneState extends SceneObjectState {
   batchInputData: string;
   batchPredictionResult: string | null;
 
-  
+  showRawLogsPredict: boolean;
+  showRawLogsDeploy: boolean;
+  showRawLogsBatch: boolean;
+
+  predictResponseObj: any | null;
+  deployResponseObj: any | null;
+  batchPredictObj: any | null;
 }

@@ -18,7 +18,7 @@ export class MachineLearningScene extends SceneObjectBase<MachineLearningSceneSt
       apiStatus: 'loading',
       availableModels: [],
       selectedModel: null,
-      inputData: '{\n  "features": [1.0, 2.0, 3.0]\n}', // Default example
+      inputData: '\n  1.0, 2.0, 3.0\n', // Default example
 
       isDeployingModel: false,
       deployModelName: '',
@@ -27,17 +27,28 @@ export class MachineLearningScene extends SceneObjectBase<MachineLearningSceneSt
       deployResult: '',
 
       isBatchPredicting: false,
-      batchInputData:
-        '{\n  "requests": [\n    {\n      "model_name": "tiny_demo_model",\n      "data": {"features": [1.0, 2.0, 3.0]}\n    }\n  ]\n}',
+      batchInputData: '  1.0, 2.0, 3.0\n  4.0, 5.0, 6.0\n  7.0, 8.0, 9.0', // Default example
       batchPredictionResult: null,
-      
+
+      showRawLogsPredict: false,
+      showRawLogsDeploy: false,
+      showRawLogsBatch: false,
+      predictResponseObj: null,
+      deployResponseObj: null,
+      batchPredictObj: null,
       ...initialState,
     });
 
     // Check API health as soon as the plugin starts
     this.checkApiHealth();
   }
-
+  // UI Handlers
+  onToggleLogsPredict = () => this.setState({ showRawLogsPredict: !this.state.showRawLogsPredict });
+  onToggleLogsDeploy = () => this.setState({ showRawLogsDeploy: !this.state.showRawLogsDeploy });
+  onToggleLogsBatch = () => this.setState({ showRawLogsBatch: !this.state.showRawLogsBatch });
+  onModelChange = (modelName: string) => this.setState({ selectedModel: modelName });
+  onInputChange = (data: string) => this.setState({ inputData: data });
+  onBatchInputChange = (data: string) => this.setState({ batchInputData: data });
   // Verifies if the backend is alive using the /healthz endpoint
   checkApiHealth = async () => {
     try {
@@ -136,14 +147,6 @@ export class MachineLearningScene extends SceneObjectBase<MachineLearningSceneSt
 
   //Handlers for UI inputs
 
-  onModelChange = (modelName: string) => {
-    this.setState({ selectedModel: modelName });
-  };
-
-  onInputChange = (data: string) => {
-    this.setState({ inputData: data });
-  };
-
   // Executes the prediction against the BentoML gateway
   executePredict = async () => {
     const { selectedModel, inputData, availableModels } = this.state;
@@ -156,16 +159,28 @@ export class MachineLearningScene extends SceneObjectBase<MachineLearningSceneSt
 
     this.setState({ isRunningModel: true, predictionResult: 'Calculating prediction...' });
 
+    let parsedFeatures: number[] = [];
+    try {
+      parsedFeatures = inputData.split(',').map((s) => {
+        const val = parseFloat(s.trim());
+        if (isNaN(val)) {throw new Error(`"${s.trim()}" no es un número válido.`);}
+        return val;
+      });
+    } catch (e: any) {
+      this.setState({
+        isRunningModel: false,
+        predictionResult: `Error de Input: ${e.message}. Usa solo números separados por comas.`,
+      });
+      return;
+    }
+
     try {
       const idPlugin = plugnJson.id;
       const proxyUrl = `/api/plugin-proxy/${idPlugin}/api/predict`;
-      const parsedData = JSON.parse(inputData);
+      
 
       // Create the EXACT payload expected by the BentoML Gateway
-      const payload = {
-        model_name: finalModelName,
-        data: parsedData,
-      };
+      const payload = { model_name: finalModelName, data: { features: parsedFeatures } };
 
       // Log the payload to the console so we can visually verify it
       console.log('Sending Payload to BentoML:', payload);
@@ -182,19 +197,22 @@ export class MachineLearningScene extends SceneObjectBase<MachineLearningSceneSt
       // Print the final prediction result from the AI
       this.setState({
         isRunningModel: false,
+        predictResponseObj: response.data, // Guardamos el objeto limpio
         predictionResult: `Prediction Success!\nResult: ${JSON.stringify(response.data, null, 2)}`,
       });
+
     } catch (error: any) {
       console.error('Prediction Error:', error);
       const detailedError = error.data?.detail || error.data || String(error);
+
       this.setState({
         isRunningModel: false,
         predictionResult: `Validation Error Details:\n${JSON.stringify(detailedError, null, 2)}`,
-      });
-    }
-  };
+      }); 
 
-  // Handlers for model deployment inputs
+    }
+
+  };
 
   onDeployModelNameChange = (name: string) => {
     this.setState({ deployModelName: name });
@@ -225,16 +243,15 @@ export class MachineLearningScene extends SceneObjectBase<MachineLearningSceneSt
       const payload = {
         model_name: deployModelName,
         model_version: deployVersion || 'latest', // Default to 'latest' if version is not provided
-        namespace: '', 
+        namespace: '',
         replicas: 1,
         run_id: '',
         tracking_uri: '',
         model_uri: '',
         target_image: '',
         insecure_registry_tls: false,
-        deployed_name: "",
+        deployed_name: '',
         append_date: false,
-
       };
 
       const response = await lastValueFrom(
@@ -243,26 +260,31 @@ export class MachineLearningScene extends SceneObjectBase<MachineLearningSceneSt
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           data: payload,
-        })      
+        })
       );
+
+      const newOpId = response.data?.operation_id || this.state.operationId;
       this.setState({
         isDeployingModel: false,
+        operationId: newOpId,
+        deployResponseObj: response.data,
         deployResult: `Model deployed successfully!\nResponse: ${JSON.stringify(response.data, null, 2)}`,
       });
     } catch (error: any) {
       console.error('Deployment Error:', error);
       const detailedError = error.data?.detail || error.data || String(error);
+
       this.setState({
         isDeployingModel: false,
-        
         deployResult: `Deployment Error: ${JSON.stringify(detailedError, null, 2)}`,
       });
     }
-  }
+  };
 
   //Check deploy status funtion
 
   checkDeployStatus = async () => {
+
     const { operationId } = this.state;
     if (!operationId) {
       this.setState({ deployResult: 'Error: Operation ID is required for checking deployment status.' });
@@ -274,9 +296,7 @@ export class MachineLearningScene extends SceneObjectBase<MachineLearningSceneSt
       const IdPlugin = plugnJson.id;
       const proxyUrl = `/api/plugin-proxy/${IdPlugin}/api/deploy_status`;
       // Constructing the payload required by the Swagger schema
-      const payLoad = {
-        operation_id: operationId,
-      };
+      const payLoad = { operation_id: operationId, };
 
       const response = await lastValueFrom(
         getBackendSrv().fetch<any>({
@@ -286,58 +306,84 @@ export class MachineLearningScene extends SceneObjectBase<MachineLearningSceneSt
           data: payLoad,
         })
       );
+
       this.setState({
         isDeployingModel: false,
+        deployResponseObj: response.data,
         deployResult: `Status Response:\nResponse: ${JSON.stringify(response.data, null, 2)}`,
       });
 
-    }catch (error: any) {
+    } catch (error: any) {
       console.error('Check Deployment Status Error:', error);
       const detailedError = error.data?.detail || error.data || String(error);
+      
       this.setState({
         isDeployingModel: false,
         deployResult: `Status Check Error: ${JSON.stringify(detailedError, null, 2)}`,
       });
-    }
-  }
 
-  //Handlers for batch prediction inputs
-  onBatchInputChange = (data: string) => {
-    this.setState({ batchInputData: data });
+    }
   };
 
   // Executes batch prediction against the BentoML gateway
   executeBatchPredict = async () => {
-    const { batchInputData } = this.state;
+    const { selectedModel, batchInputData, availableModels } = this.state;
+    const finalModelName = selectedModel || availableModels[0];
+    if (!finalModelName || !batchInputData) {return};
 
-    this.setState({ isBatchPredicting: true, batchPredictionResult: 'Calculating batch prediction...' });
+    this.setState({
+      isBatchPredicting: true,
+      batchPredictObj: null,
+      batchPredictionResult: 'Calculating batch prediction...',
+    });
+
+    let requestsPayload: any[] = [];
 
     try {
-      const idPlugin = plugnJson.id;
-      const proxyUrl = `/api/plugin-proxy/${idPlugin}/api/batch_predict`;
-      const parsedData = JSON.parse(batchInputData); // Parse the JSON string from the text area
-      console.log('Sending Batch Payload:', parsedData); // Log payload for debugging
+      const lines = batchInputData.split('\n').filter((l) => l.trim() !== '');
+      requestsPayload = lines.map((line, index) => {
+        const features = line.split(',').map((s) => {
+          const val = parseFloat(s.trim());
+          if (isNaN(val)) {throw new Error(`Número inválido "${s.trim()}" en la línea ${index + 1}.`);}
+          return val;
+        });
+        return { model_name: finalModelName, data: { features: features } };
+      });
+    } catch (e: any) {
+      this.setState({ isBatchPredicting: false, batchPredictionResult: `Error de Input: ${e.message}` });
+      return;
+    }
+
+    try {
+     const proxyUrl = `/api/plugin-proxy/${plugnJson.id}/api/batch_predict`;
+     const payload = { requests: requestsPayload };
+     console.log('Sending Batch Payload:', payload); // Log payload for debugging
 
       const response = await lastValueFrom(
         getBackendSrv().fetch<any>({
           url: proxyUrl,
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          data: parsedData, // Send the parsed JSON object
+          data: payload, // Send the parsed JSON object
         })
       );
 
       this.setState({
         isBatchPredicting: false,
+        batchPredictObj: response.data,
         batchPredictionResult: `Batch Prediction Result:\nResponse: ${JSON.stringify(response.data, null, 2)}`,
       });
-    }catch (error: any) {
+
+    } catch (error: any) {
       console.error('Batch Prediction Error:', error);
       const detailedError = error.data?.detail || error.data || String(error);
+      
       this.setState({
         isBatchPredicting: false,
+        batchPredictObj: null,
         batchPredictionResult: `Batch Prediction Error: ${JSON.stringify(detailedError, null, 2)}`,
       });
+
     }
-  }
+  };
 }
