@@ -1,11 +1,11 @@
 import { EmbeddedScene, SceneAppPage, SceneFlexItem, SceneFlexLayout } from '@grafana/scenes';
 import { prefixRoute } from 'utils/utils.routing';
-import { ROUTES } from '../../constants';
+import { ROUTES } from '../../../constants';
 import { PageLayoutType } from '@grafana/data';
-import { OntologyScene } from 'pages/ontologies/OntologyScene';
+import { TwinsListScene } from './TwinsListScene';
 
 function getScene(): EmbeddedScene {
-    const graphScene = new OntologyScene();
+    const scene = new TwinsListScene();
 
     return new EmbeddedScene({
         body: new SceneFlexLayout({
@@ -13,7 +13,7 @@ function getScene(): EmbeddedScene {
             children: [
                 new SceneFlexItem({
                     ySizing: 'fill',
-                    body: graphScene,
+                    body: scene,
                 }),
             ],
         }),
@@ -23,7 +23,7 @@ function getScene(): EmbeddedScene {
 /**
  * Returns the SceneAppPage for the Twins section.
  */
-export const twinsPage = new SceneAppPage({
+export const twinsListPage = new SceneAppPage({
     title: 'Twins',
     url: prefixRoute(ROUTES.Twins),
     routePath: ROUTES.Twins,

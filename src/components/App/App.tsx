@@ -8,7 +8,7 @@ import { useStyles2 } from '@grafana/ui';
 import { css } from '@emotion/css';
 import { overviewPage } from 'pages/overview/overviewPage';
 import { thingsPage } from 'pages/things/list/thingsListPage';
-import { twinsPage } from 'pages/twins/twinsPage';
+import { twinsListPage } from 'pages/twins/list/twinsListPage';
 import pluginJson from 'plugin.json';
 import { thingsDetailsPage } from 'pages/things/details/thingsDetailsPage';
 import { thingNewFormPage } from 'pages/things/form/thingNewFormPage';
@@ -38,7 +38,7 @@ function getSceneApp() {
       thingNewFormPage,
       thingsDetailsPage,
       machineLearningPage,
-      twinsPage,
+      twinsListPage,
     ],
     urlSyncOptions: {
       updateUrlOnInit: true,
