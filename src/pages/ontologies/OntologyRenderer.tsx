@@ -25,6 +25,8 @@ export const OntologyGraphSceneRenderer = ({ model }: SceneComponentProps<Ontolo
   // --- Handlers ---
   const handleScroll = () => {
     if (!scrollRef.current) { return; }
+    if (state.loadingList || !state.hasMore) { return; }
+    
     const { scrollTop, scrollHeight, clientHeight } = scrollRef.current;
     if (scrollHeight - scrollTop <= clientHeight + 50) {
       model.fetchOntologies();

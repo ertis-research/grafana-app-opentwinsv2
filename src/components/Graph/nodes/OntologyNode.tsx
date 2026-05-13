@@ -30,8 +30,7 @@ export const OntologyNode: React.FC<NodeProps<OntologyNodeData>> = ({ data, sele
     <div
       className={`${styles.ontologyWrapper} ${selected ? styles.ontologySelected : ''} ${data.dimmed ? styles.ontologyDimmed : ''}`}
       style={{
-        borderColor: selected ? '#fff' : nodeColor,
-        boxShadow: selected ? `0 0 15px ${nodeColor}88` : undefined
+        borderColor: selected ? styles.edge : nodeColor,
       }}
     >
       <Handle type="target" position={Position.Top} className={styles.handle} />
@@ -63,12 +62,6 @@ export const OntologyNode: React.FC<NodeProps<OntologyNodeData>> = ({ data, sele
         </div>
       )}
 
-      {/* Botón de expansión para nodos con hijos colapsados */}
-      {!data.expanded && data.hasChildren && (
-        <div className={styles.expandButton} style={{ background: nodeColor, color: '#fff' }}>
-          +
-        </div>
-      )}
 
       <Handle type="source" position={Position.Bottom} className={styles.handle} />
     </div>

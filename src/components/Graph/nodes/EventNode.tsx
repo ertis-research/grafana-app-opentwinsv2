@@ -14,7 +14,7 @@ export const EventNode: React.FC<NodeProps<EventNodeData>> = ({ data }) => {
   const styles = useStyles2(getNodesStyles);
 
   return (
-    <div style={styles.wrapper}>
+    <div style={styles.wrapper} className={styles.eventBorder}>
       <Handle type="target" position={Position.Left} />
 
       {/* Node Header con distinto color */}

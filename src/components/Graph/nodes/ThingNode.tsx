@@ -29,7 +29,7 @@ export const ThingNode: React.FC<NodeProps<ThingNodeData>> = ({ data }) => {
     }
   };
 
-  const getThingInternal = <div style={styles.wrapper}>
+  const getThingInternal = <div style={ styles.wrapper } className={styles.thingBorder}>
     <Handle type="target" position={Position.Left} />
 
     {/* Node Header */}
@@ -81,7 +81,7 @@ export const ThingNode: React.FC<NodeProps<ThingNodeData>> = ({ data }) => {
     <Handle type="source" position={Position.Right} />
   </div>;
 
-  const getThingExternal = <div style={styles.wrapper}>
+  const getThingExternal = <div style={styles.wrapper} className={styles.externalThingBorder}>
     <Handle type="target" position={Position.Left} />
     <div style={{ ...styles.headerBase, ...styles.externalThingHeader }}>
       <div style={styles.stereotype}>&laquo;Thing&raquo;</div>

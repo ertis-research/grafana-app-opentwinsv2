@@ -71,18 +71,16 @@ export function getStyles(theme: GrafanaTheme2) {
     `,
     scrollArea: css`
       flex-grow: 1;
-      overflow-y: auto;
+      overflow-y: scroll;
       display: flex;
       flex-direction: column;
       gap: 4px;
       padding-right: 4px;
-      
-      &::-webkit-scrollbar { width: 6px; }
-      &::-webkit-scrollbar-track { background: transparent; }
-      &::-webkit-scrollbar-thumb { background: ${border}; border-radius: 4px; }
+      max-height: calc((40px + 4px) * 10); // Show max 12 items without scrolling
     `,
     listItem: css`
       padding: 8px 12px;
+      height: 40px;
       background: ${panelBg};
       border: 1px solid ${border};
       border-radius: ${theme.shape.radius.default};
