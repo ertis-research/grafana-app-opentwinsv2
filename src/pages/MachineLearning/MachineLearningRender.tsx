@@ -1,219 +1,254 @@
 import React from 'react';
 import { SceneComponentProps } from '@grafana/scenes';
-import { useStyles2, Button, Combobox, TextArea, Field, FieldSet, Input } from '@grafana/ui';
-import { css } from '@emotion/css';
-import { GrafanaTheme2 } from '@grafana/data';
+import { useStyles2, Button, Combobox, TextArea, Field, Input, InlineSwitch, Badge, Icon } from '@grafana/ui';
 import { MachineLearningScene } from './MachineLearningScene';
-
-// Styles for the component using Grafana's theme engine
-const getStyles = (theme: GrafanaTheme2) => ({
-  wrapper: css`
-    padding: ${theme.spacing(2)};
-    background: ${theme.colors.background.secondary};
-    border-radius: ${theme.shape.radius.default};
-  `,
-  header: css`
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: ${theme.spacing(3)};
-  `,
-  statusConnected: css`
-    color: ${theme.colors.success.text};
-    font-weight: bold;
-  `,
-  statusDisconnected: css`
-    color: ${theme.colors.error.text};
-    font-weight: bold;
-  `,
-  resultBox: css`
-    margin-top: ${theme.spacing(2)};
-    padding: ${theme.spacing(2)};
-    background: ${theme.colors.background.primary};
-    border: 1px solid ${theme.colors.border.weak};
-    border-radius: ${theme.shape.radius.default};
-    color: ${theme.colors.success.text};
-    font-family: monospace;
-    white-space: pre-wrap;
-    min-height: 80px;
-  `,
-  deployGrid: css`
-    display: flex;
-    gap: ${theme.spacing(3)};
-    margin-bottom: ${theme.spacing(2)};
-  `,
-  deployCard: css`
-    flex: 1;
-    padding: ${theme.spacing(2)};
-    background: ${theme.colors.background.primary};
-    border: 1px solid ${theme.colors.border.weak};
-    border-radius: ${theme.shape.radius.default};
-  `,
-  sectionSeparator: css`
-    margin-top: ${theme.spacing(4)};
-    margin-bottom: ${theme.spacing(4)};
-    border-top: 2px dashed ${theme.colors.border.weak};
-  `,
-});
+import { getStyles } from './machineLearningStyles';
 
 export function MachineLearningRender({ model }: SceneComponentProps<MachineLearningScene>) {
   const state = model.useState();
   const styles = useStyles2(getStyles);
 
-  // Format available models for the Grafana Combobox component
   const modelOptions = state.availableModels.map((m) => ({ label: m, value: m }));
+
+  const renderPrettyPrediction = (obj: any) => {
+    if (!obj) {return <div style={{ color: 'gray' }}>Results will appear here.</div>;}
+
+    // 1. Si es un resultado de Lote/Batch (detectamos si trae un array llamado 'results')
+    if (obj.results && Array.isArray(obj.results)) {
+      return (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '14px' }}>
+          {obj.results.map((item: any, index: number) => {
+            // Limpiamos la sintaxis técnica para dejar solo los valores
+            const cleanText =
+              typeof item === 'object' ? JSON.stringify(item).replace(/["{}]/g, '').replace(/:/g, ': ') : String(item);
+
+            return (
+              <div
+                key={index}
+                style={{
+                  background: 'rgba(128, 128, 128, 0.1)',
+                  padding: '6px 12px',
+                  borderRadius: '4px',
+                  borderLeft: '3px solid #3274d9',
+                }}
+              >
+                <strong>Row {index + 1}:</strong> {cleanText}
+              </div>
+            );
+          })}
+        </div>
+      );
+    }
+
+    // 2. Si es una predicción individual normal
+    return (
+      <div style={{ fontSize: '18px', fontWeight: 'bold' }}>
+        {Array.isArray(obj)
+          ? obj.join(', ')
+          : typeof obj === 'object'
+            ? Object.entries(obj)
+                .map(([k, v]) => `${k}: ${v}`)
+                .join(' | ')
+            : String(obj)}
+      </div>
+    );
+  };
+
+  const renderPrettyDeployStatus = (obj: any) => {
+    if (!obj) {return <div style={{ color: 'gray' }}>Waiting for an operation...</div>;}
+    const status = obj.status || 'unknown';
+    let badgeColor: 'green' | 'red' | 'blue' | 'orange' = 'blue';
+    if (['success', 'completed'].includes(status.toLowerCase())) {badgeColor = 'green';}
+    if (['failed', 'error'].includes(status.toLowerCase())) {badgeColor = 'red';}
+    if (['pending', 'running'].includes(status.toLowerCase())) {badgeColor = 'orange';}
+
+    return (
+      <div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '15px', marginBottom: '10px' }}>
+          <strong>Status:</strong> <Badge text={status.toUpperCase()} color={badgeColor} />
+        </div>
+        <div>
+          <strong>Step:</strong> {obj.step || 'N/A'}
+        </div>
+        <div>
+          <strong>Operation ID:</strong> {obj.operation_id || 'N/A'}
+        </div>
+        {obj.error && (
+          <div style={{ color: '#e02f44', marginTop: '10px' }}>
+            <strong>Error:</strong> {obj.error}
+          </div>
+        )}
+      </div>
+    );
+  };
 
   return (
     <div className={styles.wrapper}>
-      {/* -------------------------------------------------------- */}
-      {/* HEADER SECTION                                           */}
-      {/* -------------------------------------------------------- */}
-      <div className={styles.header}>
-        <h2>AI Intelligence Panel</h2>
-        <div className={state.apiStatus === 'connected' ? styles.statusConnected : styles.statusDisconnected}>
-          ● API: {state.apiStatus.toUpperCase()}
+      {/* HEADER */}
+      <div className={styles.topHeader}>
+        <div>
+          <h1 style={{ margin: 0, fontSize: '28px' }}>AI Intelligence Panel</h1>
+          <span style={{ color: 'gray' }}>Simplified Machine Learning Interface</span>
+        </div>
+        <div className={styles.statusBadge}>
+          <Icon
+            name={state.apiStatus === 'connected' ? 'link' : 'link-broken'}
+            color={state.apiStatus === 'connected' ? 'green' : 'red'}
+          />
+          <span style={{ color: state.apiStatus === 'connected' ? '#3274d9' : '#e02f44' }}>
+            {state.apiStatus === 'connected' ? 'SYSTEM ONLINE' : 'SYSTEM OFFLINE'}
+          </span>
         </div>
       </div>
 
-      {/* -------------------------------------------------------- */}
-      {/* SECTION 1: MODEL PREDICTION                              */}
-      {/* -------------------------------------------------------- */}
-      <FieldSet label="1. Run Predictions">
-        <Field>
-          <Button onClick={model.fetchModels} variant="secondary" icon="sync" disabled={state.isRunningModel}>
-            Refresh Models
-          </Button>
-        </Field>
-
-        <Field label="Select Model" description="Choose an available machine learning model">
-          <Combobox
-            options={modelOptions}
-            value={state.selectedModel}
-            // Safely extract the string value whether Grafana passes an object or a string
-            onChange={(v) => model.onModelChange(typeof v === 'string' ? v : v?.value || '')}
-            placeholder="No models loaded"
-            loading={state.isRunningModel}
-          />
-        </Field>
-
-        <Field label="Input Data (JSON)" description="Provide the required features within a JSON object">
-          <TextArea value={state.inputData} onChange={(e) => model.onInputChange(e.currentTarget.value)} rows={5} />
-        </Field>
-
-        <Button
-          onClick={model.executePredict}
-          variant="primary"
-          size="lg"
-          disabled={!state.selectedModel || state.isRunningModel}
-        >
-          {state.isRunningModel ? 'Processing...' : 'Run Prediction'}
-        </Button>
-
-        <div className={styles.resultBox}>
-          <strong>Prediction Result:</strong>
-          <br />
-          <br />
-          {state.predictionResult || 'Waiting for execution...'}
+      {/* MODEL SELECTION (Shared) */}
+      <div className={styles.sectionContainer}>
+        <div className={styles.sectionHeader}>
+          <Icon name="apps" size="xl" /> Active AI Model
         </div>
-      </FieldSet>
+        <div style={{ display: 'flex', gap: '16px', alignItems: 'flex-end', marginTop: '15px' }}>
+          <div style={{ flex: 1 }}>
+            <Field label="Choose the AI to use for predictions">
+              <Combobox
+                options={modelOptions}
+                value={state.selectedModel}
+                onChange={(v) => model.onModelChange(typeof v === 'string' ? v : v?.value || '')}
+                loading={state.isRunningModel}
+              />
+            </Field>
+          </div>
+          <Button
+            onClick={model.fetchModels}
+            variant="secondary"
+            icon="sync"
+            disabled={state.isRunningModel}
+            style={{ marginBottom: '16px' }}
+          >
+            Scan Network
+          </Button>
+        </div>
+      </div>
 
-      {/* Visual Separator */}
-      <div className={styles.sectionSeparator} />
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px' }}>
+        {/* SINGLE PREDICTION */}
+        <div className={styles.sectionContainer}>
+          <div className={styles.sectionHeader}>
+            <Icon name="bolt" size="xl" /> Single Prediction
+          </div>
+          <p style={{ color: 'gray', fontSize: '13px' }}>Ask the AI one question at a time.</p>
 
-      {/* -------------------------------------------------------- */}
-      {/* SECTION 2: MODEL DEPLOYMENT & MANAGEMENT                 */}
-      {/* -------------------------------------------------------- */}
-      <FieldSet label="2. Model Deployment & Management">
-        <div className={styles.deployGrid}>
-          {/* Left Card: Deploy New Model */}
-          <div className={styles.deployCard}>
-            <h4>Deploy New Model</h4>
-            <Field label="Model Name" description="Exact name of the model to deploy">
+          <Field label="Input Data" description="Enter numbers separated by commas (e.g. 1.5, 2.0, 3.1)">
+            <Input
+              value={state.inputData}
+              onChange={(e) => model.onInputChange(e.currentTarget.value)}
+              placeholder="1.0, 2.0, 3.0"
+            />
+          </Field>
+
+          <Button
+            onClick={model.executePredict}
+            variant="primary"
+            disabled={!state.selectedModel || state.isRunningModel}
+          >
+            {state.isRunningModel ? 'Thinking...' : 'Predict Now'}
+          </Button>
+
+          <div className={styles.flexRow} style={{ marginTop: '20px' }}>
+            <strong style={{ color: '#3274d9' }}>Result</strong>
+            <InlineSwitch label="Dev Logs" value={state.showRawLogsPredict} onChange={model.onToggleLogsPredict} />
+          </div>
+          {state.showRawLogsPredict ? (
+            <div className={styles.rawLogBox}>{state.predictionResult}</div>
+          ) : (
+            <div className={styles.prettyBox}>{renderPrettyPrediction(state.predictResponseObj)}</div>
+          )}
+        </div>
+
+        {/* BATCH PREDICTION */}
+        <div className={styles.sectionContainer}>
+          <div className={styles.sectionHeader}>
+            <Icon name="layers-alt" size="xl" /> Batch Prediction
+          </div>
+          <p style={{ color: 'gray', fontSize: '13px' }}>Process multiple lines of data at once.</p>
+
+          <Field label="Data List" description="Enter one set of numbers per line.">
+            <TextArea
+              value={state.batchInputData}
+              onChange={(e) => model.onBatchInputChange(e.currentTarget.value)}
+              rows={4}
+              placeholder="1.0, 2.0&#10;3.0, 4.0"
+            />
+          </Field>
+
+          <Button
+            onClick={model.executeBatchPredict}
+            variant="primary"
+            disabled={!state.selectedModel || state.isBatchPredicting}
+          >
+            {state.isBatchPredicting ? 'Processing List...' : 'Process Batch'}
+          </Button>
+
+          <div className={styles.flexRow} style={{ marginTop: '20px' }}>
+            <strong style={{ color: '#3274d9' }}>Batch Results</strong>
+            <InlineSwitch label="Dev Logs" value={state.showRawLogsBatch} onChange={model.onToggleLogsBatch} />
+          </div>
+          {state.showRawLogsBatch ? (
+            <div className={styles.rawLogBox}>{state.batchPredictionResult}</div>
+          ) : (
+            <div className={styles.prettyBox}>{renderPrettyPrediction(state.batchPredictObj)}</div>
+          )}
+        </div>
+      </div>
+
+      {/* DEPLOYMENTS */}
+      <div className={styles.sectionContainer} style={{ marginTop: '24px' }}>
+        <div className={styles.sectionHeader}>
+          <Icon name="database" size="xl" /> Infrastructure & Deployments
+        </div>
+        <p style={{ color: 'gray', fontSize: '13px', marginBottom: '20px' }}>
+          Launch new models to the server or check their status.
+        </p>
+
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
+          <div style={{ padding: '15px', border: '1px solid #444', borderRadius: '4px' }}>
+            <h4>Launch Model</h4>
+            <Field label="Model Name">
               <Input
                 value={state.deployModelName}
                 onChange={(e) => model.onDeployModelNameChange(e.currentTarget.value)}
-                placeholder="e.g. tiny_demo_model"
               />
             </Field>
-            <Field label="Version" description="Leave as 'latest' or specify a version string">
-              <Input
-                value={state.deployVersion}
-                onChange={(e) => model.onDeployVersionChange(e.currentTarget.value)}
-                placeholder="latest"
-              />
-            </Field>
-            <Button
-              onClick={model.deployModel}
-              variant="primary"
-              disabled={!state.deployModelName || state.isDeployingModel}
-            >
-              {state.isDeployingModel ? 'Deploying...' : 'Deploy Model'}
+            <Button onClick={model.deployModel} variant="primary" icon="rocket" disabled={state.isDeployingModel}>
+              {state.isDeployingModel ? 'Starting...' : 'Launch'}
             </Button>
           </div>
 
-          {/* Right Card: Check Deployment Status */}
-          <div className={styles.deployCard}>
-            <h4>Check Operation Status</h4>
-            <Field label="Operation ID" description="Paste the operation ID received after deployment">
-              <Input
-                value={state.operationId}
-                onChange={(e) => model.onOperationIdChange(e.currentTarget.value)}
-                placeholder="e.g. op-12345abc"
-              />
+          <div style={{ padding: '15px', border: '1px solid #444', borderRadius: '4px' }}>
+            <h4>Check Status</h4>
+            <Field label="Operation ID">
+              <Input value={state.operationId} onChange={(e) => model.onOperationIdChange(e.currentTarget.value)} />
             </Field>
             <Button
               onClick={model.checkDeployStatus}
               variant="secondary"
-              disabled={!state.operationId || state.isDeployingModel}
+              icon="search"
+              disabled={state.isDeployingModel}
             >
               {state.isDeployingModel ? 'Checking...' : 'Check Status'}
             </Button>
           </div>
         </div>
 
-        {/* Result Box for Deployments */}
-        <div className={styles.resultBox}>
-          <strong>Deployment / Status Result:</strong>
-          <br />
-          <br />
-          {state.deployResult || 'Awaiting deployment operation...'}
+        <div className={styles.flexRow} style={{ marginTop: '20px' }}>
+          <strong style={{ color: '#3274d9' }}>Server Report</strong>
+          <InlineSwitch label="Dev Logs" value={state.showRawLogsDeploy} onChange={model.onToggleLogsDeploy} />
         </div>
-      </FieldSet>
-      {/* Visual Separator */}
-      <div className={styles.sectionSeparator} />
-
-      {/* -------------------------------------------------------- */}
-      {/* SECTION 3: BATCH PREDICTIONS                             */}
-      {/* -------------------------------------------------------- */}
-      <FieldSet label="3. Batch Predictions">
-        <Field
-          label="Batch Input Data (JSON)"
-          description="Provide a valid JSON containing the 'requests' array with multiple predictions."
-        >
-          <TextArea
-            value={state.batchInputData}
-            onChange={(e) => model.onBatchInputChange(e.currentTarget.value)}
-            rows={8}
-          />
-        </Field>
-
-        <Button
-          onClick={model.executeBatchPredict}
-          variant="primary"
-          size="lg"
-          disabled={state.isBatchPredicting || !state.batchInputData}
-        >
-          {state.isBatchPredicting ? 'Processing Batch...' : 'Run Batch Prediction'}
-        </Button>
-
-        {/* Result Box for Batch Predictions */}
-        <div className={styles.resultBox}>
-          <strong>Batch Execution Result:</strong>
-          <br />
-          <br />
-          {state.batchPredictionResult || 'Waiting for batch execution...'}
-        </div>
-      </FieldSet>
+        {state.showRawLogsDeploy ? (
+          <div className={styles.rawLogBox}>{state.deployResult}</div>
+        ) : (
+          <div className={styles.prettyBox}>{renderPrettyDeployStatus(state.deployResponseObj)}</div>
+        )}
+      </div>
     </div>
   );
 }
