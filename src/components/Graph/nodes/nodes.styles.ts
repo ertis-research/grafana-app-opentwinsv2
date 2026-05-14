@@ -4,12 +4,12 @@ import { GrafanaTheme2 } from '@grafana/data';
 export function getNodesStyles(theme: GrafanaTheme2) {
     return {
         wrapper: {
-            border: '1px solid #555',
             borderRadius: '4px',
             backgroundColor: '#fff',
             minWidth: '200px',
             fontFamily: 'sans-serif',
-            overflow: 'hidden'
+            overflow: 'hidden',
+            transition: 'all 0.3s ease',
         },
         // Cabecera base para reusar
         headerBase: {
@@ -18,6 +18,18 @@ export function getNodesStyles(theme: GrafanaTheme2) {
             borderBottom: '1px solid #555',
             color: 'white',
         },
+        thingBorder: css`
+            border: 2px solid #3274d9;
+            box-shadow: ${theme.shadows.z2};
+        `,
+        externalThingBorder: css`
+            border: 2px solid #5f5f5f;
+            box-shadow: ${theme.shadows.z2};
+        `,
+        eventBorder: css`
+            border: 2px solid #d97732;
+            box-shadow: ${theme.shadows.z2};
+        `,
         thingHeader: {
             backgroundColor: '#3274d9',
         },
@@ -89,6 +101,9 @@ export function getNodesStyles(theme: GrafanaTheme2) {
             textAlign: 'center' as const,
             padding: '6px'
         },
+        edge: css`
+            stroke: ${theme.colors.text.maxContrast};
+        `,
         ontologyWrapper: css`
             border: 2px solid ${theme.colors.border.strong};
             border-radius: 4px;

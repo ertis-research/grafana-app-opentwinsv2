@@ -5,7 +5,7 @@ import { PageLayoutType } from '@grafana/data';
 import { OntologyScene } from './OntologyScene';
 
 function getScene(): EmbeddedScene {
-    const graphScene = new OntologyScene();
+    const scene = new OntologyScene();
 
     return new EmbeddedScene({
         body: new SceneFlexLayout({
@@ -13,7 +13,7 @@ function getScene(): EmbeddedScene {
             children: [
                 new SceneFlexItem({
                     ySizing: 'fill',
-                    body: graphScene,
+                    body: scene,
                 }),
             ],
         }),

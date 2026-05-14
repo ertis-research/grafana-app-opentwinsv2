@@ -2,6 +2,7 @@ import { Edge, MarkerType, Node } from 'reactflow';
 import ELK from 'elkjs/lib/elk.bundled.js';
 import { NodeType } from 'components/Graph/nodes/nodeTypes';
 import { JsonLdGraph, JsonLdNode } from 'types/jsonLd.types';
+import { config } from '@grafana/runtime';
 
 const elk = new ELK();
 
@@ -86,18 +87,19 @@ export function extractProperties(node: JsonLdNode): Record<string, any> {
   return props;
 }
 
-const COLORS = [
-  '#4fc3f7', '#81c784', '#ffb74d', '#f06292', '#ce93d8',
-  '#80cbc4', '#ceba07', '#a5d6a7', '#ef9a9a', '#90caf9',
-];
-
 export function typeColor(types: string[]): string {
-  if (!types.length) { return '#b0bec5'; }
+  if (!types.length) { return 'hsl(200, 15%, 70%)'; } 
+  
   let hash = 0;
-  for (const c of types[0]) { hash = (hash * 31 + c.charCodeAt(0)) & 0xffffffff; }
-  return COLORS[Math.abs(hash) % COLORS.length];
+  const typeStr = types[0];
+  
+  for (let i = 0; i < typeStr.length; i++) { 
+    hash = (hash * 31 + typeStr.charCodeAt(i)) & 0xffffffff; 
+  }
+  
+  const hue = Math.abs(hash) % 360;
+  return `hsl(${hue}, 75%, 65%)`;
 }
-
 // ---------------------------------------------------------------------------
 // Graph Processing & Layout
 // ---------------------------------------------------------------------------
@@ -109,9 +111,9 @@ export async function applyElkLayout(nodes: Node[], edges: Edge[], dir = 'DOWN')
       'elk.algorithm': 'layered',
       'elk.direction': dir,
       'nodePlacement.strategy': 'SIMPLE',
-      'spacing.nodeNode': '50',
+      'spacing.nodeNode': '80',
       'spacing.edgeNode': '50',
-      'layered.spacing.nodeNodeBetweenLayers': '80'
+      'layered.spacing.nodeNodeBetweenLayers': '120'
     },
     children: nodes.map((n) => ({ ...n, width: 180, height: 60 })),
     edges: edges.map((e) => ({ id: e.id, sources: [e.source], targets: [e.target] })),
@@ -137,10 +139,8 @@ export async function parseOntologyGraph(jsonld: JsonLdGraph, initialLoadSize = 
         const edgeId = `${n['@id']}-${target}-${predicate}`;
         allEdges.push({
           id: edgeId, source: n['@id'], target, label: labelFromId(predicate),
-          markerEnd: { type: MarkerType.ArrowClosed, color: '#000000' },
-          style: { stroke: '#000000', transition: 'all 0.3s' },
-          labelStyle: { fill: '#000000', fontSize: 11, fontWeight: 500 },
-          labelBgStyle: { fill: '#afafaf', fillOpacity: 0.8 },
+          markerEnd: { type: MarkerType.ArrowClosed, color: '#000000', width: 25, height: 25 },
+          style: { stroke: config.theme2.colors.text.maxContrast},
         });
         hasChildrenMap.add(n['@id']);
       }
@@ -175,16 +175,28 @@ export async function parseOntologyGraph(jsonld: JsonLdGraph, initialLoadSize = 
 export function highlightGraphSelection(nodeId: string | null, nodes: Node[], edges: Edge[]) {
   const highlightedEdges = edges.map((e) => {
     const isConnected = e.source === nodeId || e.target === nodeId;
+    const currentColor = isConnected ? '#4fc3f7' : config.theme2.colors.text.maxContrast;
+    const currentOpacity = nodeId ? (isConnected ? 1 : 0.5) : 1;
     return {
       ...e,
       animated: isConnected,
       style: {
         ...e.style,
-        stroke: isConnected ? '#4fc3f7' : '#000000',
-        strokeWidth: isConnected ? 2 : 1,
-        opacity: nodeId ? (isConnected ? 1 : 0.2) : 1,
+        stroke: currentColor,
+        strokeWidth: isConnected ? 3 : 1.5,
+        opacity: currentOpacity,
       },
-      labelStyle: { ...e.labelStyle, fill: isConnected ? '#fff' : '#000000' },
+      markerEnd: {
+        type: MarkerType.ArrowClosed,
+        color: currentColor,
+        width: isConnected ? 12 : 25,  
+        height: isConnected ? 12 : 25, 
+      },
+      labelStyle: {
+        ...e.labelStyle,
+        opacity: currentOpacity,
+        fontWeight: isConnected ? 'bold' : 'normal',
+      }
     };
   });
 
