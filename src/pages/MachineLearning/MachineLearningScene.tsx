@@ -1,9 +1,7 @@
 import { SceneObjectBase } from '@grafana/scenes';
-import { getBackendSrv } from '@grafana/runtime';
 import { MachineLearningSceneState } from './machineLearningTypes';
 import { MachineLearningRender } from './MachineLearningRender';
-import { lastValueFrom } from 'rxjs';
-import plugnJson from '../../plugin.json';
+import { mlService } from '../../services/mlServices';
 
 
 export class MachineLearningScene extends SceneObjectBase<MachineLearningSceneState> {
@@ -52,16 +50,7 @@ export class MachineLearningScene extends SceneObjectBase<MachineLearningSceneSt
   // Verifies if the backend is alive using the /healthz endpoint
   checkApiHealth = async () => {
     try {
-      const idPlugin = plugnJson.id;
-      const proxyUrl = `/api/plugin-proxy/${idPlugin}/api/healthz`;
-
-      await lastValueFrom(
-        getBackendSrv().fetch<any>({
-          url: proxyUrl,
-          method: 'GET',
-          responseType: 'text',
-        })
-      );
+      await mlService.checkHealth();
       // If request succeeds, API is connected
       this.setState({ apiStatus: 'connected' });
     } catch (error) {
@@ -75,26 +64,15 @@ export class MachineLearningScene extends SceneObjectBase<MachineLearningSceneSt
     this.setState({ isRunningModel: true, predictionResult: 'Fetching models...' });
 
     try {
-      const idPlugin = plugnJson.id;
-      const proxyUrl = `/api/plugin-proxy/${idPlugin}/api/list_models`;
-
-      // Make the POST request to the BentoML Gateway
-      const response = await lastValueFrom(
-        getBackendSrv().fetch<any>({
-          url: proxyUrl,
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          data: {},
-        })
-      );
+      const data = await mlService.listModels();
 
       // Log the raw response to debug if necessary
-      console.log('Raw BentoML Response:', response.data);
+      console.log('Raw BentoML Response:', data);
 
       let modelNames: string[] = [];
 
       // If the response is the specific BentoML Gateway object
-      if (response.data && typeof response.data === 'object') {
+      if (data && typeof data === 'object') {
         // Helper function to extract the correct name property based on the JSON structure
         const extractNames = (arr: any[]) => {
           if (!Array.isArray(arr)) {
@@ -111,9 +89,9 @@ export class MachineLearningScene extends SceneObjectBase<MachineLearningSceneSt
         };
 
         // Extract models from all possible BentoML categories
-        const configured = extractNames(response.data.configured_models);
-        const discovered = extractNames(response.data.discovered_models);
-        const recentlyRouted = extractNames(response.data.recently_routed_models);
+        const configured = extractNames(data.configured_models);
+        const discovered = extractNames(data.discovered_models);
+        const recentlyRouted = extractNames(data.recently_routed_models);
 
         // Combine them all into a single array
         modelNames = [...configured, ...discovered, ...recentlyRouted];
@@ -175,30 +153,19 @@ export class MachineLearningScene extends SceneObjectBase<MachineLearningSceneSt
     }
 
     try {
-      const idPlugin = plugnJson.id;
-      const proxyUrl = `/api/plugin-proxy/${idPlugin}/api/predict`;
-      
-
       // Create the EXACT payload expected by the BentoML Gateway
       const payload = { model_name: finalModelName, data: { features: parsedFeatures } };
 
       // Log the payload to the console so we can visually verify it
       console.log('Sending Payload to BentoML:', payload);
 
-      const response = await lastValueFrom(
-        getBackendSrv().fetch<any>({
-          url: proxyUrl,
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          data: payload,
-        })
-      );
+      const data = await mlService.predict(payload);
 
       // Print the final prediction result from the AI
       this.setState({
         isRunningModel: false,
-        predictResponseObj: response.data, // Guardamos el objeto limpio
-        predictionResult: `Prediction Success!\nResult: ${JSON.stringify(response.data, null, 2)}`,
+        predictResponseObj: data, // Guardamos el objeto limpio
+        predictionResult: `Prediction Success!\nResult: ${JSON.stringify(data, null, 2)}`,
       });
 
     } catch (error: any) {
@@ -236,8 +203,6 @@ export class MachineLearningScene extends SceneObjectBase<MachineLearningSceneSt
     this.setState({ isDeployingModel: true, deployResult: 'Deploying model...' });
 
     try {
-      const IdPlugin = plugnJson.id;
-      const proxyUrl = `/api/plugin-proxy/${IdPlugin}/api/deploy_model`;
       // Constructing the payload required by the Swagger schema
 
       const payload = {
@@ -254,21 +219,14 @@ export class MachineLearningScene extends SceneObjectBase<MachineLearningSceneSt
         append_date: false,
       };
 
-      const response = await lastValueFrom(
-        getBackendSrv().fetch<any>({
-          url: proxyUrl,
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          data: payload,
-        })
-      );
+      const data = await mlService.deployModel(payload);
 
-      const newOpId = response.data?.operation_id || this.state.operationId;
+      const newOpId = data?.operation_id || this.state.operationId;
       this.setState({
         isDeployingModel: false,
         operationId: newOpId,
-        deployResponseObj: response.data,
-        deployResult: `Model deployed successfully!\nResponse: ${JSON.stringify(response.data, null, 2)}`,
+        deployResponseObj: data,
+        deployResult: `Model deployed successfully!\nResponse: ${JSON.stringify(data, null, 2)}`,
       });
     } catch (error: any) {
       console.error('Deployment Error:', error);
@@ -293,24 +251,12 @@ export class MachineLearningScene extends SceneObjectBase<MachineLearningSceneSt
 
     this.setState({ isDeployingModel: true, deployResult: 'Checking deployment status...' });
     try {
-      const IdPlugin = plugnJson.id;
-      const proxyUrl = `/api/plugin-proxy/${IdPlugin}/api/deploy_status`;
-      // Constructing the payload required by the Swagger schema
-      const payLoad = { operation_id: operationId, };
-
-      const response = await lastValueFrom(
-        getBackendSrv().fetch<any>({
-          url: proxyUrl,
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          data: payLoad,
-        })
-      );
+      const data = await mlService.checkDeployStatus(operationId);
 
       this.setState({
         isDeployingModel: false,
-        deployResponseObj: response.data,
-        deployResult: `Status Response:\nResponse: ${JSON.stringify(response.data, null, 2)}`,
+        deployResponseObj: data,
+        deployResult: `Status Response:\nResponse: ${JSON.stringify(data, null, 2)}`,
       });
 
     } catch (error: any) {
@@ -355,23 +301,15 @@ export class MachineLearningScene extends SceneObjectBase<MachineLearningSceneSt
     }
 
     try {
-     const proxyUrl = `/api/plugin-proxy/${plugnJson.id}/api/batch_predict`;
      const payload = { requests: requestsPayload };
      console.log('Sending Batch Payload:', payload); // Log payload for debugging
 
-      const response = await lastValueFrom(
-        getBackendSrv().fetch<any>({
-          url: proxyUrl,
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          data: payload, // Send the parsed JSON object
-        })
-      );
+      const data = await mlService.batchPredict(payload);
 
       this.setState({
         isBatchPredicting: false,
-        batchPredictObj: response.data,
-        batchPredictionResult: `Batch Prediction Result:\nResponse: ${JSON.stringify(response.data, null, 2)}`,
+        batchPredictObj: data,
+        batchPredictionResult: `Batch Prediction Result:\nResponse: ${JSON.stringify(data, null, 2)}`,
       });
 
     } catch (error: any) {

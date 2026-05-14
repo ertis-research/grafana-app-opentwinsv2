@@ -10,49 +10,98 @@ export function MachineLearningRender({ model }: SceneComponentProps<MachineLear
 
   const modelOptions = state.availableModels.map((m) => ({ label: m, value: m }));
 
-  const renderPrettyPrediction = (obj: any) => {
-    if (!obj) {return <div style={{ color: 'gray' }}>Results will appear here.</div>;}
+const renderPrettyPrediction = (obj: any) => {
+  if (!obj) {
+    return <div style={{ color: 'gray', fontSize: '16px' }}>Results will appear here.</div>;
+  }
 
-    // 1. Si es un resultado de Lote/Batch (detectamos si trae un array llamado 'results')
-    if (obj.results && Array.isArray(obj.results)) {
-      return (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '14px' }}>
-          {obj.results.map((item: any, index: number) => {
-            // Limpiamos la sintaxis técnica para dejar solo los valores
-            const cleanText =
-              typeof item === 'object' ? JSON.stringify(item).replace(/["{}]/g, '').replace(/:/g, ': ') : String(item);
-
+  if (obj.results && Array.isArray(obj.results)) {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '14px' }}>
+        {obj.results.map((item: any, index: number) => {
+          if (typeof item === 'object') {
             return (
               <div
                 key={index}
                 style={{
                   background: 'rgba(128, 128, 128, 0.1)',
-                  padding: '6px 12px',
+                  padding: '10px 15px',
                   borderRadius: '4px',
-                  borderLeft: '3px solid #3274d9',
+                  borderLeft: '4px solid #3274d9',
                 }}
               >
-                <strong>Row {index + 1}:</strong> {cleanText}
+                <div style={{ color: 'gray', fontSize: '12px', marginBottom: '6px' }}>
+                  <strong>Row {index + 1}</strong>
+                </div>
+
+                {Object.entries(item).map(([k, v]) => (
+                  <div key={k} style={{ marginBottom: '4px', fontSize: '15px' }}>
+                    <span style={{ color: 'gray', marginRight: '6px' }}>{k}:</span>
+                    <span style={{ fontWeight: 'bold' }}>{Array.isArray(v) ? v.join(', ') : String(v)}</span>
+                  </div>
+                ))}
               </div>
             );
-          })}
-        </div>
-      );
-    }
+          }
 
-    // 2. Si es una predicción individual normal
-    return (
-      <div style={{ fontSize: '18px', fontWeight: 'bold' }}>
-        {Array.isArray(obj)
-          ? obj.join(', ')
-          : typeof obj === 'object'
-            ? Object.entries(obj)
-                .map(([k, v]) => `${k}: ${v}`)
-                .join(' | ')
-            : String(obj)}
+          return (
+            <div
+              key={index}
+              style={{
+                background: 'rgba(128, 128, 128, 0.1)',
+                padding: '6px 12px',
+                borderRadius: '4px',
+                borderLeft: '3px solid #3274d9',
+              }}
+            >
+              <strong>Row {index + 1}:</strong> {String(item)}
+            </div>
+          );
+        })}
       </div>
     );
-  };
+  }
+
+  if (typeof obj === 'object' && !Array.isArray(obj)) {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+        {Object.entries(obj).map(([k, v]) => {
+          // Detectamos cuál es el número importante para hacerlo más grande y azul
+          const isPrediction = k.toLowerCase().includes('predict');
+
+          return (
+            <div
+              key={k}
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                padding: '12px 0',
+                borderBottom: '1px solid rgba(128, 128, 128, 0.2)', // Una línea sutil para separar el modelo del resultado
+              }}
+            >
+              <span style={{ fontSize: '16px', color: 'gray', textTransform: 'capitalize' }}>
+                {k.replace(/_/g, ' ')}
+              </span>
+              <span
+                style={{
+                  fontSize: isPrediction ? '20px' : '18px',
+                  fontWeight: isPrediction ? '900' : 'bold',
+                  color: isPrediction ? '#5794f2' : 'inherit',
+                }}
+              >
+                {Array.isArray(v) ? v.join(', ') : String(v)}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
+  return (
+    <div style={{ fontSize: '18px', fontWeight: 'bold' }}>{Array.isArray(obj) ? obj.join(', ') : String(obj)}</div>
+  );
+};
 
   const renderPrettyDeployStatus = (obj: any) => {
     if (!obj) {return <div style={{ color: 'gray' }}>Waiting for an operation...</div>;}
@@ -72,6 +121,15 @@ export function MachineLearningRender({ model }: SceneComponentProps<MachineLear
         </div>
         <div>
           <strong>Operation ID:</strong> {obj.operation_id || 'N/A'}
+        </div>
+        <div>
+          <strong>Model Name:</strong> {obj.model_name || 'N/A'}
+        </div>
+        <div>
+          <strong>Model Version:</strong> {obj.model_version || 'N/A'}
+        </div>
+        <div>
+          <strong>Namespace:</strong> {obj.namespace || 'N/A'}
         </div>
         {obj.error && (
           <div style={{ color: '#e02f44', marginTop: '10px' }}>

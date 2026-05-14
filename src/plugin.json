@@ -22,6 +22,11 @@
       "path": "api/*",
       "url": "{{ .JsonData.apiUrl }}",
       "method": "*"
+    },
+    {
+      "path": "ml-api/*",
+      "url": "{{ .JsonData.mlApiUrl }}",
+      "method": "*"
     }
   ],
   "includes": [

@@ -3,9 +3,13 @@ import { getBackendSrv } from '@grafana/runtime';
 import pluginJson from '../plugin.json';
 import { lastValueFrom } from 'rxjs';
 
-const PROXY_BASE_URL = `/api/plugin-proxy/${pluginJson.id}/api`;
-
 export class BaseApiClient {
+    protected readonly proxyBaseUrl: string;
+
+    constructor(proxyPath = 'api') {
+        this.proxyBaseUrl = `/api/plugin-proxy/${pluginJson.id}/${proxyPath}`;
+    }
+
     /**
      * Método central que maneja todas las peticiones HTTP a través del proxy.
      * Utiliza el genérico <T> para saber qué tipo de dato va a devolver.
@@ -20,7 +24,7 @@ export class BaseApiClient {
     ): Promise<T> {
         try {
             const options: any = {
-                url: `${PROXY_BASE_URL}${endpoint}`,
+                url: `${this.proxyBaseUrl}${endpoint}`,
                 method,
                 data,
                 params,
@@ -67,7 +71,7 @@ export class BaseApiClient {
         signal?: AbortSignal
     ): Promise<T> {
         try {
-            let url = `${PROXY_BASE_URL}${endpoint}`;
+            let url = `${this.proxyBaseUrl}${endpoint}`;
 
             if (params && Object.keys(params).length > 0) {
                 const queryParams = new URLSearchParams();

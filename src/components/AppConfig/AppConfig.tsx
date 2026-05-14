@@ -8,12 +8,15 @@ import { lastValueFrom } from 'rxjs';
 
 type JsonData = {
   apiUrl?: string;
+  mlApiUrl?: string;
   isApiKeySet?: boolean;
 };
 
 type State = {
   // The URL to reach our custom API.
   apiUrl: string;
+  // The URL to reach our Machine Learning API.
+  mlApiUrl: string;
   // Tells us if the API key secret is set.
   // Set to `true` ONLY if it has already been set and haven't been changed.
   // (We unfortunately need an auxiliray variable for this, as `secureJsonData` is never exposed to the browser after it is set)
@@ -29,11 +32,12 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
   const { enabled, pinned, jsonData } = plugin.meta;
   const [state, setState] = useState<State>({
     apiUrl: jsonData?.apiUrl || '',
+    mlApiUrl: jsonData?.mlApiUrl || '',
     apiKey: '',
     isApiKeySet: Boolean(jsonData?.isApiKeySet),
   });
 
-  const isSubmitDisabled = Boolean(!state.apiUrl || (!state.isApiKeySet && !state.apiKey));
+  const isSubmitDisabled = Boolean(!state.apiUrl || !state.mlApiUrl || (!state.isApiKeySet && !state.apiKey));
 
   const onResetApiKey = () =>
     setState({
@@ -56,12 +60,20 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
     });
   };
 
+  const onChangeMlApiUrl = (event: ChangeEvent<HTMLInputElement>) => {
+    setState({
+      ...state,
+      mlApiUrl: event.target.value.trim(),
+    });
+  };
+
   const onSubmit = () => {
     updatePluginAndReload(plugin.meta.id, {
       enabled,
       pinned,
       jsonData: {
         apiUrl: state.apiUrl,
+        mlApiUrl: state.mlApiUrl,
         isApiKeySet: true,
       },
       // This cannot be queried later by the frontend.
@@ -101,6 +113,18 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
             value={state?.apiUrl}
             placeholder={`E.g.: http://mywebsite.com/api/v1`}
             onChange={onChangeApiUrl}
+          />
+        </Field>
+
+        {/* ML API Url */}
+        <Field label="Machine Learning API Url" description="" className={s.marginTop}>
+          <Input
+            width={60}
+            id="ml-api-url"
+            label={`ML API Url`}
+            value={state?.mlApiUrl}
+            placeholder={`E.g.: http://ml-service.com/api`}
+            onChange={onChangeMlApiUrl}
           />
         </Field>
 
