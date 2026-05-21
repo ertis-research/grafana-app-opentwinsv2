@@ -7,12 +7,13 @@ import { AppHeader } from './AppHeader';
 import { useStyles2 } from '@grafana/ui';
 import { css } from '@emotion/css';
 import { overviewPage } from 'pages/overview/overviewPage';
-import { thingsPage } from 'pages/things/list/thingsListPage';
+import { thingsListPage } from 'pages/things/list/thingsListPage';
 import { twinsListPage } from 'pages/twins/list/twinsListPage';
 import pluginJson from 'plugin.json';
 import { thingsDetailsPage } from 'pages/things/details/thingsDetailsPage';
 import { thingNewFormPage } from 'pages/things/form/thingNewFormPage';
 import { machineLearningPage } from 'pages/MachineLearning/machineLearningPage';
+import { twinNewFormPage } from 'pages/twins/form/twinNewFormPage';
 // --- Layout Styles ---
 const getStyles = (theme: GrafanaTheme2) => ({
   appLayout: css`
@@ -33,12 +34,17 @@ function getSceneApp() {
   return new SceneApp({
     pages: [
       overviewPage,
+
       ontologiesPage,
-      thingsPage,
+
+      thingsListPage,
       thingNewFormPage,
       thingsDetailsPage,
+
       machineLearningPage,
+
       twinsListPage,
+      twinNewFormPage
     ],
     urlSyncOptions: {
       updateUrlOnInit: true,

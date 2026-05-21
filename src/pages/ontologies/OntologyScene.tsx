@@ -179,7 +179,7 @@ export class OntologyScene extends SceneObjectBase<OntologySceneState> {
     });
 
     try {
-      const jsonld: JsonLdGraph = await ontologyService.getOntologyByIdJsonLd(ontologyId);
+      const jsonld: any = await ontologyService.getOntologyByIdJsonLd(ontologyId);
       
       const { allNodes, allEdges, initialNodes, initialEdges } = await parseOntologyGraph(jsonld);
 

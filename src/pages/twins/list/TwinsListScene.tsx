@@ -1,11 +1,12 @@
 import { SceneObjectBase, SceneObjectState } from '@grafana/scenes';
 import { NodeChange, applyNodeChanges, Edge, Node } from 'reactflow';
-import { getAppEvents } from '@grafana/runtime';
+import { getAppEvents, locationService } from '@grafana/runtime';
 import { AppEvents } from '@grafana/data';
 import { JsonLdGraph } from 'types/jsonLd.types';
 import { findTargetNode, getExpandedGraph, highlightGraphSelection, parseOntologyGraph } from 'components/Graph/utils/ontologyParser';
 import { TwinsListSceneRenderer } from './TwinsListRenderer';
 import { ItemTwin, twinsService } from 'services/twinsService';
+import pluginJson from 'plugin.json';
 
 export interface TwinsListSceneState extends SceneObjectState {
   // Pagination and Search State
@@ -15,7 +16,7 @@ export interface TwinsListSceneState extends SceneObjectState {
   searchQuery: string;
   hasMore: boolean;
   loadingList: boolean;
-  
+
   // Graph State
   selectedTwinId: string | null;
   selectedNodeId: string | null;
@@ -23,7 +24,7 @@ export interface TwinsListSceneState extends SceneObjectState {
   allEdges: Edge[];
   nodes: Node[];
   edges: Edge[];
-  
+
   // App Status State
   loadingGraph: boolean;
   error: string | null;
@@ -51,7 +52,7 @@ export class TwinsListScene extends SceneObjectBase<TwinsListSceneState> {
       allEdges: [],
       nodes: [],
       edges: [],
-      
+
       loadingGraph: false,
       error: null,
       rawJsonLd: null,
@@ -70,7 +71,7 @@ export class TwinsListScene extends SceneObjectBase<TwinsListSceneState> {
    */
   async fetchTwins(reset = false) {
     const { page, pageSize, searchQuery, twinsList: twinsList, loadingList, hasMore } = this.state;
-    
+
     if (loadingList || (!hasMore && !reset)) { return; }
 
     const currentPage = reset ? 1 : page;
@@ -79,20 +80,20 @@ export class TwinsListScene extends SceneObjectBase<TwinsListSceneState> {
     const appEvents = getAppEvents();
 
     try {
-      const data = await twinsService.getTwins({ 
-        page: currentPage, 
-        pageSize, 
-        search: searchQuery 
+      const data = await twinsService.getTwins({
+        page: currentPage,
+        pageSize,
+        search: searchQuery
       });
-      
+
       const newItems = data.items || [];
       const isLastPage = newItems.length < pageSize;
 
-      this.setState({ 
+      this.setState({
         twinsList: reset ? newItems : [...twinsList, ...newItems],
         page: currentPage + 1,
         hasMore: !isLastPage,
-        loadingList: false 
+        loadingList: false
       });
 
     } catch (err) {
@@ -123,8 +124,8 @@ export class TwinsListScene extends SceneObjectBase<TwinsListSceneState> {
     const appEvents = getAppEvents();
     try {
       await twinsService.deleteTwin(selectedTwinId);
-      this.setState({ 
-        deletingTwin: false, 
+      this.setState({
+        deletingTwin: false,
         selectedTwinId: null,
         twinsList: this.state.twinsList.filter(o => o.thingId !== selectedTwinId),
         nodes: [],
@@ -155,17 +156,17 @@ export class TwinsListScene extends SceneObjectBase<TwinsListSceneState> {
     });
 
     try {
-      const jsonld: JsonLdGraph = await twinsService.getTwinByIdJsonLd(twinId);
-      
+      const jsonld: any = await twinsService.getTwinByIdJsonLd(twinId);
+
       const { allNodes, allEdges, initialNodes, initialEdges } = await parseOntologyGraph(jsonld);
 
-      this.setState({ 
-        allNodes, 
-        allEdges, 
-        nodes: initialNodes, 
-        edges: initialEdges, 
-        loadingGraph: false, 
-        rawJsonLd: jsonld 
+      this.setState({
+        allNodes,
+        allEdges,
+        nodes: initialNodes,
+        edges: initialEdges,
+        loadingGraph: false,
+        rawJsonLd: jsonld
       });
     } catch (err) {
       this.setState({ loadingGraph: false, error: String(err) });
@@ -183,7 +184,7 @@ export class TwinsListScene extends SceneObjectBase<TwinsListSceneState> {
   selectNode = (nodeId: string | null) => {
     const { nodes, edges } = this.state;
     const { nodes: highlightedNodes, edges: highlightedEdges } = highlightGraphSelection(nodeId, nodes, edges);
-    
+
     this.setState({ selectedNodeId: nodeId, edges: highlightedEdges, nodes: highlightedNodes });
   };
 
@@ -193,7 +194,7 @@ export class TwinsListScene extends SceneObjectBase<TwinsListSceneState> {
   async expandNode(nodeId: string) {
     const { allNodes, allEdges, nodes } = this.state;
     this.setState({ loadingGraph: true });
-    
+
     const result = await getExpandedGraph(nodeId, nodes, allNodes, allEdges);
 
     if (result.hasChanges) {
@@ -209,16 +210,21 @@ export class TwinsListScene extends SceneObjectBase<TwinsListSceneState> {
    */
   async navigateToNode(nodeId: string) {
     const targetNode = findTargetNode(nodeId, this.state.allNodes);
-    
+
     if (targetNode) {
       const isRendered = this.state.nodes.some(n => n.id === targetNode.id);
       if (!isRendered) {
         const parentEdges = this.state.allEdges.filter(e => e.target === targetNode.id);
         for (const edge of parentEdges) {
-            await this.expandNode(edge.source);
+          await this.expandNode(edge.source);
         }
       }
       this.selectNode(targetNode.id);
     }
   }
+
+  navigateToNew (e: React.MouseEvent<HTMLButtonElement>) {
+    e.preventDefault(); // Prevent full page reload
+    locationService.push(`/a/${pluginJson.id}/twins/new`);
+  };
 }

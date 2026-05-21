@@ -19,6 +19,7 @@ export function parseThingDescription(thing: WoTThing, thingState: Record<string
         position: { x: 400, y: 100 },
         data: {
             label: thing.title || 'Unknown Thing',
+            thingId: thing.id || 'unknown-thing',
             description: thing.description,
             properties: thing.properties || {},
             state: thingState || {},
@@ -65,7 +66,7 @@ export function parseThingDescription(thing: WoTThing, thingState: Record<string
                 id: subNodeId,
                 type: NodeType.THING, // Standard node
                 position: { x: 800, y: currentY },
-                data: { label: `${thingName}`, properties: {}, isExternal: true },
+                data: { label: `${thingName}`, thingId: thingName, properties: {}, isExternal: true },
             });
 
             edges.push({
@@ -119,6 +120,7 @@ export function parseThingDescription(thing: WoTThing, thingState: Record<string
                         position: { x: 1200, y: currentY },
                         data: {
                             label: sourceId,
+                            thingId: sourceId,
                             description: thing.description,
                             properties: {},
                             isExternal: true

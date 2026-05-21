@@ -51,6 +51,11 @@ export function getNodesStyles(theme: GrafanaTheme2) {
             fontSize: '14px',
             margin: 0
         },
+        subtitle: {
+            fontSize: '10px',
+            margin: 0,
+            marginTop: '2px'
+        },
         propertyList: {
             padding: '4px 8px', // Reducido para hacer el nodo más compacto
             display: 'flex',

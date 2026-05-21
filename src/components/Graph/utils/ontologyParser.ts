@@ -1,14 +1,11 @@
 import { Edge, MarkerType, Node } from 'reactflow';
 import ELK from 'elkjs/lib/elk.bundled.js';
 import { NodeType } from 'components/Graph/nodes/nodeTypes';
-import { JsonLdGraph, JsonLdNode } from 'types/jsonLd.types';
+import { JsonLdNode } from 'types/jsonLd.types';
 import { config } from '@grafana/runtime';
+import * as jsonld from 'jsonld';
 
 const elk = new ELK();
-
-// ---------------------------------------------------------------------------
-// Helpers and Utilities (formerly ontologiesUtils.ts)
-// ---------------------------------------------------------------------------
 
 export function labelFromId(id: string): string {
   const hash = id.lastIndexOf('#');
@@ -42,14 +39,23 @@ export function getBestLabel(node: JsonLdNode): string {
 
 export function edgesFromNode(node: JsonLdNode): Array<{ predicate: string; target: string }> {
   const out: Array<{ predicate: string; target: string }> = [];
+  
   for (const [key, value] of Object.entries(node)) {
     if (key.startsWith('@')) { continue; }
+    
     const values = Array.isArray(value) ? value : [value];
+    
     for (const v of values) {
       if (v && typeof v === 'object' && '@id' in (v as object)) {
         out.push({ predicate: key, target: (v as { '@id': string })['@id'] });
-      } else if (typeof v === 'string' && v.startsWith('http')) {
-        out.push({ predicate: key, target: v });
+      } 
+      else if (v && typeof v === 'object' && '@list' in (v as object)) {
+        const listItems = (v as any)['@list'];
+        for (const item of listItems) {
+           if (item && typeof item === 'object' && '@id' in item) {
+             out.push({ predicate: key, target: item['@id'] });
+           }
+        }
       }
     }
   }
@@ -126,14 +132,32 @@ export async function applyElkLayout(nodes: Node[], edges: Edge[], dir = 'DOWN')
   });
 }
 
-export async function parseOntologyGraph(jsonld: JsonLdGraph, initialLoadSize = 40) {
-  const rawNodes: JsonLdNode[] = jsonld['@graph'] ?? [jsonld as unknown as JsonLdNode];
+function protectNullValues(obj: any): any {
+  if (obj === null) { return "No data"; }
+  if (typeof obj !== 'object') { return obj; }
+  if (Array.isArray(obj)) { return obj.map(protectNullValues); }
+  
+  const newObj: Record<string, any> = {};
+  for (const [key, value] of Object.entries(obj)) {
+    newObj[key] = protectNullValues(value);
+  }
+  return newObj;
+}
+
+export async function parseOntologyGraph(jsonldDoc: any, initialLoadSize = 40) {
+  const safeJsonldDoc = protectNullValues(jsonldDoc);
+  const flattenedDoc = await jsonld.expand(safeJsonldDoc);
+  const rawNodes: JsonLdNode[] = (flattenedDoc as unknown) as JsonLdNode[];
   const allNodeIds = new Set(rawNodes.map((n) => n['@id']));
+  console.log(`Parsed ${rawNodes.length} nodes from JSON-LD document.`);
   const allEdges: Edge[] = [];
   const hasChildrenMap = new Set<string>();
 
   // Build edges
   for (const n of rawNodes) {
+    // Evitar nodos en blanco sin @id (jsonld.flatten suele asignarles un ID _:b0, pero por seguridad)
+    if (!n['@id']) { continue; } 
+
     for (const { predicate, target } of edgesFromNode(n)) {
       if (allNodeIds.has(target)) {
         const edgeId = `${n['@id']}-${target}-${predicate}`;

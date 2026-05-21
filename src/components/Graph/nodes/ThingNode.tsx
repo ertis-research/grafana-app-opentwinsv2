@@ -1,18 +1,44 @@
-import { useStyles2 } from "@grafana/ui";
-import React from "react";
+import { Input, useStyles2 } from "@grafana/ui";
+import React, { useState } from "react";
 import { Handle, NodeProps, Position } from "reactflow";
 import { getNodesStyles } from "./nodes.styles";
 
 export interface ThingNodeData {
   label: string;
+  thingId: string;
   description?: string;
   properties: Record<string, any>;
+  links?: any[];
   state?: Record<string, { value: any; lastUpdate: string }>;
   isExternal?: boolean;
+
+  isDraft?: boolean;
+  onSave?: (id: string, newLabel: string) => void;
+  onCancel?: (id: string) => void;
 }
 
-export const ThingNode: React.FC<NodeProps<ThingNodeData>> = ({ data }) => {
+export const ThingNode: React.FC<NodeProps<ThingNodeData>> = ({ id, data }) => {
   const styles = useStyles2(getNodesStyles);
+
+  const [editMode, setEditMode] = useState<boolean>(!!data.isDraft);
+  const [inputValue, setInputValue] = useState(data.label || '');
+
+  const handleSave = () => {
+    if (!inputValue.trim()) {
+      data.onCancel?.(id); // Si lo deja vacío, destruye el nodo
+    } else {
+      data.onSave?.(id, inputValue); // Si hay texto, lo guarda
+      setEditMode(false);
+    }
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter') { handleSave(); }
+    if (e.key === 'Escape') {
+      if (data.isDraft) { data.onCancel?.(id); }
+      else { setEditMode(false); }
+    }
+  };
 
   const formatValue = (value: any) => {
     if (typeof value === 'object') {
@@ -29,13 +55,33 @@ export const ThingNode: React.FC<NodeProps<ThingNodeData>> = ({ data }) => {
     }
   };
 
-  const getThingInternal = <div style={ styles.wrapper } className={styles.thingBorder}>
+  const getThingInternal = <div style={styles.wrapper} className={styles.thingBorder}>
     <Handle type="target" position={Position.Left} />
 
     {/* Node Header */}
-    <div style={{ ...styles.headerBase, ...styles.thingHeader }}>
+    <div
+      style={{ ...styles.headerBase, ...styles.thingHeader }}
+      onDoubleClick={() => setEditMode(true)} // Activa edición con doble click
+    >
       <div style={styles.stereotype}>&laquo;Thing&raquo;</div>
-      <div style={styles.title}>{data.label}</div>
+
+      {editMode ? (
+        <div className="nodrag" style={{ marginTop: '4px', width: '100%' }}>
+          <Input
+            autoFocus
+            value={inputValue}
+            onChange={(e) => setInputValue(e.currentTarget.value)}
+            onBlur={handleSave}
+            onKeyDown={handleKeyDown}
+            placeholder="Enter Thing ID"
+          />
+        </div>
+      ) : (
+        <div>
+          <div style={styles.title}>{data.label}</div>
+          <div style={styles.subtitle}>{data.thingId}</div>
+        </div>
+      )}
     </div>
 
     {/* Node Body (Properties/Attributes) */}

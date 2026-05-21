@@ -17,6 +17,10 @@ class ThingService extends BaseApiClient {
     return this.get<PaginatedThings>(`${SERVICE_ID}/things`, params, undefined, signal);
   }
 
+  getThingsSummary(params?: { page?: number; pageSize?: number; search?: string }, signal?: AbortSignal) {
+    return this.get<PaginatedThings>(`${SERVICE_ID}/things/summary`, params, undefined, signal);
+  }
+
   getThingById(id: string) {
     return this.get<any>(`${SERVICE_ID}/things/${encodeURIComponent(id)}`);
   }

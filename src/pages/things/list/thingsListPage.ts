@@ -24,7 +24,7 @@ function getScene(): EmbeddedScene {
 /**
  * Returns the SceneAppPage for the Things section.
  */
-export const thingsPage = new SceneAppPage({
+export const thingsListPage = new SceneAppPage({
     title: 'Things',
     url: prefixRoute(ROUTES.Things),
     routePath: ROUTES.Things,

@@ -13,7 +13,7 @@ import { ItemTwin } from 'services/twinsService';
 export const TwinsListSceneRenderer = ({ model }: SceneComponentProps<TwinsListScene>) => {
   const state = model.useState();
   const styles = useStyles2(getStyles);
-  
+
   // Local state
   const [showJsonLd, setShowJsonLd] = useState(false);
   const [jsonLdCopied, setJsonLdCopied] = useState(false);
@@ -25,7 +25,7 @@ export const TwinsListSceneRenderer = ({ model }: SceneComponentProps<TwinsListS
   const handleScroll = () => {
     if (!scrollRef.current) { return; }
     if (state.loadingList || !state.hasMore) { return; }
-    
+
     const { scrollTop, scrollHeight, clientHeight } = scrollRef.current;
     if (scrollHeight - scrollTop <= clientHeight + 50) {
       model.fetchTwins();
@@ -53,54 +53,61 @@ export const TwinsListSceneRenderer = ({ model }: SceneComponentProps<TwinsListS
 
   return (
     <div className={styles.wrapper}>
-      
+
       {/* ========================================= */}
       {/* COLUMN 1: SIDEBAR (UPLOAD & SEARCH)       */}
       {/* ========================================= */}
       <div className={styles.sidebar}>
 
-        {/* Row 2: Search and Infinite Scroll List */}
-        <div className={styles.listCard}>
-          <h3 className={styles.cardTitle}>Twins</h3>
-          <div style={{ marginBottom: '12px' }}>
-            <Input
-              type="text"
-              placeholder="Search twins..."
-              value={state.searchQuery}
-              prefix={<Icon name="search" />}
-              onChange={(e) => model.setSearchQuery(e.currentTarget.value)}
-            />
+        <Button
+          onClick={(e) => model.navigateToNew(e)}
+          variant="primary"
+          icon="sync"
+          aria-label=''
+        >Add twin</Button>
+
+          {/* Row 2: Search and Infinite Scroll List */}
+          <div className={styles.listCard}>
+            <h3 className={styles.cardTitle}>Twins</h3>
+            <div style={{ marginBottom: '12px' }}>
+              <Input
+                type="text"
+                placeholder="Search twins..."
+                value={state.searchQuery}
+                prefix={<Icon name="search" />}
+                onChange={(e) => model.setSearchQuery(e.currentTarget.value)}
+              />
+            </div>
+
+            <div className={styles.scrollArea} onScroll={handleScroll} ref={scrollRef}>
+              {state.twinsList.map((twin: ItemTwin) => (
+                <div
+                  key={twin.thingId}
+                  className={`${styles.listItem} ${state.selectedTwinId === twin.thingId ? styles.listItemSelected : ''}`}
+                  onClick={() => model.loadTwin(twin.thingId)}
+                >
+                  {twin.thingId}
+                </div>
+              ))}
+
+              {state.loadingList && (
+                <div className={styles.loadingText}><Spinner inline={true} /> Loading more...</div>
+              )}
+              {!state.hasMore && state.twinsList.length > 0 && (
+                <div className={styles.loadingText}>No more items.</div>
+              )}
+              {!state.loadingList && state.twinsList.length === 0 && (
+                <div className={styles.loadingText}>No results found.</div>
+              )}
+            </div>
           </div>
-          
-          <div className={styles.scrollArea} onScroll={handleScroll} ref={scrollRef}>
-            {state.twinsList.map((twin: ItemTwin) => (
-              <div 
-                key={twin.thingId} 
-                className={`${styles.listItem} ${state.selectedTwinId === twin.thingId ? styles.listItemSelected : ''}`}
-                onClick={() => model.loadTwin(twin.thingId)}
-              >
-                {twin.thingId}
-              </div>
-            ))}
-            
-            {state.loadingList && (
-              <div className={styles.loadingText}><Spinner inline={true} /> Loading more...</div>
-            )}
-            {!state.hasMore && state.twinsList.length > 0 && (
-              <div className={styles.loadingText}>No more items.</div>
-            )}
-            {!state.loadingList && state.twinsList.length === 0 && (
-              <div className={styles.loadingText}>No results found.</div>
-            )}
-          </div>
-        </div>
       </div>
 
       {/* ========================================= */}
       {/* COLUMN 2: GRAPH AREA & CONTROLS           */}
       {/* ========================================= */}
       <div className={styles.graphColumn}>
-        
+
         {/* Top Controls: JSON-LD & Delete */}
         <div className={styles.graphHeader}>
           <div className={styles.graphTitle}>
@@ -134,10 +141,10 @@ export const TwinsListSceneRenderer = ({ model }: SceneComponentProps<TwinsListS
         {/* The React Flow Canvas */}
         <div className={styles.canvasContainer}>
           {state.loadingGraph && (
-             <div className={styles.overlay}>
-               <Spinner size={32} />
-               <span style={{ marginLeft: '12px' }}>Building Graph…</span>
-             </div>
+            <div className={styles.overlay}>
+              <Spinner size={32} />
+              <span style={{ marginLeft: '12px' }}>Building Graph…</span>
+            </div>
           )}
 
           {!state.nodes.length && !state.loadingGraph && !state.error && (
@@ -178,9 +185,9 @@ export const TwinsListSceneRenderer = ({ model }: SceneComponentProps<TwinsListS
                 <div className={styles.typeTags}>
                   {selectedNodeData.types?.length
                     ? selectedNodeData.types.map((t: string) => (
-                      <span 
-                        key={t} 
-                        className={`${styles.tag} ${styles.interactiveTag}`} 
+                      <span
+                        key={t}
+                        className={`${styles.tag} ${styles.interactiveTag}`}
                         style={{ borderColor: selectedNodeData.color }}
                         onClick={() => model.navigateToNode(t)}
                         title={`Navigate to ${t}`}
@@ -236,13 +243,13 @@ export const TwinsListSceneRenderer = ({ model }: SceneComponentProps<TwinsListS
           {showJsonLd && state.rawJsonLd && (
             <div className={styles.jsonLdPanel}>
               <div className={styles.jsonLdPanelHeader}>
-                 <div className={styles.graphTitle}>JSON-LD Source</div>
-                 <div className={styles.graphActions}>
-                   <Button variant="secondary" size="sm" icon={jsonLdCopied ? "check" : "copy"} onClick={handleCopyJsonLd}>
-                     {jsonLdCopied ? 'Copied!' : 'Copy'}
-                   </Button>
-                   <IconButton name="times" onClick={() => setShowJsonLd(false)} tooltip="Close JSON-LD" />
-                 </div>
+                <div className={styles.graphTitle}>JSON-LD Source</div>
+                <div className={styles.graphActions}>
+                  <Button variant="secondary" size="sm" icon={jsonLdCopied ? "check" : "copy"} onClick={handleCopyJsonLd}>
+                    {jsonLdCopied ? 'Copied!' : 'Copy'}
+                  </Button>
+                  <IconButton name="times" onClick={() => setShowJsonLd(false)} tooltip="Close JSON-LD" />
+                </div>
               </div>
               <pre className={styles.jsonLdPre}>
                 {JSON.stringify(state.rawJsonLd, null, 2)}
