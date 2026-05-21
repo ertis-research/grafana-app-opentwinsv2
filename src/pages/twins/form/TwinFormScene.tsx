@@ -6,20 +6,16 @@ import { TwinFormRenderer } from './TwinFormRenderer';
 import { thingService } from 'services/thingService';
 import { WoTThing } from 'types/wot.types';
 import { NodeType } from 'components/Graph/nodes/nodeTypes';
+import { twinsService } from 'services/twinsService';
 
 export interface TwinPayload {
   nodes: Node[];
   edges: Edge[];
 }
 
-const TwinsService = {
-  saveTwin: async (twin: TwinPayload): Promise<void> => {
-    // Simulating API call
-    return new Promise((resolve) => setTimeout(resolve, 1000));
-  },
-};
-
 export interface TwinFormSceneState extends SceneObjectState {
+  twinId: string;
+  
   // ReactFlow state
   nodes: Node[];
   edges: Edge[];
@@ -50,6 +46,7 @@ export class TwinFormScene extends SceneObjectBase<TwinFormSceneState> {
 
   public constructor(initialState: Partial<TwinFormSceneState> = {}) {
     super({
+      twinId: '',
       nodes: [],
       edges: [],
       things: [],
@@ -98,53 +95,50 @@ export class TwinFormScene extends SceneObjectBase<TwinFormSceneState> {
   }
 
   /**
-   * Generates a WoT JSON-LD representation using the @graph key.
-   * Includes only the ID and enabled relationships for each node.
+   * Helper que genera el JSON-LD basado en los nodos y aristas actuales.
+   * Usado tanto para la previsualización como para el guardado.
    */
-  public openPreview = () => {
+  private generateJsonLd() {
     const { nodes, edges } = this.state;
-
-    // Filter out invalid nodes (like empty drafts) and disabled edges
     const validNodes = nodes.filter(n => !n.data.isDraft || n.data.thingId?.trim());
     const activeEdges = edges.filter(e => !e.data?.disabled);
+    const graph: any[] = [];
 
-    const graph = validNodes.map(node => {
-      // Find all active outgoing edges from this node
+    for (let i = 0; i < validNodes.length; i++) {
+      const node = validNodes[i];
+      const thingDefinition: any = { "@id": node.data.thingId };
       const outgoingEdges = activeEdges.filter(e => e.source === node.id);
 
-      const links = outgoingEdges
-        .map(edge => {
-          // Buscamos el nodo destino
-          const targetNode = validNodes.find(n => n.id === edge.target);
+      for (let j = 0; j < outgoingEdges.length; j++) {
+        const edge = outgoingEdges[j];
+        const targetNode = validNodes.find(n => n.id === edge.target);
 
-          // Si por algún motivo el nodo destino no existe, devolvemos null
-          if (!targetNode || !targetNode.data.thingId) {
-            return null;
+        if (targetNode && targetNode.data.thingId) {
+          const relation: string = typeof edge.label === 'string' 
+            ? edge.label 
+            : (edge.data?.label ? String(edge.data.label) : 'related');
+
+          if (!thingDefinition[relation]) {
+            thingDefinition[relation] = [];
           }
 
-          return {
-            rel: edge.label || 'link',
-            href: targetNode.data.thingId
-          };
-        })
-        .filter((link): link is { rel: string; href: string } => link !== null);
-
-      // Construct the minimal WoT description for this node
-      const thingDefinition: any = {
-        id: node.data.thingId,
-      };
-
-      if (links.length > 0) {
-        thingDefinition.links = links;
+          thingDefinition[relation].push({ "@id": targetNode.data.thingId });
+        }
       }
+      graph.push(thingDefinition);
+    }
 
-      return thingDefinition;
-    });
-
-    const twinJsonLd = {
-      "@context": "https://www.w3.org/2022/wot/td/v1.1",
+    return {
+      "@context": ["https://www.w3.org/2022/wot/td/v1.1"],
       "@graph": graph
     };
+  }
+
+  /**
+   * Generates a WoT JSON-LD representation using the @graph key.
+   */
+  public openPreview = () => {
+    const twinJsonLd = this.generateJsonLd();
 
     this.setState({
       isPreviewOpen: true,
@@ -172,6 +166,13 @@ export class TwinFormScene extends SceneObjectBase<TwinFormSceneState> {
     this.searchDebounceTimeout = setTimeout(() => {
       this.loadThings(false);
     }, 400);
+  };
+
+  /**
+   * Updates the Twin ID from the UI.
+   */
+  public onTwinIdChange = (id: string) => {
+    this.setState({ twinId: id, error: undefined });
   };
 
   /**
@@ -410,7 +411,12 @@ export class TwinFormScene extends SceneObjectBase<TwinFormSceneState> {
    * Submits the current Twin topology to the API (ignoring disabled edges).
    */
   public saveTwin = async () => {
-    const { nodes, edges } = this.state;
+    const { nodes, twinId } = this.state;
+
+    if (!twinId || !twinId.trim()) {
+      this.setState({ error: 'Please provide an ID for the Twin before saving.' });
+      return;
+    }
 
     const invalidNodes = nodes.filter(n => n.data.isDraft && !n.data.thingId?.trim());
     if (invalidNodes.length > 0) {
@@ -421,11 +427,11 @@ export class TwinFormScene extends SceneObjectBase<TwinFormSceneState> {
     this.setState({ isSaving: true, error: undefined });
 
     try {
-      // Filter out disabled edges from the final payload
-      const activeEdges = edges.filter(e => !e.data?.disabled);
-      const payload: TwinPayload = { nodes, edges: activeEdges };
+      const twinJsonLd = this.generateJsonLd();
 
-      await TwinsService.saveTwin(payload);
+      // Llamada al nuevo endpoint pasándole el JSON-LD construido
+      await twinsService.postTwin(twinId, twinJsonLd);
+      
       this.setState({ isSaving: false });
     } catch (error: any) {
       this.setState({ isSaving: false, error: error.message || 'Error saving Twin.' });

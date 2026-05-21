@@ -196,25 +196,38 @@ export const TwinFormRenderer = ({ model }: Props) => {
         {/* Right Column: Persistent Sidebar */}
         <div className={styles.sidebarColumn}>
 
-          <div className={styles.sidebarHeader}>
-            <h3>Twin Editor</h3>
-            <div style={{ display: 'flex', gap: '8px' }}>
-              <Button 
-                variant="secondary" 
-                onClick={model.openPreview} 
-                icon="eye"
-                disabled={state.nodes.length === 0}
-              >
-                Preview JSON
-              </Button>
-              <Button 
-                variant="primary" 
-                onClick={model.saveTwin} 
-                disabled={state.isSaving || state.nodes.length === 0}
-                icon={state.isSaving ? 'fa fa-spinner' : 'save'}
-              >
-                {state.isSaving ? 'Saving...' : 'Save'}
-              </Button>
+          <div className={styles.sidebarHeader} style={{ flexDirection: 'column', alignItems: 'stretch', gap: '16px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <h3 style={{ margin: 0 }}>Twin Editor</h3>
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <Button 
+                  variant="secondary" 
+                  onClick={model.openPreview} 
+                  icon="eye"
+                  disabled={state.nodes.length === 0}
+                >
+                  Preview JSON
+                </Button>
+                <Button 
+                  variant="primary" 
+                  onClick={model.saveTwin} 
+                  disabled={state.isSaving || state.nodes.length === 0 || !state.twinId.trim()}
+                  icon={state.isSaving ? 'fa fa-spinner' : 'save'}
+                >
+                  {state.isSaving ? 'Saving...' : 'Save'}
+                </Button>
+              </div>
+            </div>
+            
+            {/* NEW: Twin ID Input Field */}
+            <div>
+              <Input
+                label="Twin ID (Required)"
+                placeholder="e.g. urn:dev:ops:my-twin"
+                value={state.twinId}
+                onChange={(e) => model.onTwinIdChange(e.currentTarget.value)}
+                required
+              />
             </div>
           </div>
 

@@ -35,8 +35,8 @@ class TwinsService extends BaseApiClient {
     return this.get<any>(`${SERVICE_ID}/twins/${encodeURIComponent(id)}/state`);
   }
 
-  postTwin(twin: JsonLdGraph) {
-    return this.post(`${SERVICE_ID}/twins`, twin);
+  postTwin(id: string, twin: JsonLdGraph) {
+    return this.post(`${SERVICE_ID}/twins/${encodeURIComponent(id)}`, twin);
   }
 
   deleteTwin(id: string) {

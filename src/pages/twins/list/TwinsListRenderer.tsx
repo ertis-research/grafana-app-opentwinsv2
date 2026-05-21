@@ -59,48 +59,52 @@ export const TwinsListSceneRenderer = ({ model }: SceneComponentProps<TwinsListS
       {/* ========================================= */}
       <div className={styles.sidebar}>
 
-        <Button
-          onClick={(e) => model.navigateToNew(e)}
-          variant="primary"
-          icon="sync"
-          aria-label=''
-        >Add twin</Button>
+        <div className={styles.graphHeader}>
+          <Button
+            onClick={(e) => model.navigateToNew(e)}
+            variant="primary"
+            style={{height:'100%', width:'100%'}}
+            icon="sync"
+            aria-label=''
+          >Add twin</Button>
+        </div>
 
-          {/* Row 2: Search and Infinite Scroll List */}
-          <div className={styles.listCard}>
-            <h3 className={styles.cardTitle}>Twins</h3>
-            <div style={{ marginBottom: '12px' }}>
-              <Input
-                type="text"
-                placeholder="Search twins..."
-                value={state.searchQuery}
-                prefix={<Icon name="search" />}
-                onChange={(e) => model.setSearchQuery(e.currentTarget.value)}
-              />
-            </div>
 
-            <div className={styles.scrollArea} onScroll={handleScroll} ref={scrollRef}>
-              {state.twinsList.map((twin: ItemTwin) => (
-                <div
-                  key={twin.thingId}
-                  className={`${styles.listItem} ${state.selectedTwinId === twin.thingId ? styles.listItemSelected : ''}`}
-                  onClick={() => model.loadTwin(twin.thingId)}
-                >
-                  {twin.thingId}
-                </div>
-              ))}
-
-              {state.loadingList && (
-                <div className={styles.loadingText}><Spinner inline={true} /> Loading more...</div>
-              )}
-              {!state.hasMore && state.twinsList.length > 0 && (
-                <div className={styles.loadingText}>No more items.</div>
-              )}
-              {!state.loadingList && state.twinsList.length === 0 && (
-                <div className={styles.loadingText}>No results found.</div>
-              )}
-            </div>
+        {/* Row 2: Search and Infinite Scroll List */}
+        <div className={styles.listCard}>
+          <h3 className={styles.cardTitle}>Twins</h3>
+          <div style={{ marginBottom: '12px' }}>
+            <Input
+              type="text"
+              placeholder="Search twins..."
+              value={state.searchQuery}
+              prefix={<Icon name="search" />}
+              onChange={(e) => model.setSearchQuery(e.currentTarget.value)}
+            />
           </div>
+
+          <div className={styles.scrollArea} onScroll={handleScroll} ref={scrollRef}>
+            {state.twinsList.map((twin: ItemTwin) => (
+              <div
+                key={twin.thingId}
+                className={`${styles.listItem} ${state.selectedTwinId === twin.thingId ? styles.listItemSelected : ''}`}
+                onClick={() => model.loadTwin(twin.thingId)}
+              >
+                {twin.thingId}
+              </div>
+            ))}
+
+            {state.loadingList && (
+              <div className={styles.loadingText}><Spinner inline={true} /> Loading more...</div>
+            )}
+            {!state.hasMore && state.twinsList.length > 0 && (
+              <div className={styles.loadingText}>No more items.</div>
+            )}
+            {!state.loadingList && state.twinsList.length === 0 && (
+              <div className={styles.loadingText}>No results found.</div>
+            )}
+          </div>
+        </div>
       </div>
 
       {/* ========================================= */}
