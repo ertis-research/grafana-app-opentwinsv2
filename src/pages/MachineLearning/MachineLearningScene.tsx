@@ -1,8 +1,7 @@
 import { SceneObjectBase } from '@grafana/scenes';
-import { MachineLearningSceneState } from './machineLearningTypes';
+import { MachineLearningSceneState, Experiment, ExperimentsResponse } from './machineLearningTypes';
 import { MachineLearningRender } from './MachineLearningRender';
 import { mlService } from '../../services/mlServices';
-
 
 export class MachineLearningScene extends SceneObjectBase<MachineLearningSceneState> {
   static Component = MachineLearningRender;
@@ -31,22 +30,58 @@ export class MachineLearningScene extends SceneObjectBase<MachineLearningSceneSt
       showRawLogsPredict: false,
       showRawLogsDeploy: false,
       showRawLogsBatch: false,
+      showRawLogsTrain: false,
       predictResponseObj: null,
       deployResponseObj: null,
       batchPredictObj: null,
+      trainResponseObj: null,
+
+      // Train experiment form state
+      isTrainingModel: false,
+      trainCsvFile: null as File | null,
+      trainModelType: 'Ludwig',
+      trainExperimentName: 'predictive_maintenance',
+      trainModelName: 'predictor_v1',
+      trainConfigJson: JSON.stringify(
+        {
+          input_features: [{ name: 'rpm', type: 'numerical' }],
+          output_features: [{ name: 'failure', type: 'category' }],
+          trainer: { epochs: 10 },
+        },
+        null,
+        2
+      ),
+      trainResult: '',
+
+      experimentsList: [],
+      isLoadingExperiments: false,
+      isDeletingExperiment: false,
+      experimentsMessage: '',
       ...initialState,
     });
 
     // Check API health as soon as the plugin starts
     this.checkApiHealth();
+    // Fetch the experiments table on initialization
+    this.fetchExperiments();
   }
+
   // UI Handlers
   onToggleLogsPredict = () => this.setState({ showRawLogsPredict: !this.state.showRawLogsPredict });
   onToggleLogsDeploy = () => this.setState({ showRawLogsDeploy: !this.state.showRawLogsDeploy });
   onToggleLogsBatch = () => this.setState({ showRawLogsBatch: !this.state.showRawLogsBatch });
+  onToggleLogsTrain = () => this.setState({ showRawLogsTrain: !this.state.showRawLogsTrain });
   onModelChange = (modelName: string) => this.setState({ selectedModel: modelName });
   onInputChange = (data: string) => this.setState({ inputData: data });
   onBatchInputChange = (data: string) => this.setState({ batchInputData: data });
+
+  // Handlers for DFlow UI inputs
+  onCsvFileChange = (file: File | null) => this.setState({ trainCsvFile: file });
+  onTrainModelTypeChange = (type: string) => this.setState({ trainModelType: type });
+  onTrainExperimentNameChange = (name: string) => this.setState({ trainExperimentName: name });
+  onTrainModelNameChange = (name: string) => this.setState({ trainModelName: name });
+  onTrainConfigJsonChange = (json: string) => this.setState({ trainConfigJson: json });
+
   // Verifies if the backend is alive using the /healthz endpoint
   checkApiHealth = async () => {
     try {
@@ -58,6 +93,7 @@ export class MachineLearningScene extends SceneObjectBase<MachineLearningSceneSt
       this.setState({ apiStatus: 'disconnected' });
     }
   };
+
   // Fetches available models and populates the dropdown
   fetchModels = async () => {
     // Notify the UI that we are loading data
@@ -141,7 +177,9 @@ export class MachineLearningScene extends SceneObjectBase<MachineLearningSceneSt
     try {
       parsedFeatures = inputData.split(',').map((s) => {
         const val = parseFloat(s.trim());
-        if (isNaN(val)) {throw new Error(`"${s.trim()}" no es un número válido.`);}
+        if (isNaN(val)) {
+          throw new Error(`"${s.trim()}" no es un número válido.`);
+        }
         return val;
       });
     } catch (e: any) {
@@ -167,7 +205,6 @@ export class MachineLearningScene extends SceneObjectBase<MachineLearningSceneSt
         predictResponseObj: data, // Guardamos el objeto limpio
         predictionResult: `Prediction Success!\nResult: ${JSON.stringify(data, null, 2)}`,
       });
-
     } catch (error: any) {
       console.error('Prediction Error:', error);
       const detailedError = error.data?.detail || error.data || String(error);
@@ -175,10 +212,8 @@ export class MachineLearningScene extends SceneObjectBase<MachineLearningSceneSt
       this.setState({
         isRunningModel: false,
         predictionResult: `Validation Error Details:\n${JSON.stringify(detailedError, null, 2)}`,
-      }); 
-
+      });
     }
-
   };
 
   onDeployModelNameChange = (name: string) => {
@@ -204,7 +239,6 @@ export class MachineLearningScene extends SceneObjectBase<MachineLearningSceneSt
 
     try {
       // Constructing the payload required by the Swagger schema
-
       const payload = {
         model_name: deployModelName,
         model_version: deployVersion || 'latest', // Default to 'latest' if version is not provided
@@ -240,9 +274,7 @@ export class MachineLearningScene extends SceneObjectBase<MachineLearningSceneSt
   };
 
   //Check deploy status funtion
-
   checkDeployStatus = async () => {
-
     const { operationId } = this.state;
     if (!operationId) {
       this.setState({ deployResult: 'Error: Operation ID is required for checking deployment status.' });
@@ -258,16 +290,14 @@ export class MachineLearningScene extends SceneObjectBase<MachineLearningSceneSt
         deployResponseObj: data,
         deployResult: `Status Response:\nResponse: ${JSON.stringify(data, null, 2)}`,
       });
-
     } catch (error: any) {
       console.error('Check Deployment Status Error:', error);
       const detailedError = error.data?.detail || error.data || String(error);
-      
+
       this.setState({
         isDeployingModel: false,
         deployResult: `Status Check Error: ${JSON.stringify(detailedError, null, 2)}`,
       });
-
     }
   };
 
@@ -275,7 +305,9 @@ export class MachineLearningScene extends SceneObjectBase<MachineLearningSceneSt
   executeBatchPredict = async () => {
     const { selectedModel, batchInputData, availableModels } = this.state;
     const finalModelName = selectedModel || availableModels[0];
-    if (!finalModelName || !batchInputData) {return};
+    if (!finalModelName || !batchInputData) {
+      return;
+    }
 
     this.setState({
       isBatchPredicting: true,
@@ -290,7 +322,9 @@ export class MachineLearningScene extends SceneObjectBase<MachineLearningSceneSt
       requestsPayload = lines.map((line, index) => {
         const features = line.split(',').map((s) => {
           const val = parseFloat(s.trim());
-          if (isNaN(val)) {throw new Error(`Número inválido "${s.trim()}" en la línea ${index + 1}.`);}
+          if (isNaN(val)) {
+            throw new Error(`Número inválido "${s.trim()}" en la línea ${index + 1}.`);
+          }
           return val;
         });
         return { model_name: finalModelName, data: { features: features } };
@@ -301,8 +335,8 @@ export class MachineLearningScene extends SceneObjectBase<MachineLearningSceneSt
     }
 
     try {
-     const payload = { requests: requestsPayload };
-     console.log('Sending Batch Payload:', payload); // Log payload for debugging
+      const payload = { requests: requestsPayload };
+      console.log('Sending Batch Payload:', payload); // Log payload for debugging
 
       const data = await mlService.batchPredict(payload);
 
@@ -311,17 +345,152 @@ export class MachineLearningScene extends SceneObjectBase<MachineLearningSceneSt
         batchPredictObj: data,
         batchPredictionResult: `Batch Prediction Result:\nResponse: ${JSON.stringify(data, null, 2)}`,
       });
-
     } catch (error: any) {
       console.error('Batch Prediction Error:', error);
       const detailedError = error.data?.detail || error.data || String(error);
-      
+
       this.setState({
         isBatchPredicting: false,
         batchPredictObj: null,
         batchPredictionResult: `Batch Prediction Error: ${JSON.stringify(detailedError, null, 2)}`,
       });
+    }
+  };
 
+  // Experiment management functions (DFlow)
+
+  // Triggers the asynchronous training in Kubernetes via DFlow
+  executeTrainExperiment = async () => {
+    const { trainCsvFile, trainModelType, trainExperimentName, trainModelName, trainConfigJson } = this.state;
+
+    if (!trainCsvFile) {
+      this.setState({ trainResult: 'Error: You must select a CSV file to train.' });
+      return;
+    }
+
+    try {
+      JSON.parse(trainConfigJson);
+    } catch (e) {
+      this.setState({ trainResult: 'Error: The Config JSON field does not have a valid JSON format.' });
+      return;
+    }
+
+    this.setState({ isTrainingModel: true, trainResult: 'Uploading dataset and initializing K8s cluster...' });
+
+    try {
+      // 1. Use the browser's native FormData object
+      const formData = new FormData();
+
+      // 2. Append the file ensuring it's a native Blob (essential for FastAPI)
+      // If trainCsvFile is of type File, this will work perfectly.
+      formData.append('csv_file', trainCsvFile, trainCsvFile.name);
+
+      // 3. Append the rest of the fields exactly as Python expects them
+      formData.append('model_type', trainModelType);
+      formData.append('experiment_name', trainExperimentName);
+      formData.append('model_name', trainModelName);
+      formData.append('config_json', trainConfigJson);
+      formData.append('dependencies', '[]'); // Careful: FastAPI in your Python code expects "dependencies", not "dependencies_json"
+
+      // 4. Send the payload to the backend service
+      const data = await mlService.createExperiment(formData);
+
+      this.setState({
+        isTrainingModel: false,
+        trainResponseObj: data,
+        trainResult: `Job successfully created in Kubernetes!\nExperiment ID: ${data.experiment_id || 'Generated'}\nStatus: ${data.details?.status || 'Pending'}`,
+      });
+
+      // Refresh the experiments list automatically so the new job appears in the table
+      this.fetchExperiments();
+    } catch (error: any) {
+      console.error('DFlow Training Error:', error);
+
+      // Attempt to parse the specific FastAPI validation error
+      let errorMessage = String(error);
+      if (error.message && error.message.includes('Error 422')) {
+        errorMessage =
+          'Validation Error: Some fields are missing or incorrectly formatted. Check the console for details.';
+      } else if (error.data?.detail) {
+        errorMessage = JSON.stringify(error.data.detail, null, 2);
+      }
+
+      this.setState({
+        isTrainingModel: false,
+        trainResult: `DFlow Error:\n${errorMessage}`,
+      });
+    }
+  };
+  // Fetches the list of all experiments from both local tracking and MLflow history
+  fetchExperiments = async () => {
+    this.setState({
+      isLoadingExperiments: true,
+      experimentsMessage: 'Fetching experiments list...',
+    });
+
+    try {
+      const data: ExperimentsResponse = await mlService.getExperiments();
+
+      // We transform the Python dictionary into a React-friendly Array
+      let formattedList: Experiment[] = [];
+
+      // Check if data follows the expected format: {"experiments": { "id": {...} }}
+      if (data && data.experiments && typeof data.experiments === 'object') {
+        formattedList = Object.entries(data.experiments).map(([key, val]: [string, any]) => ({
+          experiment_id: key,
+          ...val,
+        }));
+      } else if (Array.isArray(data)) {
+        // Fallback in case the API returns an array directly
+        formattedList = data;
+      }
+
+      this.setState({
+        isLoadingExperiments: false,
+        experimentsList: formattedList,
+        experimentsMessage: 'Experiments list updated successfully.',
+      });
+    } catch (error: any) {
+      console.error('Fetch Experiments Error:', error);
+      const detailedError = error.data?.detail || error.data || String(error);
+
+      this.setState({
+        isLoadingExperiments: false,
+        experimentsMessage: `Error fetching experiments: ${JSON.stringify(detailedError)}`,
+      });
+    }
+  };
+
+  // Deletes a specific experiment and refreshes the table
+  executeDeleteExperiment = async (experimentName: string) => {
+    // Native browser security confirmation (optional but recommended)
+    if (!window.confirm(`Are you sure you want to delete experiment "${experimentName}"?`)) {
+      return;
+    }
+
+    this.setState({
+      isDeletingExperiment: true,
+      experimentsMessage: `Deleting experiment "${experimentName}"...`,
+    });
+
+    try {
+      await mlService.deleteExperiment(experimentName);
+
+      this.setState({
+        isDeletingExperiment: false,
+        experimentsMessage: `Experiment "${experimentName}" deleted successfully.`,
+      });
+
+      // Automatically refresh the list after deletion
+      this.fetchExperiments();
+    } catch (error: any) {
+      console.error('Delete Experiment Error:', error);
+      const detailedError = error.data?.detail || error.data || String(error);
+
+      this.setState({
+        isDeletingExperiment: false,
+        experimentsMessage: `Error deleting experiment: ${JSON.stringify(detailedError)}`,
+      });
     }
   };
 }

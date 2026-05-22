@@ -24,8 +24,38 @@ export interface MachineLearningSceneState extends SceneObjectState {
   showRawLogsPredict: boolean;
   showRawLogsDeploy: boolean;
   showRawLogsBatch: boolean;
+  showRawLogsTrain: boolean;
 
   predictResponseObj: any | null;
   deployResponseObj: any | null;
   batchPredictObj: any | null;
+  trainResponseObj: any | null;
+
+  // DFlow: Train Experiment Variables
+
+  isTrainingModel: boolean;
+  trainCsvFile: File | null;
+  trainModelType: string;
+  trainExperimentName: string;
+  trainModelName: string;
+  trainConfigJson: string;
+  trainResult: string;
+
+  // DFlow: Experiments List Variables
+
+  experimentsList: Experiment[]; // Array to store experiments
+  isLoadingExperiments: boolean;
+  isDeletingExperiment: boolean;
+  experimentsMessage: string;
+}
+
+export interface Experiment {
+  experiment_id: string;
+  experiment_name?: string;
+  [key: string]: any;
+}
+
+export interface ExperimentsResponse {
+  experiments?: Record<string, any>;
+  [key: string]: any;
 }

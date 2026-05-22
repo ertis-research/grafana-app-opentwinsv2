@@ -2,6 +2,7 @@ import React from 'react';
 import { SceneComponentProps } from '@grafana/scenes';
 import { useStyles2, Button, Combobox, TextArea, Field, Input, InlineSwitch, Badge, Icon } from '@grafana/ui';
 import { MachineLearningScene } from './MachineLearningScene';
+import { Experiment } from './machineLearningTypes';
 import { getStyles } from './machineLearningStyles';
 
 export function MachineLearningRender({ model }: SceneComponentProps<MachineLearningScene>) {
@@ -10,106 +11,113 @@ export function MachineLearningRender({ model }: SceneComponentProps<MachineLear
 
   const modelOptions = state.availableModels.map((m) => ({ label: m, value: m }));
 
-const renderPrettyPrediction = (obj: any) => {
-  if (!obj) {
-    return <div style={{ color: 'gray', fontSize: '16px' }}>Results will appear here.</div>;
-  }
+  const renderPrettyPrediction = (obj: any) => {
+    if (!obj) {
+      return <div style={{ color: 'gray', fontSize: '16px' }}>Results will appear here.</div>;
+    }
 
-  if (obj.results && Array.isArray(obj.results)) {
-    return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '14px' }}>
-        {obj.results.map((item: any, index: number) => {
-          if (typeof item === 'object') {
+    if (obj.results && Array.isArray(obj.results)) {
+      return (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '14px' }}>
+          {obj.results.map((item: any, index: number) => {
+            if (typeof item === 'object') {
+              return (
+                <div
+                  key={index}
+                  style={{
+                    background: 'rgba(128, 128, 128, 0.1)',
+                    padding: '10px 15px',
+                    borderRadius: '4px',
+                    borderLeft: '4px solid #3274d9',
+                  }}
+                >
+                  <div style={{ color: 'gray', fontSize: '12px', marginBottom: '6px' }}>
+                    <strong>Row {index + 1}</strong>
+                  </div>
+
+                  {Object.entries(item).map(([k, v]) => (
+                    <div key={k} style={{ marginBottom: '4px', fontSize: '15px' }}>
+                      <span style={{ color: 'gray', marginRight: '6px' }}>{k}:</span>
+                      <span style={{ fontWeight: 'bold' }}>{Array.isArray(v) ? v.join(', ') : String(v)}</span>
+                    </div>
+                  ))}
+                </div>
+              );
+            }
+
             return (
               <div
                 key={index}
                 style={{
                   background: 'rgba(128, 128, 128, 0.1)',
-                  padding: '10px 15px',
+                  padding: '6px 12px',
                   borderRadius: '4px',
-                  borderLeft: '4px solid #3274d9',
+                  borderLeft: '3px solid #3274d9',
                 }}
               >
-                <div style={{ color: 'gray', fontSize: '12px', marginBottom: '6px' }}>
-                  <strong>Row {index + 1}</strong>
-                </div>
-
-                {Object.entries(item).map(([k, v]) => (
-                  <div key={k} style={{ marginBottom: '4px', fontSize: '15px' }}>
-                    <span style={{ color: 'gray', marginRight: '6px' }}>{k}:</span>
-                    <span style={{ fontWeight: 'bold' }}>{Array.isArray(v) ? v.join(', ') : String(v)}</span>
-                  </div>
-                ))}
+                <strong>Row {index + 1}:</strong> {String(item)}
               </div>
             );
-          }
+          })}
+        </div>
+      );
+    }
 
-          return (
-            <div
-              key={index}
-              style={{
-                background: 'rgba(128, 128, 128, 0.1)',
-                padding: '6px 12px',
-                borderRadius: '4px',
-                borderLeft: '3px solid #3274d9',
-              }}
-            >
-              <strong>Row {index + 1}:</strong> {String(item)}
-            </div>
-          );
-        })}
-      </div>
-    );
-  }
+    if (typeof obj === 'object' && !Array.isArray(obj)) {
+      return (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          {Object.entries(obj).map(([k, v]) => {
+            const isPrediction = k.toLowerCase().includes('predict');
 
-  if (typeof obj === 'object' && !Array.isArray(obj)) {
-    return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-        {Object.entries(obj).map(([k, v]) => {
-          // Detectamos cuál es el número importante para hacerlo más grande y azul
-          const isPrediction = k.toLowerCase().includes('predict');
-
-          return (
-            <div
-              key={k}
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                padding: '12px 0',
-                borderBottom: '1px solid rgba(128, 128, 128, 0.2)', // Una línea sutil para separar el modelo del resultado
-              }}
-            >
-              <span style={{ fontSize: '16px', color: 'gray', textTransform: 'capitalize' }}>
-                {k.replace(/_/g, ' ')}
-              </span>
-              <span
+            return (
+              <div
+                key={k}
                 style={{
-                  fontSize: isPrediction ? '20px' : '18px',
-                  fontWeight: isPrediction ? '900' : 'bold',
-                  color: isPrediction ? '#5794f2' : 'inherit',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  padding: '12px 0',
+                  borderBottom: '1px solid rgba(128, 128, 128, 0.2)',
                 }}
               >
-                {Array.isArray(v) ? v.join(', ') : String(v)}
-              </span>
-            </div>
-          );
-        })}
-      </div>
+                <span style={{ fontSize: '16px', color: 'gray', textTransform: 'capitalize' }}>
+                  {k.replace(/_/g, ' ')}
+                </span>
+                <span
+                  style={{
+                    fontSize: isPrediction ? '20px' : '18px',
+                    fontWeight: isPrediction ? '900' : 'bold',
+                    color: isPrediction ? '#5794f2' : 'inherit',
+                  }}
+                >
+                  {Array.isArray(v) ? v.join(', ') : String(v)}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      );
+    }
+    return (
+      <div style={{ fontSize: '18px', fontWeight: 'bold' }}>{Array.isArray(obj) ? obj.join(', ') : String(obj)}</div>
     );
-  }
-  return (
-    <div style={{ fontSize: '18px', fontWeight: 'bold' }}>{Array.isArray(obj) ? obj.join(', ') : String(obj)}</div>
-  );
-};
+  };
 
   const renderPrettyDeployStatus = (obj: any) => {
-    if (!obj) {return <div style={{ color: 'gray' }}>Waiting for an operation...</div>;}
+    if (!obj) {
+      return <div style={{ color: 'gray' }}>Waiting for an operation...</div>;
+    }
     const status = obj.status || 'unknown';
     let badgeColor: 'green' | 'red' | 'blue' | 'orange' = 'blue';
-    if (['success', 'completed'].includes(status.toLowerCase())) {badgeColor = 'green';}
-    if (['failed', 'error'].includes(status.toLowerCase())) {badgeColor = 'red';}
-    if (['pending', 'running'].includes(status.toLowerCase())) {badgeColor = 'orange';}
+    if (['success', 'completed'].includes(status.toLowerCase())) {
+      badgeColor = 'green';
+    }
+    if (['failed', 'error'].includes(status.toLowerCase())) {
+      badgeColor = 'red';
+    }
+    if (['pending', 'running'].includes(status.toLowerCase())) {
+      badgeColor = 'orange';
+    }
 
     return (
       <div>
@@ -135,6 +143,48 @@ const renderPrettyPrediction = (obj: any) => {
           <div style={{ color: '#e02f44', marginTop: '10px' }}>
             <strong>Error:</strong> {obj.error}
           </div>
+        )}
+      </div>
+    );
+  };
+
+  const renderPrettyTrainStatus = (obj: any) => {
+    if (!obj) {
+      return null;
+    }
+
+    const status = obj.details?.status || 'unknown';
+    const expId = obj.experiment_id || 'N/A';
+    const message = obj.message || 'N/A';
+
+    let badgeColor: 'green' | 'red' | 'blue' | 'orange' = 'blue';
+    if (['success', 'completed'].includes(status.toLowerCase())) {badgeColor = 'green';}
+    if (['failed', 'error'].includes(status.toLowerCase())) {badgeColor = 'red';}
+    if (['pending', 'running', 'pending_training'].includes(status.toLowerCase())) {badgeColor = 'orange';}
+
+    return (
+      <div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '15px', marginBottom: '10px' }}>
+          <strong>Status:</strong> <Badge text={status.toUpperCase()} color={badgeColor} />
+        </div>
+        <div>
+          <strong>Message:</strong> {message}
+        </div>
+        <div>
+          <strong>Experiment ID:</strong> {expId}
+        </div>
+        {obj.details && (
+          <>
+            <div>
+              <strong>Model Output:</strong> {obj.details.model_name || 'N/A'}
+            </div>
+            <div>
+              <strong>Architecture:</strong> {obj.details.model || 'N/A'}
+            </div>
+            <div>
+              <strong>Dataset:</strong> {obj.details.csv_filename || 'N/A'}
+            </div>
+          </>
         )}
       </div>
     );
@@ -305,6 +355,287 @@ const renderPrettyPrediction = (obj: any) => {
           <div className={styles.rawLogBox}>{state.deployResult}</div>
         ) : (
           <div className={styles.prettyBox}>{renderPrettyDeployStatus(state.deployResponseObj)}</div>
+        )}
+      </div>
+
+      {/* DFLOW: CREATE EXPERIMENTS */}
+      <div className={styles.sectionContainer} style={{ marginTop: '24px' }}>
+        <div className={styles.sectionHeader}>
+          <Icon name="cube" size="xl" /> MLOps Experiments (DFlow)
+        </div>
+        <p style={{ color: 'gray', fontSize: '13px', marginBottom: '20px' }}>
+          Configure and launch new model training jobs in the Kubernetes cluster.
+        </p>
+
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: '1fr 1fr',
+            gap: '32px',
+            background: 'rgba(128, 128, 128, 0.03)',
+            padding: '24px',
+            borderRadius: '8px',
+            border: '1px solid rgba(128, 128, 128, 0.1)',
+          }}
+        >
+          {/* LEFT COLUMN: Data & Configuration */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+            <h4 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '8px', color: '#5794f2' }}>
+              <Icon name="database" /> Dataset & Model Info
+            </h4>
+
+            <Field label="Dataset (CSV File)" description="Upload the training data in CSV format.">
+              <div
+                style={{
+                  border: '1px dashed #555',
+                  borderRadius: '4px',
+                  padding: '16px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '15px',
+                  background: 'rgba(128, 128, 128, 0.05)',
+                  transition: 'border-color 0.2s',
+                }}
+              >
+                <input
+                  id="csv-file-upload"
+                  type="file"
+                  accept=".csv"
+                  onChange={(e) => model.onCsvFileChange(e.target.files ? e.target.files[0] : null)}
+                  style={{ display: 'none' }}
+                />
+
+                <Button
+                  variant="secondary"
+                  icon="upload"
+                  onClick={() => document.getElementById('csv-file-upload')?.click()}
+                  type="button"
+                  size="sm"
+                >
+                  Choose File
+                </Button>
+
+                <span
+                  style={{
+                    color: state.trainCsvFile ? '#3274d9' : 'gray',
+                    fontSize: '13px',
+                    fontStyle: state.trainCsvFile ? 'normal' : 'italic',
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                  }}
+                >
+                  {state.trainCsvFile ? state.trainCsvFile.name : 'No file selected...'}
+                </span>
+              </div>
+            </Field>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
+              <Field label="Architecture">
+                <Combobox
+                  options={[
+                    { label: 'Ludwig', value: 'Ludwig' },
+                    { label: 'Scikit-Learn', value: 'Scikit-Learn' },
+                    { label: 'XGBoost', value: 'XGBoost' },
+                  ]}
+                  value={state.trainModelType}
+                  onChange={(v) => model.onTrainModelTypeChange(typeof v === 'string' ? v : v?.value || '')}
+                />
+              </Field>
+
+              <Field label="Model Name">
+                <Input
+                  value={state.trainModelName}
+                  onChange={(e) => model.onTrainModelNameChange(e.currentTarget.value)}
+                  placeholder="e.g. predictor_v1"
+                />
+              </Field>
+            </div>
+
+            <Field label="Experiment Label">
+              <Input
+                value={state.trainExperimentName}
+                onChange={(e) => model.onTrainExperimentNameChange(e.currentTarget.value)}
+                placeholder="e.g. maintenance_test_01"
+              />
+            </Field>
+          </div>
+
+          {/* RIGHT COLUMN: JSON Config & Actions */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+            <h4 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '8px', color: '#5794f2' }}>
+              <Icon name="cog" /> Advanced Configuration (JSON)
+            </h4>
+
+            <Field description="Define input/output features and trainer parameters.">
+              <TextArea
+                value={state.trainConfigJson}
+                onChange={(e) => model.onTrainConfigJsonChange(e.currentTarget.value)}
+                rows={8}
+                style={{ fontFamily: 'monospace', fontSize: '12px' }}
+              />
+            </Field>
+
+            <div style={{ marginTop: 'auto', display: 'flex', justifyContent: 'flex-end', gap: '12px' }}>
+              <Button
+                onClick={model.executeTrainExperiment}
+                variant="primary"
+                icon={state.isTrainingModel ? 'sync' : 'play'}
+                disabled={state.isTrainingModel}
+                size="lg"
+              >
+                {state.isTrainingModel ? 'Initializing Training...' : 'Start Training Job'}
+              </Button>
+            </div>
+          </div>
+        </div>
+
+        {/* RESULTS SECTION (Full Width below columns) */}
+        {(state.trainResult || state.trainResponseObj) && (
+          <div
+            style={{
+              marginTop: '24px',
+              padding: '20px',
+              background: 'rgba(50, 116, 217, 0.05)',
+              borderRadius: '8px',
+              borderLeft: '4px solid #3274d9',
+            }}
+          >
+            <div className={styles.flexRow} style={{ marginBottom: '15px' }}>
+              <h4 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <Icon name="clipboard-alt" /> Training Report
+              </h4>
+              <InlineSwitch
+                label="Show Dev Logs"
+                value={state.showRawLogsTrain}
+                onChange={model.onToggleLogsTrain}
+                transparent
+              />
+            </div>
+
+            {state.showRawLogsTrain ? (
+              <div className={styles.rawLogBox}>{state.trainResult}</div>
+            ) : (
+              <div style={{ background: 'transparent', padding: 0 }}>
+                {state.trainResponseObj ? (
+                  renderPrettyTrainStatus(state.trainResponseObj)
+                ) : (
+                  <div style={{ color: '#e02f44', padding: '10px', borderRadius: '4px' }}>{state.trainResult}</div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* DFLOW: LIST EXPERIMENTS */}
+      <div className={styles.sectionContainer} style={{ marginTop: '24px' }}>
+        <div
+          className={styles.sectionHeader}
+          style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
+        >
+          <div>
+            <Icon name="list-ul" size="xl" /> Execution History
+          </div>
+          <Button
+            onClick={model.fetchExperiments}
+            variant="secondary"
+            icon="sync"
+            size="sm"
+            disabled={state.isLoadingExperiments}
+          >
+            {state.isLoadingExperiments ? 'Refreshing...' : 'Refresh List'}
+          </Button>
+        </div>
+        <p style={{ color: 'gray', fontSize: '13px', marginBottom: '20px' }}>
+          List of all models currently tracked by the system.
+        </p>
+
+        {state.experimentsList.length === 0 ? (
+          <div
+            style={{
+              color: 'gray',
+              fontStyle: 'italic',
+              padding: '20px',
+              textAlign: 'center',
+              background: 'rgba(128,128,128,0.05)',
+              borderRadius: '4px',
+            }}
+          >
+            {state.isLoadingExperiments ? 'Loading experiments...' : 'No experiments found in the database.'}
+          </div>
+        ) : (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: '15px' }}>
+            {state.experimentsList.map((exp: Experiment, idx: number) => {
+              // Now we use the experiment_name as the primary identifier for deletion
+              const expName = exp.experiment_name;
+
+              return (
+                <div
+                  key={idx}
+                  style={{
+                    background: 'rgba(128, 128, 128, 0.05)',
+                    padding: '15px',
+                    borderRadius: '6px',
+                    borderTop: '3px solid #3274d9',
+                  }}
+                >
+                  {/* CARD HEADER: Title on the left, Trash button on the right */}
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      marginBottom: '15px',
+                      borderBottom: '1px solid rgba(128, 128, 128, 0.2)',
+                      paddingBottom: '10px',
+                    }}
+                  >
+                    <strong
+                      style={{
+                        color: '#5794f2',
+                        fontSize: '15px',
+                        textOverflow: 'ellipsis',
+                        overflow: 'hidden',
+                        whiteSpace: 'nowrap',
+                        maxWidth: '80%',
+                      }}
+                    >
+                      {expName || `Unnamed Experiment`}
+                    </strong>
+
+                    <Button
+                      variant="destructive"
+                      icon="trash-alt"
+                      size="sm"
+                      fill="outline"
+                      onClick={() => model.executeDeleteExperiment(expName || '')}
+                      disabled={state.isDeletingExperiment}
+                      title={`Delete experiment ${expName}`}
+                      aria-label={`Delete experiment ${expName}`}
+                    />
+                  </div>
+
+                  {/* CARD BODY: Iterate through the properties */}
+                  {Object.entries(exp).map(([k, v]) => {
+                    // Hide redundant or internal information
+                    if (['experiment_name', 'internal_id', 'mlflow_id', 'id', 'experiment_id'].includes(k)) {
+                      return null;
+                    }
+
+                    return (
+                      <div key={k} style={{ fontSize: '13px', marginBottom: '6px' }}>
+                        <strong style={{ color: '#a3a3a3', textTransform: 'capitalize' }}>
+                          {k.replace(/_/g, ' ')}:
+                        </strong>
+                        <span style={{ float: 'right', fontWeight: 'bold' }}>{String(v)}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })}
+          </div>
         )}
       </div>
     </div>
