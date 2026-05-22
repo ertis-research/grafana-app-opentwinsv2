@@ -190,6 +190,230 @@ export function MachineLearningRender({ model }: SceneComponentProps<MachineLear
     );
   };
 
+  const renderDetailsPanel = () => {
+    if (!state.selectedExperimentName) {
+      return null;
+    }
+
+    if (state.isLoadingRuns) {
+      return (
+        <div className={styles.sectionContainer} style={{ marginTop: '24px', textAlign: 'center', padding: '40px' }}>
+          <Icon name="sync" className="fa-spin" size="xl" />
+          <h3 style={{ marginTop: '15px' }}>Loading detailed analysis for &quot;{state.selectedExperimentName}&quot;...</h3>
+        </div>
+      );
+    }
+
+    if (state.selectedExperimentRuns.length === 0) {
+      return (
+        <div className={styles.sectionContainer} style={{ marginTop: '24px', textAlign: 'center', padding: '40px' }}>
+          <Icon name="exclamation-triangle" size="xl" color="orange" />
+          <h3 style={{ marginTop: '15px' }}>No MLflow data found for &quot;{state.selectedExperimentName}&quot;</h3>
+          <p style={{ color: 'gray' }}>This experiment might still be training or hasn&apos;t logged metrics yet.</p>
+        </div>
+      );
+    }
+
+    const runs = [...state.selectedExperimentRuns];
+    const getVal = (obj: any, keys: string[]) => {
+      for (const k of keys) {
+        if (obj[k] !== undefined && obj[k] !== '') {
+          return obj[k];
+        }
+      }
+      return null;
+    };
+
+    runs.sort((a, b) => {
+      const timeA = getVal(a, ['start_time', 'attribute.start_time']) || 0;
+      const timeB = getVal(b, ['start_time', 'attribute.start_time']) || 0;
+      return Number(timeB) - Number(timeA);
+    });
+
+    const selectedRunId = state.selectedRunId || (runs[0] ? getVal(runs[0], ['run_id', 'attribute.run_id']) : null);
+    const selectedRun = runs.find((r) => getVal(r, ['run_id', 'attribute.run_id']) === selectedRunId) || runs[0];
+
+    const metricKeys = Object.keys(selectedRun).filter((k) => k.startsWith('metrics.') && selectedRun[k] !== '');
+    const paramKeys = Object.keys(selectedRun).filter((k) => k.startsWith('params.') && selectedRun[k] !== '');
+
+    const renderLargeSparkline = (metricKey: string) => {
+      const values = runs
+        .map((r) => r[metricKey])
+        .filter((v) => typeof v === 'number')
+        .reverse();
+
+      if (values.length < 2) {
+        return <div style={{ height: '40px', background: 'rgba(128,128,128,0.05)', borderRadius: '4px' }} />;
+      }
+
+      const min = Math.min(...values);
+      const max = Math.max(...values);
+      const range = max - min || 1;
+      const width = 200;
+      const height = 40;
+
+      const points = values
+        .map((v, i) => {
+          const x = (i / (values.length - 1)) * width;
+          const y = height - ((v - min) / range) * height;
+          return `${x},${y}`;
+        })
+        .join(' ');
+
+      return (
+        <svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" style={{ overflow: 'visible' }}>
+          <polyline points={points} fill="none" stroke="#5794f2" strokeWidth="2" strokeLinejoin="round" />
+          <circle cx={width} cy={height - ((values[values.length - 1] - min) / range) * height} r="3" fill="#5794f2" />
+        </svg>
+      );
+    };
+
+    return (
+      <div className={styles.sectionContainer} style={{ marginTop: '32px', borderTop: '4px solid #5794f2', padding: '24px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '24px' }}>
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: '#5794f2' }}>
+              <Icon name="chart-line" size="xl" />
+              <h2 style={{ margin: 0 }}>Advanced Analysis: {state.selectedExperimentName}</h2>
+            </div>
+            <p style={{ color: 'gray', margin: '5px 0 0 34px' }}>Detailed metrics evolution and execution history from MLflow</p>
+          </div>
+          <Button variant="secondary" onClick={() => model.setState({ selectedExperimentName: null })} icon="times">
+            Close Analysis
+          </Button>
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '32px' }}>
+          {/* LEFT: METRICS GRID OR DETAILS */}
+          <div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px' }}>
+              <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <Icon name={state.showEvolutionCharts ? 'chart-line' : 'info-circle'} />
+                {state.showEvolutionCharts ? 'Metric Evolution (All Runs)' : `Details: Run #${selectedRunId?.substring(0, 8)}`}
+              </h3>
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <Button
+                  variant={state.showEvolutionCharts ? 'primary' : 'secondary'}
+                  size="sm"
+                  onClick={() => model.onToggleAnalysisView('evolution')}
+                >
+                  Evolution Charts
+                </Button>
+                <Button
+                  variant={!state.showEvolutionCharts ? 'primary' : 'secondary'}
+                  size="sm"
+                  onClick={() => model.onToggleAnalysisView('details')}
+                >
+                  Run Details
+                </Button>
+              </div>
+            </div>
+
+            {state.showEvolutionCharts ? (
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
+                {metricKeys.length > 0 ? (
+                  metricKeys.map((k, i) => {
+                    const name = k.replace('metrics.', '');
+                    const value = selectedRun[k];
+                    return (
+                      <div key={i} style={{ background: 'rgba(128,128,128,0.08)', padding: '20px', borderRadius: '8px', border: '1px solid rgba(128,128,128,0.1)' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '15px' }}>
+                          <span style={{ fontSize: '14px', color: '#aaa', fontWeight: 'bold', textTransform: 'uppercase' }}>{name}</span>
+                          <strong style={{ fontSize: '20px', color: '#fff' }}>
+                            {typeof value === 'number' ? value.toFixed(6) : String(value)}
+                          </strong>
+                        </div>
+                        {renderLargeSparkline(k)}
+                      </div>
+                    );
+                  })
+                ) : (
+                  <div style={{ color: 'gray', fontStyle: 'italic', gridColumn: '1 / -1' }}>No metrics available for evolution charts.</div>
+                )}
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+                <div style={{ background: 'rgba(128,128,128,0.08)', padding: '20px', borderRadius: '8px', border: '1px solid rgba(128,128,128,0.1)' }}>
+                  <h4 style={{ color: '#5794f2', marginTop: 0, marginBottom: '15px' }}>Metrics</h4>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                    {metricKeys.length > 0 ? (
+                      metricKeys.map((k) => (
+                        <div key={k} style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid rgba(128,128,128,0.1)', paddingBottom: '6px' }}>
+                          <span style={{ color: '#ccc' }}>{k.replace('metrics.', '')}</span>
+                          <strong style={{ color: '#fff' }}>
+                            {typeof selectedRun[k] === 'number' ? selectedRun[k].toFixed(6) : String(selectedRun[k])}
+                          </strong>
+                        </div>
+                      ))
+                    ) : (
+                      <div style={{ color: 'gray', fontStyle: 'italic' }}>No metrics recorded for this run.</div>
+                    )}
+                  </div>
+                </div>
+
+                <div style={{ background: 'rgba(128,128,128,0.08)', padding: '20px', borderRadius: '8px', border: '1px solid rgba(128,128,128,0.1)' }}>
+                  <h4 style={{ color: '#5794f2', marginTop: 0, marginBottom: '15px' }}>Parameters</h4>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                    {paramKeys.length > 0 ? (
+                      paramKeys.map((k) => (
+                        <div key={k} style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid rgba(128,128,128,0.1)', paddingBottom: '6px' }}>
+                          <span style={{ color: '#ccc' }}>{k.replace('params.', '')}</span>
+                          <strong style={{ color: '#fff', wordBreak: 'break-all', textAlign: 'right', marginLeft: '10px' }}>
+                            {String(selectedRun[k])}
+                          </strong>
+                        </div>
+                      ))
+                    ) : (
+                      <div style={{ color: 'gray', fontStyle: 'italic' }}>No parameters recorded for this run.</div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* RIGHT: HISTORY LIST */}
+          <div style={{ background: 'rgba(0,0,0,0.2)', padding: '20px', borderRadius: '8px' }}>
+            <h3 style={{ marginBottom: '15px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <Icon name="history" /> Execution Log
+            </h3>
+            <div style={{ maxHeight: '500px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              {runs.map((run, i) => {
+                const startTime = getVal(run, ['start_time', 'attribute.start_time']);
+                const status = getVal(run, ['status', 'attribute.status']) || 'UNKNOWN';
+                const runIdFull = getVal(run, ['run_id', 'attribute.run_id']) || 'N/A';
+                const isSelected = selectedRunId === runIdFull;
+
+                return (
+                  <div
+                    key={i}
+                    onClick={() => model.onSelectRun(runIdFull)}
+                    style={{
+                      padding: '12px',
+                      background: isSelected ? 'rgba(87, 148, 242, 0.15)' : 'rgba(128,128,128,0.05)',
+                      borderRadius: '6px',
+                      borderLeft: isSelected ? '4px solid #5794f2' : '4px solid transparent',
+                      cursor: 'pointer',
+                      transition: 'background 0.2s',
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '5px' }}>
+                      <strong style={{ color: isSelected ? '#5794f2' : '#fff' }}>Run #{runIdFull.substring(0, 8)}</strong>
+                      <Badge text={status} color={status === 'FINISHED' ? 'green' : status === 'FAILED' ? 'red' : 'orange'} />
+                    </div>
+                    <div style={{ fontSize: '12px', color: isSelected ? '#aaa' : '#888' }}>
+                      {startTime ? new Date(startTime).toLocaleString() : 'Date missing'}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div className={styles.wrapper}>
       {/* HEADER */}
@@ -632,12 +856,27 @@ export function MachineLearningRender({ model }: SceneComponentProps<MachineLear
                       </div>
                     );
                   })}
+
+                  {/* ANALYZE BUTTON (REPLACES SMALL METRICS) */}
+                  <Button
+                    variant={state.selectedExperimentName === expName ? 'primary' : 'secondary'}
+                    size="sm"
+                    onClick={() => model.fetchRuns(expName || '')}
+                    disabled={state.isLoadingRuns}
+                    style={{ marginTop: '15px', width: '100%' }}
+                    icon={state.isLoadingRuns && state.selectedExperimentName === expName ? 'sync' : 'chart-line'}
+                  >
+                    {state.selectedExperimentName === expName ? 'Analyzing...' : 'Analyze Performance'}
+                  </Button>
                 </div>
               );
             })}
           </div>
         )}
       </div>
+
+      {/* NEW LARGE DETAILS PANEL */}
+      {renderDetailsPanel()}
     </div>
   );
 }

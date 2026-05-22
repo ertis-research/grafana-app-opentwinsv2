@@ -57,6 +57,12 @@ export class MachineLearningScene extends SceneObjectBase<MachineLearningSceneSt
       isLoadingExperiments: false,
       isDeletingExperiment: false,
       experimentsMessage: '',
+      selectedExperimentName: null,
+      selectedExperimentRuns: [],
+      isLoadingRuns: false,
+      showRunsHistory: false,
+      selectedRunId: null,
+      showEvolutionCharts: true,
       ...initialState,
     });
 
@@ -492,5 +498,46 @@ export class MachineLearningScene extends SceneObjectBase<MachineLearningSceneSt
         experimentsMessage: `Error deleting experiment: ${JSON.stringify(detailedError)}`,
       });
     }
+  };
+
+  // Fetches runs for a specific experiment from MLflow
+  fetchRuns = async (experimentName: string) => {
+    this.setState({
+      isLoadingRuns: true,
+      selectedExperimentName: experimentName,
+      selectedExperimentRuns: [],
+      showRunsHistory: false,
+    });
+
+    try {
+      const data = await mlService.getRuns(experimentName);
+      const runs = data.runs || [];
+
+      this.setState({
+        isLoadingRuns: false,
+        selectedExperimentRuns: runs,
+        experimentsMessage: `Loaded ${runs.length} runs for experiment "${experimentName}"`,
+      });
+    } catch (error: any) {
+      console.error('Fetch Runs Error:', error);
+      const detailedError = error.data?.detail || error.data || String(error);
+
+      this.setState({
+        isLoadingRuns: false,
+        experimentsMessage: `Error fetching runs: ${JSON.stringify(detailedError)}`,
+      });
+    }
+  };
+
+  onToggleHistory = () => {
+    this.setState({ showRunsHistory: !this.state.showRunsHistory });
+  };
+
+  onSelectRun = (runId: string | null) => {
+    this.setState({ selectedRunId: runId, showEvolutionCharts: false });
+  };
+
+  onToggleAnalysisView = (view: 'evolution' | 'details') => {
+    this.setState({ showEvolutionCharts: view === 'evolution' });
   };
 }

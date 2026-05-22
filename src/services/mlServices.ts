@@ -43,6 +43,10 @@ class MLService extends BaseApiClient {
     return this.get<ExperimentsResponse>(`${this.API_MLOPS}/experiments`);
   }
 
+  getRuns(experimentName: string) {
+    return this.get<any>(`${this.API_MLOPS}/runs/${experimentName}`);
+  }
+
   deleteExperiment(experimentId: string) {
     return this.delete<any>(`${this.API_MLOPS}/experiment/${experimentId}`);
   }

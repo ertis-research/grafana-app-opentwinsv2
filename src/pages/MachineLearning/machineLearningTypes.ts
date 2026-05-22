@@ -47,6 +47,12 @@ export interface MachineLearningSceneState extends SceneObjectState {
   isLoadingExperiments: boolean;
   isDeletingExperiment: boolean;
   experimentsMessage: string;
+  selectedExperimentName: string | null;
+  selectedExperimentRuns: any[];
+  isLoadingRuns: boolean;
+  showRunsHistory: boolean;
+  selectedRunId: string | null;
+  showEvolutionCharts: boolean;
 }
 
 export interface Experiment {
