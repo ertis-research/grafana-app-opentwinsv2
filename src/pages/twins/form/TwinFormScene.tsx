@@ -7,6 +7,8 @@ import { thingService } from 'services/thingService';
 import { WoTThing } from 'types/wot.types';
 import { NodeType } from 'components/Graph/nodes/nodeTypes';
 import { twinsService } from 'services/twinsService';
+import { getAppEvents } from '@grafana/runtime';
+import { AppEvents } from '@grafana/data';
 
 export interface TwinPayload {
   nodes: Node[];
@@ -15,7 +17,7 @@ export interface TwinPayload {
 
 export interface TwinFormSceneState extends SceneObjectState {
   twinId: string;
-  
+
   // ReactFlow state
   nodes: Node[];
   edges: Edge[];
@@ -37,12 +39,17 @@ export interface TwinFormSceneState extends SceneObjectState {
   // Preview Modal state
   isPreviewOpen: boolean;
   previewContent: string;
+  isEdgeModalOpen: boolean;
+  pendingConnection?: Connection;
+  editingEdgeId?: string;
+  pendingEdgeLabel: string;
 }
 
 export class TwinFormScene extends SceneObjectBase<TwinFormSceneState> {
   static Component = TwinFormRenderer;
   private searchDebounceTimeout?: ReturnType<typeof setTimeout>;
   private readonly PAGE_SIZE = 20;
+  private appEvents = getAppEvents();
 
   public constructor(initialState: Partial<TwinFormSceneState> = {}) {
     super({
@@ -57,6 +64,9 @@ export class TwinFormScene extends SceneObjectBase<TwinFormSceneState> {
       isSaving: false,
       isPreviewOpen: false,
       previewContent: '',
+      isEdgeModalOpen: false,
+      pendingEdgeLabel: '',
+      editingEdgeId: undefined,
       ...initialState,
     });
 
@@ -114,8 +124,8 @@ export class TwinFormScene extends SceneObjectBase<TwinFormSceneState> {
         const targetNode = validNodes.find(n => n.id === edge.target);
 
         if (targetNode && targetNode.data.thingId) {
-          const relation: string = typeof edge.label === 'string' 
-            ? edge.label 
+          const relation: string = typeof edge.label === 'string'
+            ? edge.label
             : (edge.data?.label ? String(edge.data.label) : 'related');
 
           if (!thingDefinition[relation]) {
@@ -208,19 +218,72 @@ export class TwinFormScene extends SceneObjectBase<TwinFormSceneState> {
    * ReactFlow callback: Establishes relationships (edges) manually drawn by the user.
    */
   public onConnect = (connection: Connection) => {
-    if (!connection.source || !connection.target) {
-      return;
-    }
-    const newEdge: Edge = {
-      id: `edge-${connection.source}-${connection.target}-${Date.now()}`,
-      source: connection.source,
-      target: connection.target,
-      sourceHandle: connection.sourceHandle,
-      targetHandle: connection.targetHandle,
-      data: { disabled: false }
-    };
+    if (!connection.source || !connection.target) { return; }
     this.setState({
-      edges: addEdge(newEdge, this.state.edges),
+      isEdgeModalOpen: true,
+      pendingConnection: connection,
+      editingEdgeId: undefined,
+      pendingEdgeLabel: '',
+    });
+  };
+
+  public onPendingEdgeLabelChange = (label: string) => {
+    this.setState({ pendingEdgeLabel: label });
+  };
+
+  public openEditEdgeModal = (edgeId: string) => {
+    const edge = this.state.edges.find(e => e.id === edgeId);
+    if (edge) {
+      this.setState({
+        isEdgeModalOpen: true,
+        // Si el label existe, lo ponemos en el input
+        pendingEdgeLabel: typeof edge.label === 'string' ? edge.label : String(edge.label || ''),
+        editingEdgeId: edgeId,
+        pendingConnection: undefined // Aseguramos que estamos en modo "editar"
+      });
+    }
+  };
+
+  public confirmEdgeAction = () => {
+    const { pendingConnection, editingEdgeId, pendingEdgeLabel, edges } = this.state;
+    const label = pendingEdgeLabel.trim();
+
+    if (!label) { return; }
+
+    if (editingEdgeId) {
+      this.setState({
+        edges: edges.map(e => e.id === editingEdgeId ? { ...e, label } : e),
+        isEdgeModalOpen: false,
+        editingEdgeId: undefined,
+        pendingEdgeLabel: ''
+      });
+    } else if (pendingConnection && pendingConnection.source && pendingConnection.target) {
+      const newEdge: Edge = {
+        id: `edge-${pendingConnection.source}-${pendingConnection.target}-${Date.now()}`,
+        source: pendingConnection.source,
+        target: pendingConnection.target,
+        sourceHandle: pendingConnection.sourceHandle,
+        targetHandle: pendingConnection.targetHandle,
+        label: label,
+        data: { disabled: false, isAuto: false },
+        style: { strokeDasharray: 'none', opacity: 1, strokeWidth: 2 } 
+      };
+
+      this.setState({
+        edges: addEdge(newEdge, edges),
+        isEdgeModalOpen: false,
+        pendingConnection: undefined,
+        pendingEdgeLabel: ''
+      });
+    }
+  };
+
+  public closeEdgeModal = () => {
+    this.setState({
+      isEdgeModalOpen: false,
+      pendingConnection: undefined,
+      editingEdgeId: undefined,
+      pendingEdgeLabel: ''
     });
   };
 
@@ -232,16 +295,29 @@ export class TwinFormScene extends SceneObjectBase<TwinFormSceneState> {
       edges: this.state.edges.map(e => {
         if (e.id === edgeId) {
           const isDisabled = !e.data?.disabled;
+          const isAuto = e.data?.isAuto;
           return {
             ...e,
             data: { ...e.data, disabled: isDisabled },
-            animated: !isDisabled,
+            animated: isAuto ? !isDisabled : false,
             // Visual feedback: Grey/Dashed when disabled, normal when enabled
-            style: isDisabled ? { stroke: '#999', strokeDasharray: '5,5', opacity: 0.4 } : { opacity: 1 }
+            style: {
+              // Mantenemos el trazo dependiendo de si es auto o manual
+              strokeDasharray: isAuto ? '5,5' : 'none',
+              opacity: isDisabled ? 0.4 : 1,
+              stroke: isDisabled ? '#999' : undefined, // Gris si está deshabilitado
+              strokeWidth: 2
+            }
           };
         }
         return e;
       })
+    });
+  };
+
+  public deleteEdge = (edgeId: string) => {
+    this.setState({
+      edges: this.state.edges.filter(e => e.id !== edgeId)
     });
   };
 
@@ -269,6 +345,120 @@ export class TwinFormScene extends SceneObjectBase<TwinFormSceneState> {
 
   public clearError = () => {
     this.setState({ error: undefined });
+  };
+
+  /**
+   * Adds a single related Thing to the canvas based on its href (link).
+   */
+  public addRelatedThing = async (href: string) => {
+    const { nodes, edges } = this.state;
+    const hrefKey = href.split('/').pop() || href;
+
+    // Si ya está en el canvas, no hacemos nada
+    if (nodes.some(n => n.data.thingId === href || n.data.thingId === hrefKey)) {
+      return;
+    }
+
+    try {
+      // Hacemos la petición a la API asumiendo que el href es un ID válido en tu sistema
+      const thingToAdd = await thingService.getThingById(href);
+
+      const newNode: Node = {
+        id: `node-${thingToAdd.id}-${Date.now()}`,
+        type: NodeType.THING,
+        position: { x: 150 + Math.random() * 100, y: 150 + Math.random() * 100 },
+        data: {
+          label: thingToAdd.title || thingToAdd.id,
+          thingId: thingToAdd.id,
+          properties: thingToAdd.properties,
+          links: thingToAdd.links || []
+        },
+      };
+
+      const updatedNodes = [...nodes, newNode];
+      const updatedEdges = this.evaluateAutoEdges(updatedNodes, edges);
+
+      this.setState({ nodes: updatedNodes, edges: updatedEdges, error: undefined });
+    } catch (error: any) {
+      console.log('Error adding related Thing:', error);
+      this.appEvents.publish({
+        type: AppEvents.alertError.name,
+        payload: [`Could not add Thing from link "${href}". It might be external or not exist in the registry.`],
+      });
+    }
+  };
+
+  /**
+   * Adds all related Things that are available in the loaded 'things' list 
+   * and not yet on the canvas.
+   */
+  public addAllRelatedThings = async (sourceThingId: string) => {
+    const { nodes, edges, things } = this.state;
+
+    const sourceNode = nodes.find(n => n.data.thingId === sourceThingId);
+    const sourceThing = sourceNode?.data || things.find(t => t.id === sourceThingId);
+
+    if (!sourceThing || !sourceThing.links) { return; }
+
+    const basePosition = sourceNode?.position || { x: 250, y: 250 };
+
+    // Filtramos solo los links que NO están ya en el canvas
+    const linksToFetch = sourceThing.links.filter((link: any) => {
+      if (!link.href) { return false; }
+      const hrefKey = link.href.split('/').pop() || link.href;
+      return !nodes.some(n => n.data.thingId === link.href || n.data.thingId === hrefKey);
+    });
+
+    if (linksToFetch.length === 0) { return; }
+
+    let newNodes: Node[] = [];
+    let failedLinks: string[] = [];
+
+    // Lanzamos todas las peticiones a la vez (Promise.all) para ser más rápidos
+    await Promise.all(
+      linksToFetch.map(async (link: any, index: number) => {
+        try {
+          const thingToAdd = await thingService.getThingById(link.href);
+
+          // Prevenimos duplicados en la misma ráfaga de peticiones
+          if (!newNodes.some(n => n.data.thingId === thingToAdd.id)) {
+            newNodes.push({
+              id: `node-${thingToAdd.id}-${Date.now()}-${index}`,
+              type: NodeType.THING,
+              position: {
+                x: basePosition.x + 200 * Math.cos(index),
+                y: basePosition.y + 200 * Math.sin(index)
+              },
+              data: {
+                label: thingToAdd.title || thingToAdd.id,
+                thingId: thingToAdd.id,
+                properties: thingToAdd.properties,
+                links: thingToAdd.links || []
+              }
+            });
+          }
+        } catch (error) {
+          failedLinks.push(link.href);
+        }
+      })
+    );
+
+    if (newNodes.length > 0) {
+      const updatedNodes = [...nodes, ...newNodes];
+      const updatedEdges = this.evaluateAutoEdges(updatedNodes, edges);
+
+      let errorMessage = undefined;
+      if (failedLinks.length > 0) {
+        errorMessage = `Added ${newNodes.length} related Things. Failed to load ${failedLinks.length} links (they might be external or missing).`;
+      }
+
+      this.setState({ nodes: updatedNodes, edges: updatedEdges, error: errorMessage });
+    } else if (failedLinks.length > 0) {
+
+      this.setState({
+        error: `Could not add any related Things. The links might be external or missing.`
+      });
+    }
   };
 
   /**
@@ -316,8 +506,9 @@ export class TwinFormScene extends SceneObjectBase<TwinFormSceneState> {
               source: sourceNode.id,
               target: targetNodeId,
               label: link.rel,
-              data: { disabled: false },
+              data: { disabled: false, isAuto: true },
               animated: true,
+              style: { strokeDasharray: '5,5', opacity: 1, strokeWidth: 2 },
             });
             // Añadir al Set temporal para no duplicar si el nodo tiene varios links hacia el mismo destino
             existingEdges.add(edgeSignature);
@@ -352,6 +543,22 @@ export class TwinFormScene extends SceneObjectBase<TwinFormSceneState> {
       edges: updatedEdges,
       selectedThing: undefined,
     });
+  };
+
+  public selectNodeDetails = async (nodeId: string) => {
+    const node = this.state.nodes.find(n => n.id === nodeId);
+    // Si el nodo es un "Draft" sin ID asignado todavía, no hacemos nada
+    if (!node || !node.data?.thingId || node.data.isDraft) {
+      return;
+    }
+
+    try {
+      // Reutilizamos el servicio para traer el Thing Description completo
+      const detailedThing = await thingService.getThingById(node.data.thingId);
+      this.setState({ selectedThing: detailedThing, error: undefined });
+    } catch (error: any) {
+      this.setState({ error: error.message || `Failed to fetch details for Thing: ${node.data.thingId}` });
+    }
   };
 
   /**
@@ -431,7 +638,7 @@ export class TwinFormScene extends SceneObjectBase<TwinFormSceneState> {
 
       // Llamada al nuevo endpoint pasándole el JSON-LD construido
       await twinsService.postTwin(twinId, twinJsonLd);
-      
+
       this.setState({ isSaving: false });
     } catch (error: any) {
       this.setState({ isSaving: false, error: error.message || 'Error saving Twin.' });
