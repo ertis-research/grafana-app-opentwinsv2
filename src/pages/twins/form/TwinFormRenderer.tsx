@@ -1,10 +1,10 @@
 import React, { useCallback, useRef, useState } from 'react';
 import ReactFlow, { Background, Controls, ReactFlowInstance, Node as FlowNode, Edge as FlowEdge } from 'reactflow';
-import { Button, Alert, Spinner, Input, useStyles2, IconButton, Menu, Modal } from '@grafana/ui';
+import { Button, Alert, Spinner, Input, useStyles2, IconButton, Menu, Modal, Field, Switch, RadioButtonGroup } from '@grafana/ui';
 //@ts-ignore
 import 'reactflow/dist/style.css';
 
-import { TwinFormScene } from './TwinFormScene';
+import { RelationType, TwinFormScene } from './TwinFormScene';
 import { getStyles } from './twinForm.styles';
 import { nodeTypes } from 'components/Graph/nodes/nodeTypes';
 
@@ -18,7 +18,7 @@ export const TwinFormRenderer = ({ model }: Props) => {
 
   const [rfInstance, setRfInstance] = useState<ReactFlowInstance | null>(null);
   const reactFlowWrapper = useRef<HTMLDivElement>(null);
-  const [menu, setMenu] = useState<{ visible: boolean; x: number; y: number; type: 'node' | 'pane' | 'edge'; elementId?: string; isAuto?: boolean }>({
+  const [menu, setMenu] = useState<{ visible: boolean; x: number; y: number; type: 'node' | 'pane' | 'edge'; elementId?: string; isAuto?: boolean; isBidirectional?: boolean; }>({
     visible: false, x: 0, y: 0, type: 'pane'
   });
 
@@ -40,7 +40,7 @@ export const TwinFormRenderer = ({ model }: Props) => {
   // NEW: Edge Right-Click Handler
   const onEdgeContextMenu = useCallback((event: React.MouseEvent, edge: FlowEdge) => {
     event.preventDefault();
-    setMenu({ visible: true, x: event.clientX, y: event.clientY, type: 'edge', elementId: edge.id, isAuto: edge.data?.isAuto });
+    setMenu({ visible: true, x: event.clientX, y: event.clientY, type: 'edge', elementId: edge.id, isAuto: edge.data?.isAuto, isBidirectional: edge.data?.isBidirectional });
   }, []);
 
   const onPaneContextMenu = useCallback((event: React.MouseEvent) => {
@@ -79,6 +79,13 @@ export const TwinFormRenderer = ({ model }: Props) => {
   const handleDeleteNode = () => {
     if (menu.elementId) {
       model.removeNode(menu.elementId);
+      closeMenu();
+    }
+  };
+
+  const handleSwapDirection = () => {
+    if (menu.elementId) {
+      model.swapEdgeDirection(menu.elementId);
       closeMenu();
     }
   };
@@ -165,6 +172,7 @@ export const TwinFormRenderer = ({ model }: Props) => {
             onNodesChange={model.onNodesChange}
             onEdgesChange={model.onEdgesChange}
             onConnect={model.onConnect}
+            onConnectStart={model.onConnectStart}
             onInit={setRfInstance} // Save the instance for coordinate projection
             onNodeContextMenu={onNodeContextMenu} // Node Right-Click
             onEdgeContextMenu={onEdgeContextMenu} // Edge Right-Click
@@ -190,20 +198,26 @@ export const TwinFormRenderer = ({ model }: Props) => {
                 {menu.type === 'edge' && (
                   <>
                     <Menu.Item
-                      label="Enable/Disable Relationship"
+                      label="Enable/Disable relationship"
                       icon="exchange-alt"
                       onClick={handleToggleEdge}
                     />
-                    {/* SOLO mostramos la opción de borrar si NO es automática */}
+                    {!menu.isBidirectional && (
+                    <Menu.Item 
+                      label="Reverse direction" 
+                      icon="arrow" 
+                      onClick={handleSwapDirection} 
+                    />
+                  )}
                     {!menu.isAuto && (
                       <>
                         <Menu.Item
-                          label="Edit Label"
+                          label="Edit relationship"
                           icon="pen"
                           onClick={handleEditEdgeLabel}
                         />
                         <Menu.Item
-                          label="Delete Relationship"
+                          label="Delete relationship"
                           icon="trash-alt"
                           onClick={handleDeleteEdge}
                           destructive
@@ -443,44 +457,85 @@ export const TwinFormRenderer = ({ model }: Props) => {
             </Modal.ButtonRow>
           </Modal>
         )}
-        {state.isEdgeModalOpen && (() => {
-          const isEditing = !!state.editingEdgeId;
-          return (
-            <Modal
-              title={isEditing ? "Edit Relationship" : "New Relationship"}
-              isOpen={true}
-              onDismiss={model.closeEdgeModal}
-              onClickBackdrop={model.closeEdgeModal}
-            >
-              <div style={{ padding: '16px 0' }}>
+        {/* Modal to Force/Edit Label and Type on Edge */}
+      {state.isEdgeModalOpen && (() => {
+        const isEditing = !!state.editingEdgeId;
+        const isAssoc = state.pendingRelationType === RelationType.ASSOCIATIVE;
+
+        // Opciones del RadioGroup
+        const relationOptions = [
+          { label: 'Associative', value: RelationType.ASSOCIATIVE },
+          { label: 'Aggregation', value: RelationType.AGGREGATION, description: 'otv2:hasPart' },
+          { label: 'Composition', value: RelationType.COMPOSITION, description: 'otv2:hasChild' },
+        ];
+
+        return (
+          <Modal 
+            title={isEditing ? "Edit Relationship" : "New Relationship"} 
+            isOpen={true} 
+            onDismiss={model.closeEdgeModal} 
+            onClickBackdrop={model.closeEdgeModal}
+          >
+            <div className={styles.modalForm}>
+              
+              {/* Selector de Tipo */}
+              <Field label="Relationship Type">
+                <RadioButtonGroup 
+                  options={relationOptions} 
+                  value={state.pendingRelationType} 
+                  onChange={(val) => model.onRelationTypeChange(val || RelationType.ASSOCIATIVE)} 
+                  fullWidth
+                />
+              </Field>
+
+              {/* Input para el Label */}
+              <Field 
+                label="Relationship Name (Label)" 
+                description={!isAssoc ? "Predefined by the selected relationship type." : "Enter a custom ontology label."}
+              >
                 <Input
-                  label="Relationship Name (Required)"
                   placeholder="e.g. contains, connectedTo, isLocationOf..."
                   value={state.pendingEdgeLabel}
                   onChange={(e) => model.onPendingEdgeLabelChange(e.currentTarget.value)}
+                  disabled={!isAssoc}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' && state.pendingEdgeLabel.trim()) {
                       model.confirmEdgeAction();
                     }
                   }}
-                  autoFocus
+                  autoFocus={isAssoc}
                 />
-              </div>
-              <Modal.ButtonRow>
-                <Button variant="secondary" onClick={model.closeEdgeModal} fill="outline">
-                  Cancel
-                </Button>
-                <Button
-                  variant="primary"
-                  onClick={model.confirmEdgeAction}
-                  disabled={!state.pendingEdgeLabel.trim()}
-                >
-                  {isEditing ? "Save Changes" : "Create Relationship"}
-                </Button>
-              </Modal.ButtonRow>
-            </Modal>
-          );
-        })()}
+              </Field>
+
+              {/* Switch de Bidireccionalidad */}
+              <Field 
+                label="Bidirectional" 
+                description="Creates an arrow at both ends and mirrors the relationship in the JSON-LD."
+              >
+                <Switch 
+                  value={state.pendingIsBidirectional} 
+                  onChange={(e) => model.onBidirectionalChange(e.currentTarget.checked)}
+                  disabled={!isAssoc} // Agregación y Composición solo pueden ser unidireccionales
+                />
+              </Field>
+
+            </div>
+
+            <Modal.ButtonRow>
+              <Button variant="secondary" onClick={model.closeEdgeModal} fill="outline">
+                Cancel
+              </Button>
+              <Button 
+                variant="primary" 
+                onClick={model.confirmEdgeAction}
+                disabled={!state.pendingEdgeLabel.trim()} 
+              >
+                {isEditing ? "Save Changes" : "Create Relationship"}
+              </Button>
+            </Modal.ButtonRow>
+          </Modal>
+        );
+      })()}
       </div>
     </div>
   );

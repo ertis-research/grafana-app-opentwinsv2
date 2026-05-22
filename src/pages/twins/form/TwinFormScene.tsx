@@ -1,5 +1,5 @@
 import { SceneObjectBase, SceneObjectState } from '@grafana/scenes';
-import { Node, Edge, Connection, addEdge, applyNodeChanges, applyEdgeChanges, NodeChange, EdgeChange } from 'reactflow';
+import { Node, Edge, Connection, addEdge, applyNodeChanges, applyEdgeChanges, NodeChange, EdgeChange, MarkerType } from 'reactflow';
 import { TwinFormRenderer } from './TwinFormRenderer';
 
 // Mock imports based on your structure
@@ -13,6 +13,12 @@ import { AppEvents } from '@grafana/data';
 export interface TwinPayload {
   nodes: Node[];
   edges: Edge[];
+}
+
+export enum RelationType {
+  ASSOCIATIVE = 'associative',
+  AGGREGATION = 'aggregation',
+  COMPOSITION = 'composition'
 }
 
 export interface TwinFormSceneState extends SceneObjectState {
@@ -39,10 +45,16 @@ export interface TwinFormSceneState extends SceneObjectState {
   // Preview Modal state
   isPreviewOpen: boolean;
   previewContent: string;
+
   isEdgeModalOpen: boolean;
   pendingConnection?: Connection;
   editingEdgeId?: string;
+
   pendingEdgeLabel: string;
+  pendingRelationType: RelationType;
+  pendingIsBidirectional: boolean;
+
+  dragStartNodeId?: string | null;
 }
 
 export class TwinFormScene extends SceneObjectBase<TwinFormSceneState> {
@@ -67,6 +79,9 @@ export class TwinFormScene extends SceneObjectBase<TwinFormSceneState> {
       isEdgeModalOpen: false,
       pendingEdgeLabel: '',
       editingEdgeId: undefined,
+      pendingRelationType: RelationType.ASSOCIATIVE,
+      pendingIsBidirectional: false,
+      dragStartNodeId: undefined,
       ...initialState,
     });
 
@@ -112,35 +127,43 @@ export class TwinFormScene extends SceneObjectBase<TwinFormSceneState> {
     const { nodes, edges } = this.state;
     const validNodes = nodes.filter(n => !n.data.isDraft || n.data.thingId?.trim());
     const activeEdges = edges.filter(e => !e.data?.disabled);
-    const graph: any[] = [];
+    
+    // Mapeo inicial de todos los nodos
+    const graphMap = new Map<string, any>();
+    validNodes.forEach(n => graphMap.set(n.id, { "@id": n.data.thingId }));
 
-    for (let i = 0; i < validNodes.length; i++) {
-      const node = validNodes[i];
-      const thingDefinition: any = { "@id": node.data.thingId };
+    validNodes.forEach(node => {
+      const thingDef = graphMap.get(node.id);
       const outgoingEdges = activeEdges.filter(e => e.source === node.id);
 
-      for (let j = 0; j < outgoingEdges.length; j++) {
-        const edge = outgoingEdges[j];
+      outgoingEdges.forEach(edge => {
         const targetNode = validNodes.find(n => n.id === edge.target);
+        if (!targetNode || !targetNode.data.thingId) { return; }
 
-        if (targetNode && targetNode.data.thingId) {
-          const relation: string = typeof edge.label === 'string'
-            ? edge.label
-            : (edge.data?.label ? String(edge.data.label) : 'related');
+        const relation: string = typeof edge.label === 'string' 
+          ? edge.label 
+          : (edge.data?.label ? String(edge.data.label) : 'related');
 
-          if (!thingDefinition[relation]) {
-            thingDefinition[relation] = [];
+        if (!thingDef[relation]) { thingDef[relation] = []; }
+        thingDef[relation].push({ "@id": targetNode.data.thingId });
+
+        // Si es bidireccional, inyectar en el objeto del nodo destino apuntando de vuelta
+        if (edge.data?.isBidirectional) {
+          const targetDef = graphMap.get(targetNode.id);
+          if (!targetDef[relation]) { targetDef[relation] = []; }
+          
+          // Prevenir duplicados si el usuario ha trazado ya la flecha inversa a mano
+          const exists = targetDef[relation].some((ref: any) => ref["@id"] === node.data.thingId);
+          if (!exists) {
+            targetDef[relation].push({ "@id": node.data.thingId });
           }
-
-          thingDefinition[relation].push({ "@id": targetNode.data.thingId });
         }
-      }
-      graph.push(thingDefinition);
-    }
+      });
+    });
 
     return {
       "@context": ["https://www.w3.org/2022/wot/td/v1.1"],
-      "@graph": graph
+      "@graph": Array.from(graphMap.values())
     };
   }
 
@@ -214,16 +237,41 @@ export class TwinFormScene extends SceneObjectBase<TwinFormSceneState> {
     });
   };
 
+  public onConnectStart = (event: any, params: { nodeId: string | null }) => {
+    this.setState({ dragStartNodeId: params.nodeId });
+  };
   /**
    * ReactFlow callback: Establishes relationships (edges) manually drawn by the user.
    */
   public onConnect = (connection: Connection) => {
     if (!connection.source || !connection.target) { return; }
+
+    let finalSource = connection.source;
+    let finalTarget = connection.target;
+    let finalSourceHandle = connection.sourceHandle;
+    let finalTargetHandle = connection.targetHandle;
+
+    // Si el nodo donde soltamos es el mismo donde ReactFlow dice que empezamos,
+    // significa que ReactFlow ha invertido la dirección automáticamente. ¡La restauramos!
+    if (this.state.dragStartNodeId && this.state.dragStartNodeId === connection.target) {
+      finalSource = connection.target;
+      finalTarget = connection.source;
+      finalSourceHandle = connection.targetHandle;
+      finalTargetHandle = connection.sourceHandle;
+    }
+
     this.setState({
       isEdgeModalOpen: true,
-      pendingConnection: connection,
+      pendingConnection: {
+        source: finalSource,
+        target: finalTarget,
+        sourceHandle: finalSourceHandle,
+        targetHandle: finalTargetHandle,
+      },
       editingEdgeId: undefined,
       pendingEdgeLabel: '',
+      pendingRelationType: RelationType.ASSOCIATIVE,
+      pendingIsBidirectional: false
     });
   };
 
@@ -231,31 +279,69 @@ export class TwinFormScene extends SceneObjectBase<TwinFormSceneState> {
     this.setState({ pendingEdgeLabel: label });
   };
 
+  /**
+   * Invierte la dirección de una relación unidireccional intercambiando su origen y destino.
+   */
+  public swapEdgeDirection = (edgeId: string) => {
+    this.setState({
+      edges: this.state.edges.map(e => {
+        if (e.id === edgeId) {
+          // Intercambiamos el source y el target (y sus respectivos handles por si acaso)
+          return {
+            ...e,
+            source: e.target,
+            target: e.source,
+            sourceHandle: e.targetHandle,
+            targetHandle: e.sourceHandle
+          };
+        }
+        return e;
+      })
+    });
+  };
+
   public openEditEdgeModal = (edgeId: string) => {
     const edge = this.state.edges.find(e => e.id === edgeId);
     if (edge) {
       this.setState({
         isEdgeModalOpen: true,
-        // Si el label existe, lo ponemos en el input
-        pendingEdgeLabel: typeof edge.label === 'string' ? edge.label : String(edge.label || ''),
         editingEdgeId: edgeId,
-        pendingConnection: undefined // Aseguramos que estamos en modo "editar"
+        pendingConnection: undefined,
+        pendingEdgeLabel: String(edge.label || ''),
+        pendingRelationType: edge.data?.relationType || RelationType.ASSOCIATIVE,
+        pendingIsBidirectional: edge.data?.isBidirectional || false
       });
     }
   };
 
   public confirmEdgeAction = () => {
-    const { pendingConnection, editingEdgeId, pendingEdgeLabel, edges } = this.state;
+    const { pendingConnection, editingEdgeId, pendingEdgeLabel, pendingRelationType, pendingIsBidirectional, edges } = this.state;
     const label = pendingEdgeLabel.trim();
 
     if (!label) { return; }
 
+    // Inyectar flechas
+    const markerEnd = { type: MarkerType.ArrowClosed, width: 20, height: 20 };
+    const markerStart = pendingIsBidirectional ? { type: MarkerType.ArrowClosed, width: 20, height: 20 } : undefined;
+    
+    const customData = { 
+      disabled: false, 
+      isAuto: false, 
+      relationType: pendingRelationType, 
+      isBidirectional: pendingIsBidirectional 
+    };
+
     if (editingEdgeId) {
       this.setState({
-        edges: edges.map(e => e.id === editingEdgeId ? { ...e, label } : e),
+        edges: edges.map(e => e.id === editingEdgeId ? { 
+          ...e, 
+          label, 
+          data: { ...e.data, ...customData },
+          markerEnd,
+          markerStart
+        } : e),
         isEdgeModalOpen: false,
-        editingEdgeId: undefined,
-        pendingEdgeLabel: ''
+        editingEdgeId: undefined
       });
     } else if (pendingConnection && pendingConnection.source && pendingConnection.target) {
       const newEdge: Edge = {
@@ -265,15 +351,16 @@ export class TwinFormScene extends SceneObjectBase<TwinFormSceneState> {
         sourceHandle: pendingConnection.sourceHandle,
         targetHandle: pendingConnection.targetHandle,
         label: label,
-        data: { disabled: false, isAuto: false },
-        style: { strokeDasharray: 'none', opacity: 1, strokeWidth: 2 } 
+        data: customData,
+        style: { strokeDasharray: 'none', opacity: 1, strokeWidth: 2 },
+        markerEnd,
+        markerStart
       };
 
       this.setState({
         edges: addEdge(newEdge, edges),
         isEdgeModalOpen: false,
-        pendingConnection: undefined,
-        pendingEdgeLabel: ''
+        pendingConnection: undefined
       });
     }
   };
@@ -283,36 +370,79 @@ export class TwinFormScene extends SceneObjectBase<TwinFormSceneState> {
       isEdgeModalOpen: false,
       pendingConnection: undefined,
       editingEdgeId: undefined,
-      pendingEdgeLabel: ''
+      pendingEdgeLabel: '',
+      pendingRelationType: RelationType.ASSOCIATIVE,
+      pendingIsBidirectional: false
     });
+  };
+
+  public onRelationTypeChange = (type: RelationType) => {
+    let label = this.state.pendingEdgeLabel;
+    let isBi = this.state.pendingIsBidirectional;
+
+    if (type === RelationType.AGGREGATION) {
+      label = 'otv2:hasPart';
+      isBi = false;
+    } else if (type === RelationType.COMPOSITION) {
+      label = 'otv2:hasChild';
+      isBi = false;
+    } else if (this.state.pendingRelationType !== RelationType.ASSOCIATIVE) {
+      // Si volvemos a asociativa desde otra, limpiamos la etiqueta forzada
+      label = '';
+    }
+
+    this.setState({ 
+      pendingRelationType: type, 
+      pendingEdgeLabel: label, 
+      pendingIsBidirectional: isBi 
+    });
+  };
+
+  public onBidirectionalChange = (isBi: boolean) => {
+    this.setState({ pendingIsBidirectional: isBi });
   };
 
   /**
    * Toggles an edge between enabled and disabled (visually and logically).
    */
   public toggleEdgeStatus = (edgeId: string) => {
-    this.setState({
-      edges: this.state.edges.map(e => {
-        if (e.id === edgeId) {
-          const isDisabled = !e.data?.disabled;
-          const isAuto = e.data?.isAuto;
-          return {
-            ...e,
-            data: { ...e.data, disabled: isDisabled },
-            animated: isAuto ? !isDisabled : false,
-            // Visual feedback: Grey/Dashed when disabled, normal when enabled
-            style: {
-              // Mantenemos el trazo dependiendo de si es auto o manual
-              strokeDasharray: isAuto ? '5,5' : 'none',
-              opacity: isDisabled ? 0.4 : 1,
-              stroke: isDisabled ? '#999' : undefined, // Gris si está deshabilitado
-              strokeWidth: 2
-            }
-          };
-        }
-        return e;
-      })
-    });
+    const { edges } = this.state;
+    
+    // 1. Buscamos el índice para no iterar mapeando todo el array
+    const edgeIndex = edges.findIndex(e => e.id === edgeId);
+    if (edgeIndex === -1) { return; }
+
+    const edge = edges[edgeIndex];
+    const isDisabled = !edge.data?.disabled;
+    const isAuto = edge.data?.isAuto;
+    
+    // 2. EL BUG ESTABA AQUÍ: Hay que pasarle un color real siempre, no undefined
+    const strokeColor = isDisabled ? '#999' : undefined; 
+
+    const markerConfig = { 
+      type: MarkerType.ArrowClosed, 
+      width: 20, 
+      height: 20 
+    };
+
+    // 3. Clonamos solo el array contenedor y el objeto modificado (mucho más eficiente)
+    const newEdges = [...edges];
+    newEdges[edgeIndex] = {
+      ...edge,
+      data: { ...edge.data, disabled: isDisabled },
+      animated: isAuto ? !isDisabled : false,
+      style: { 
+        ...edge.style,
+        strokeDasharray: isAuto ? '5,5' : 'none', 
+        opacity: isDisabled ? 0.4 : 1,
+        stroke: strokeColor,
+        strokeWidth: 2 
+      },
+      markerEnd: markerConfig,
+      markerStart: edge.data?.isBidirectional ? markerConfig : undefined,
+    };
+
+    this.setState({ edges: newEdges });
   };
 
   public deleteEdge = (edgeId: string) => {
@@ -506,9 +636,10 @@ export class TwinFormScene extends SceneObjectBase<TwinFormSceneState> {
               source: sourceNode.id,
               target: targetNodeId,
               label: link.rel,
-              data: { disabled: false, isAuto: true },
+              data: { disabled: false, isAuto: true, relationType: RelationType.ASSOCIATIVE, isBidirectional: false },
               animated: true,
-              style: { strokeDasharray: '5,5', opacity: 1, strokeWidth: 2 },
+              style: { strokeDasharray: '5,5', opacity: 1, strokeWidth: 2, width: 20, height: 20 },
+              markerEnd: { type: MarkerType.ArrowClosed } // <-- Flechas para auto-edges
             });
             // Añadir al Set temporal para no duplicar si el nodo tiene varios links hacia el mismo destino
             existingEdges.add(edgeSignature);

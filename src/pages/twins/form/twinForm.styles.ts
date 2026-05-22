@@ -175,6 +175,17 @@ export const getStyles = (theme: GrafanaTheme2) => {
       font-size: ${theme.typography.size.sm};
       white-space: pre-wrap;
       word-wrap: break-word;
+    `,
+    modalForm: css`
+      display: flex;
+      flex-direction: column;
+      gap: ${theme.spacing(2)};
+      padding: ${theme.spacing(2)} 0;
+    `,
+    modalHelpText: css`
+      color: ${theme.colors.text.secondary};
+      font-size: ${theme.typography.size.sm};
+      margin-top: ${theme.spacing(0.5)};
     `
   };
 };
