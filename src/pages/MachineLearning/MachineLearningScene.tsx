@@ -63,6 +63,9 @@ export class MachineLearningScene extends SceneObjectBase<MachineLearningSceneSt
       showRunsHistory: false,
       selectedRunId: null,
       showEvolutionCharts: true,
+      filterStartYear: null,
+      filterEndYear: null,
+      hiddenYears: [],
       ...initialState,
     });
 
@@ -539,5 +542,26 @@ export class MachineLearningScene extends SceneObjectBase<MachineLearningSceneSt
 
   onToggleAnalysisView = (view: 'evolution' | 'details') => {
     this.setState({ showEvolutionCharts: view === 'evolution' });
+  };
+
+  onSetFilterStartYear = (year: number | null) => {
+    this.setState({ filterStartYear: year });
+  };
+
+  onSetFilterEndYear = (year: number | null) => {
+    this.setState({ filterEndYear: year });
+  };
+
+  onToggleHiddenYear = (year: number) => {
+    const { hiddenYears } = this.state;
+    if (hiddenYears.includes(year)) {
+      this.setState({ hiddenYears: hiddenYears.filter((y) => y !== year) });
+    } else {
+      this.setState({ hiddenYears: [...hiddenYears, year] });
+    }
+  };
+
+  onResetFilters = () => {
+    this.setState({ filterStartYear: null, filterEndYear: null, hiddenYears: [] });
   };
 }

@@ -53,6 +53,9 @@ export interface MachineLearningSceneState extends SceneObjectState {
   showRunsHistory: boolean;
   selectedRunId: string | null;
   showEvolutionCharts: boolean;
+  filterStartYear: number | null;
+  filterEndYear: number | null;
+  hiddenYears: number[];
 }
 
 export interface Experiment {

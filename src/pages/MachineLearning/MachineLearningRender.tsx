@@ -224,20 +224,78 @@ export function MachineLearningRender({ model }: SceneComponentProps<MachineLear
       return null;
     };
 
-    runs.sort((a, b) => {
+    const getRunYear = (run: any) => {
+      const ts = getVal(run, ['start_time', 'attribute.start_time']);
+      if (!ts) {
+        return null;
+      }
+      return new Date(Number(ts)).getFullYear();
+    };
+
+    const allYears = Array.from(
+      new Set(state.selectedExperimentRuns.map(getRunYear).filter((y) => y !== null))
+    ) as number[];
+    allYears.sort((a, b) => b - a);
+
+    const filteredRuns = runs.filter((r) => {
+      const year = getRunYear(r);
+      if (year === null) {
+        return true;
+      }
+
+      if (state.filterStartYear && year < state.filterStartYear) {
+        return false;
+      }
+      if (state.filterEndYear && year > state.filterEndYear) {
+        return false;
+      }
+      if (state.hiddenYears.includes(year)) {
+        return false;
+      }
+
+      return true;
+    });
+
+    filteredRuns.sort((a, b) => {
       const timeA = getVal(a, ['start_time', 'attribute.start_time']) || 0;
       const timeB = getVal(b, ['start_time', 'attribute.start_time']) || 0;
       return Number(timeB) - Number(timeA);
     });
 
-    const selectedRunId = state.selectedRunId || (runs[0] ? getVal(runs[0], ['run_id', 'attribute.run_id']) : null);
-    const selectedRun = runs.find((r) => getVal(r, ['run_id', 'attribute.run_id']) === selectedRunId) || runs[0];
+    const selectedRunId = state.selectedRunId || (filteredRuns[0] ? getVal(filteredRuns[0], ['run_id', 'attribute.run_id']) : null);
+    const selectedRun = filteredRuns.find((r) => getVal(r, ['run_id', 'attribute.run_id']) === selectedRunId) || filteredRuns[0];
 
-    const metricKeys = Object.keys(selectedRun).filter((k) => k.startsWith('metrics.') && selectedRun[k] !== '');
-    const paramKeys = Object.keys(selectedRun).filter((k) => k.startsWith('params.') && selectedRun[k] !== '');
+    if (!selectedRun && filteredRuns.length === 0 && runs.length > 0) {
+      return (
+        <div className={styles.sectionContainer} style={{ marginTop: '32px', borderTop: '4px solid #5794f2', padding: '24px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '24px' }}>
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: '#5794f2' }}>
+                <Icon name="chart-line" size="xl" />
+                <h2 style={{ margin: 0 }}>Advanced Analysis: {state.selectedExperimentName}</h2>
+              </div>
+              <p style={{ color: 'gray', margin: '5px 0 0 34px' }}>Detailed metrics evolution and execution history from MLflow</p>
+            </div>
+            <Button variant="secondary" onClick={() => model.setState({ selectedExperimentName: null })} icon="times">
+              Close Analysis
+            </Button>
+          </div>
+          <div style={{ textAlign: 'center', padding: '40px', background: 'rgba(128,128,128,0.05)', borderRadius: '8px' }}>
+            <Icon name="filter" size="xl" style={{ marginBottom: '15px', color: 'gray' }} />
+            <h3>No runs match your filters</h3>
+            <Button variant="primary" onClick={() => model.onResetFilters()} style={{ marginTop: '10px' }}>
+              Reset Filters
+            </Button>
+          </div>
+        </div>
+      );
+    }
+
+    const metricKeys = selectedRun ? Object.keys(selectedRun).filter((k) => k.startsWith('metrics.') && selectedRun[k] !== '') : [];
+    const paramKeys = selectedRun ? Object.keys(selectedRun).filter((k) => k.startsWith('params.') && selectedRun[k] !== '') : [];
 
     const renderLargeSparkline = (metricKey: string) => {
-      const values = runs
+      const values = filteredRuns
         .map((r) => r[metricKey])
         .filter((v) => typeof v === 'number')
         .reverse();
@@ -305,6 +363,70 @@ export function MachineLearningRender({ model }: SceneComponentProps<MachineLear
                   onClick={() => model.onToggleAnalysisView('details')}
                 >
                   Run Details
+                </Button>
+              </div>
+            </div>
+
+            {/* YEAR FILTERS UI */}
+            <div
+              style={{
+                background: 'rgba(128,128,128,0.05)',
+                padding: '15px',
+                borderRadius: '8px',
+                marginBottom: '20px',
+                border: '1px solid rgba(128,128,128,0.1)',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '20px', flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <span style={{ fontSize: '12px', color: 'gray', fontWeight: 'bold' }}>RANGE:</span>
+                  <div style={{ width: '100px' }}>
+                    <Combobox
+                      options={allYears.map((y) => ({ label: String(y), value: y }))}
+                      value={state.filterStartYear || undefined}
+                      onChange={(v) => {
+                        const val = typeof v === 'object' && v !== null ? (v as any).value : v;
+                        const num = parseInt(val, 10);
+                        model.onSetFilterStartYear(isNaN(num) ? null : num);
+                      }}
+                      placeholder="From"
+                    />
+                  </div>
+                  <span style={{ color: 'gray' }}>to</span>
+                  <div style={{ width: '100px' }}>
+                    <Combobox
+                      options={allYears.map((y) => ({ label: String(y), value: y }))}
+                      value={state.filterEndYear || undefined}
+                      onChange={(v) => {
+                        const val = typeof v === 'object' && v !== null ? (v as any).value : v;
+                        const num = parseInt(val, 10);
+                        model.onSetFilterEndYear(isNaN(num) ? null : num);
+                      }}
+                      placeholder="To"
+                    />
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: 1 }}>
+                  <span style={{ fontSize: '12px', color: 'gray', fontWeight: 'bold' }}>TOGGLE YEARS:</span>
+                  <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                    {allYears.map((y) => {
+                      const isHidden = state.hiddenYears.includes(y);
+                      return (
+                        <Badge
+                          key={y}
+                          text={String(y)}
+                          color={isHidden ? 'red' : 'blue'}
+                          style={{ cursor: 'pointer', opacity: isHidden ? 0.5 : 1 }}
+                          onClick={() => model.onToggleHiddenYear(y)}
+                        />
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <Button variant="secondary" size="sm" onClick={() => model.onResetFilters()} icon="history">
+                  Reset
                 </Button>
               </div>
             </div>
