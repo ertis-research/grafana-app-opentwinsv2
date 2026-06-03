@@ -14,7 +14,7 @@ export class BaseApiClient {
      * Método central que maneja todas las peticiones HTTP a través del proxy.
      * Utiliza el genérico <T> para saber qué tipo de dato va a devolver.
      */
-    private async request<T>(
+    protected async request<T>(
         method: string,
         endpoint: string,
         data?: any,

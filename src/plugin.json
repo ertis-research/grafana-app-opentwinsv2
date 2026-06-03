@@ -27,6 +27,11 @@
       "path": "ml-api/*",
       "url": "{{ .JsonData.mlApiUrl }}",
       "method": "*"
+    },
+    {
+      "path": "opentrack-api/*",
+      "url": "{{ .JsonData.mlApiUrl }}",
+      "method": "*"
     }
   ],
   "includes": [

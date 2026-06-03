@@ -544,17 +544,25 @@ export function MachineLearningRender({ model }: SceneComponentProps<MachineLear
           <h1 style={{ margin: 0, fontSize: '28px' }}>AI Intelligence Panel</h1>
           <span style={{ color: 'gray' }}>Simplified Machine Learning Interface</span>
         </div>
-        <div className={styles.statusBadge}>
-          <Icon
-            name={state.apiStatus === 'connected' ? 'link' : 'link-broken'}
-            color={state.apiStatus === 'connected' ? 'green' : 'red'}
-          />
-          <span style={{ color: state.apiStatus === 'connected' ? '#3274d9' : '#e02f44' }}>
-            {state.apiStatus === 'connected' ? 'SYSTEM ONLINE' : 'SYSTEM OFFLINE'}
-          </span>
+        <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+          <Button 
+            variant="secondary" 
+            onClick={() => location.href = `${location.pathname.split('/machine-learning')[0]}/automation-new`}
+            icon="plus"
+          >
+            Create Automation
+          </Button>
+          <div className={styles.statusBadge}>
+            <Icon 
+              name={state.apiStatus === 'connected' ? 'link' : 'link-broken'} 
+              color={state.apiStatus === 'connected' ? 'green' : 'red'} 
+            />
+            <span style={{ color: state.apiStatus === 'connected' ? '#3274d9' : '#e02f44' }}>
+              {state.apiStatus === 'connected' ? 'SYSTEM ONLINE' : 'SYSTEM OFFLINE'}
+            </span>
+          </div>
         </div>
       </div>
-
       {/* MODEL SELECTION (Shared) */}
       <div className={styles.sectionContainer}>
         <div className={styles.sectionHeader}>

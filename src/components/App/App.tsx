@@ -14,6 +14,7 @@ import { thingsDetailsPage } from 'pages/things/details/thingsDetailsPage';
 import { thingNewFormPage } from 'pages/things/form/thingNewFormPage';
 import { machineLearningPage } from 'pages/MachineLearning/machineLearningPage';
 import { twinNewFormPage } from 'pages/twins/form/twinNewFormPage';
+import { aflowPage } from 'pages/aflow/aflowPage';
 // --- Layout Styles ---
 const getStyles = (theme: GrafanaTheme2) => ({
   appLayout: css`
@@ -44,7 +45,8 @@ function getSceneApp() {
       machineLearningPage,
 
       twinsListPage,
-      twinNewFormPage
+      twinNewFormPage,
+      aflowPage
     ],
     urlSyncOptions: {
       updateUrlOnInit: true,
