@@ -11,6 +11,7 @@ const PAGE_SIZE = 48;
 export interface ThingListSceneState extends SceneObjectState {
   things: WoTThing[];
   searchInput: string;
+  showConnections: boolean;
   activeSearch: string;
   currentPage: number;
   totalPages: number;
@@ -24,7 +25,7 @@ export interface ThingListSceneState extends SceneObjectState {
 
 export class ThingListScene extends SceneObjectBase<ThingListSceneState> {
   // Enlazamos el renderer a este modelo
-  public static Component = ThingListSceneRenderer;
+  public static Component = ThingListSceneRenderer("Thing", true);
 
   private _abortController: AbortController | null = null;
   private _searchTimeoutId: ReturnType<typeof setTimeout> | null = null;
@@ -33,6 +34,7 @@ export class ThingListScene extends SceneObjectBase<ThingListSceneState> {
     super({
       things: [],
       searchInput: '',
+      showConnections: false,
       activeSearch: '',
       currentPage: 1,
       totalPages: 1,
@@ -45,7 +47,7 @@ export class ThingListScene extends SceneObjectBase<ThingListSceneState> {
     });
 
     this.addActivationHandler(() => {
-      this.fetchThings(this.state.currentPage, this.state.activeSearch);
+      this.fetchThings(this.state.currentPage, this.state.activeSearch, this.state.showConnections);
       return () => {
         if (this._searchTimeoutId) {
           clearTimeout(this._searchTimeoutId);
@@ -55,7 +57,7 @@ export class ThingListScene extends SceneObjectBase<ThingListSceneState> {
   }
 
   // --- DATA FETCHING ---
-  public fetchThings = (pageToFetch: number, searchQuery: string) => {
+  public fetchThings = (pageToFetch: number, searchQuery: string, showConnections: boolean) => {
     const appEvents = getAppEvents();
 
     if (this._abortController) {
@@ -64,7 +66,7 @@ export class ThingListScene extends SceneObjectBase<ThingListSceneState> {
 
     this._abortController = new AbortController();
 
-    thingService.getThings({ page: pageToFetch, pageSize: PAGE_SIZE, search: searchQuery }, this._abortController.signal)
+    thingService.getThings({ page: pageToFetch, pageSize: PAGE_SIZE, search: searchQuery, showConnections: showConnections }, this._abortController.signal)
       .then((data) => {
         if (!this.isActive) { return; }
         this.setState({
@@ -103,30 +105,41 @@ export class ThingListScene extends SceneObjectBase<ThingListSceneState> {
           lastSelectedIndex: null,
           isSelectionMode: false,
         });
-        this.fetchThings(1, input);
+        this.fetchThings(1, input, this.state.showConnections);
       }
     }, 400);
   };
 
+  public setShowConnectionInput = (input: boolean) => {
+     const { currentPage, activeSearch, showConnections } = this.state;
+     if(showConnections === input)
+        return;
+    this.setState({showConnections : input });
+    this.fetchThings(currentPage, activeSearch, input)
+  }
+
   // --- NAVIGATION ---
   public handleCreate = () => locationService.push(`things/new`);
-  public handleView = (id: string) => locationService.push(`things/${encodeURIComponent(id)}`);
+  public handleView = (id: string, isConnection: boolean) => 
+    !isConnection ?  
+      locationService.push(`things/${encodeURIComponent(id)}`) :
+      locationService.push(`connections/${encodeURIComponent(id)}`);
 
   public handleNextPage = () => {
-    const { currentPage, totalPages, activeSearch } = this.state;
+    const { currentPage, totalPages, activeSearch, showConnections } = this.state;
     if (currentPage < totalPages) {
       const next = currentPage + 1;
       this.setState({ currentPage: next });
-      this.fetchThings(next, activeSearch);
+      this.fetchThings(next, activeSearch, showConnections);
     }
   };
 
   public handlePrevPage = () => {
-    const { currentPage, activeSearch } = this.state;
+    const { currentPage, activeSearch, showConnections } = this.state;
     if (currentPage > 1) {
       const prev = currentPage - 1;
       this.setState({ currentPage: prev });
-      this.fetchThings(prev, activeSearch);
+      this.fetchThings(prev, activeSearch, showConnections);
     }
   };
 
@@ -154,7 +167,8 @@ export class ThingListScene extends SceneObjectBase<ThingListSceneState> {
     const { isSelectionMode, selectedThings, lastSelectedIndex, things } = this.state;
     // If not in selection mode, left click redirects to view
     if (!isSelectionMode) {
-      this.handleView(id);
+      const type = things[index]['@type'];
+      this.handleView(id, type !== undefined && (Array.isArray(type) ? type.includes("Connection") : type === "Connection"));
       return;
     }
 
@@ -203,7 +217,7 @@ export class ThingListScene extends SceneObjectBase<ThingListSceneState> {
   };
 
   public confirmDelete = async () => {
-    const { thingsToDelete, currentPage, activeSearch } = this.state;
+    const { thingsToDelete, currentPage, activeSearch, showConnections } = this.state;
     const appEvents = getAppEvents();
 
     try {
@@ -220,7 +234,7 @@ export class ThingListScene extends SceneObjectBase<ThingListSceneState> {
         isDeleteModalOpen: false,
       });
 
-      this.fetchThings(currentPage, activeSearch);
+      this.fetchThings(currentPage, activeSearch, showConnections);
 
     } catch (error) {
       console.error(error);

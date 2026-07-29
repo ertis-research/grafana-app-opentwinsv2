@@ -51,7 +51,7 @@ export const RawJsonTab: React.FC<RawJsonTabProps> = ({ thing }) => {
   return (
     <>
       {/* Header with modern segmented controls */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexGrow: '0' }}>
         <h3> WoT Thing Description</h3>
         
         <RadioButtonGroup
@@ -63,9 +63,11 @@ export const RawJsonTab: React.FC<RawJsonTabProps> = ({ thing }) => {
       </div>
 
       {/* JSON Output */}
+      <div className={styles.innerScroll}>
       <pre className={styles.codeBlock}>
         {JSON.stringify(displayData, null, 2)}
       </pre>
+      </div>
     </>
   );
 };

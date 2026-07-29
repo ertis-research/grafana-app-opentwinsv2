@@ -34,6 +34,7 @@ export function getThingListStyles(theme: GrafanaTheme2) {
     `,
     searchContainer: css`
       flex: 1;
+      display: flex;
       min-width: 300px;
       max-width: 800px;
     `,
@@ -106,6 +107,19 @@ export function getThingListStyles(theme: GrafanaTheme2) {
       color: ${theme.colors.primary.contrastText};
       font-weight: bold;
       font-size: 12px;
+    `,
+
+    checkboxWrapper: css`
+      flex-shrink: 0;
+      margin-left: 16px;
+      display: flex;
+      align-items: center;
+      font-size: 30px !important;
+      & label, 
+      & label span {
+        font-size: 30px !important;
+        line-height: 1.2 !important;
+      }
     `,
 
     cardImage: css`

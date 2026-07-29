@@ -1,16 +1,18 @@
 import React from 'react';
-import { useStyles2, Button, Input, Modal, Icon } from '@grafana/ui';
+import { useStyles2, Button, Input, Modal, Icon, Checkbox } from '@grafana/ui';
 import { SceneComponentProps } from '@grafana/scenes';
 import { ThingListScene } from './ThingsListScene';
 import { getThingListStyles } from './thingsList.styles';
 
-export const ThingListSceneRenderer = ({ model }: SceneComponentProps<ThingListScene>) => {
+export const ThingListSceneRenderer = (entityName: string = "Thing", selectionAllowed: boolean = false) => {
+return ({ model }: SceneComponentProps<ThingListScene>) => {
   const styles = useStyles2(getThingListStyles);
 
   // Extraemos todo el estado desde el modelo
   const {
     things,
     searchInput,
+    showConnections,
     currentPage,
     totalPages,
     totalCount,
@@ -29,16 +31,22 @@ export const ThingListSceneRenderer = ({ model }: SceneComponentProps<ThingListS
         <div className={styles.searchContainer}>
           <Input
             type="text"
-            placeholder="Search things..."
+            placeholder={`Search ${entityName.toLocaleLowerCase()}s...`}
             value={searchInput}
             onChange={(e) => model.setSearchInput(e.currentTarget.value)}
             prefix={<Icon name="search" />}
           />
+          {entityName !== "Connection" && (<Checkbox
+            label='Show connections'
+            value={showConnections} // Note: Grafana's Checkbox specifically uses 'value' for the boolean!
+            onChange={(e) => model.setShowConnectionInput(e.currentTarget.checked)}
+            className={styles.checkboxWrapper} 
+          />)}
         </div>
         <div className={styles.headerActions}>
 
           {/* Contextual buttons based on Selection Mode */}
-          {isSelectionMode ? (
+          {selectionAllowed && isSelectionMode ? (
             <>
               <Button
                 variant="secondary"
@@ -61,11 +69,11 @@ export const ThingListSceneRenderer = ({ model }: SceneComponentProps<ThingListS
             </>
           ) : (
             <>
-              <Button variant="secondary" onClick={model.toggleSelectionMode} icon="check-square">
+              {selectionAllowed ? (<Button variant="secondary" onClick={model.toggleSelectionMode} icon="check-square">
                 Select Items
-              </Button>
+              </Button>) : (<></>)}
               <Button onClick={model.handleCreate} icon="plus">
-                Add Thing
+                Add {entityName}
               </Button>
             </>
           )}
@@ -125,7 +133,7 @@ export const ThingListSceneRenderer = ({ model }: SceneComponentProps<ThingListS
               </div>
 
               {/* Hide individual delete buttons when in selection mode to avoid confusion */}
-              {!isSelectionMode && (
+              {(!selectionAllowed || !isSelectionMode) && (
                 <div className={styles.cardActions}>
                   <Button
                     variant="destructive"
@@ -161,7 +169,7 @@ export const ThingListSceneRenderer = ({ model }: SceneComponentProps<ThingListS
         onDismiss={model.closeDeleteModal}
       >
         <p>
-          Are you sure you want to delete <strong>{thingsToDelete.length}</strong> selected Thing(s)?
+          Are you sure you want to delete <strong>{thingsToDelete.length}</strong> selected {entityName}{(thingsToDelete.length === 1 ? "" : "s")}?
           This action cannot be undone.
         </p>
         <Modal.ButtonRow>
@@ -174,5 +182,5 @@ export const ThingListSceneRenderer = ({ model }: SceneComponentProps<ThingListS
         </Modal.ButtonRow>
       </Modal>
     </div>
-  );
+  );}
 };

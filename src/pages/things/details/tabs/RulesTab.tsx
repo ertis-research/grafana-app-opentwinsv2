@@ -13,12 +13,14 @@ export const RulesTab: React.FC<{ thing: any }> = ({ thing }) => {
   return (
     <>
       <h3>Rules & Internal Logic</h3>
-      {Object.entries(thing['otv2:rules']).map(([ruleName, ruleDef]: [string, any]) => (
+      <div className={styles.innerScroll}>
+        {Object.entries(thing['otv2:rules']).map(([ruleName, ruleDef]: [string, any]) => (
         <div key={ruleName} className={styles.dataCard}>
           <div className={styles.dataHeader}>Rule: {ruleName}</div>
           {renderJsonBlock(ruleDef)}
         </div>
       ))}
+      </div>
     </>
   );
 };

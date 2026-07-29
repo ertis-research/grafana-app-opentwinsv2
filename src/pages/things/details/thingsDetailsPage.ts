@@ -35,5 +35,5 @@ export const thingsDetailsPage = new SceneAppPage({
         // Se lo pasamos a nuestra función que construye la escena
         return getScene(thingId);
     },
-    layout: PageLayoutType.Canvas,
+    layout: PageLayoutType.Canvas
 });

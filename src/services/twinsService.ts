@@ -1,26 +1,40 @@
 // src/services/ThingService.ts
+import { ListItem, PaginatedList } from "pages/listsplitview/ListSplitScene";
 import { BaseApiClient } from "./baseClient";
 import { JsonLdGraph } from "types/jsonLd.types";
 
-export interface ItemTwin {
-  thingId: string;
+export interface ItemTwin extends ListItem{
   countThings: number;
   thingsOfTwin: string[];
 }
 
-export interface PaginatedTwins {
+export interface PaginatedTwins extends Omit<PaginatedList, 'items'>{
   items: ItemTwin[];
-  totalCount: number;
-  currentPage: number;
-  pageSize: number;
-  totalPages: number;
 }
 
 const SERVICE_ID = '/twins';
 
 class TwinsService extends BaseApiClient {
   getTwins(params?: { page?: number; pageSize?: number; search?: string }, signal?: AbortSignal) {
-    return this.get<PaginatedTwins>(`${SERVICE_ID}/twins`, params, undefined, signal);
+    return this.get<any>(`${SERVICE_ID}/twins`, params, undefined, signal)
+      .then((rawResponse) => {
+        
+        // Transform the items
+        const mappedItems: ItemTwin[] = rawResponse.items.map((apiItem: any) => {
+          const { thingId, ...rest } = apiItem; 
+          
+          return {
+            id: thingId, // Map to your frontend 'id'
+            ...rest
+          };
+        });
+
+        // Return the new object, which resolves the Promise
+        return {
+          ...rawResponse,
+          items: mappedItems
+        };
+      });  
   }
 
   getTwinById(id: string) {

@@ -17,7 +17,7 @@ export enum SceneMode {
 }
 
 export class ThingFormScene extends SceneObjectBase<ThingFormSceneState> {
-  public static Component = ThingFormSceneRenderer;
+  public static Component = ThingFormSceneRenderer("Thing");
 
   public constructor(mode: SceneMode, thingId?: string) {
     super({

@@ -1,0 +1,191 @@
+import { SceneComponentProps } from "@grafana/scenes";
+import { ListItem, ListSplitScene } from "./ListSplitScene";
+import { Button, Icon, IconButton, Input, Spinner, useStyles2 } from "@grafana/ui";
+import { useEffect, useRef, useState } from "react";
+import React from "react";
+import { getStyles } from "./listSplit.styles";
+
+export const ListSplitRenderer = ( {model, inputComponent, viewComponent, entityName}:  SceneComponentProps<ListSplitScene> & {inputComponent: React.JSX.Element} & {viewComponent: React.JSX.Element} & {entityName: string}) => {
+    const state = model.useState();
+    const styles = useStyles2(getStyles);
+
+    const [showJsonLd, setShowJsonLd] = useState(false);
+    const [jsonLdCopied, setJsonLdCopied] = useState(false);
+    const [isScrollable, setIsScrollable] = useState(false);
+    
+    const scrollRef = useRef<HTMLDivElement>(null);
+    
+    // --- Handlers ---
+    const handleScroll = () => {
+        if (!scrollRef.current) { return; }
+        if (state.loadingList || !state.hasMore) { return; }
+        if (!isScrollable) {return; }
+
+        const { scrollTop, scrollHeight, clientHeight } = scrollRef.current;
+        if (scrollHeight - scrollTop <= clientHeight + 50) {
+            model.fetch();
+        }
+    };
+
+    const checkScrollbar = () => {
+        if (scrollRef.current) {
+            const { scrollHeight, clientHeight } = scrollRef.current;
+            // If the total content is taller than the visible box, it has a scrollbar
+            setIsScrollable(scrollHeight > clientHeight);
+        }
+    };
+
+    useEffect(()=>{
+        checkScrollbar();
+        window.addEventListener('resize', checkScrollbar);
+        return () => window.removeEventListener('resize', checkScrollbar);
+    }, [state.list])
+
+    const handleCopyJsonLd = () => {
+        if (!state.rawJsonLd) { return; }
+        navigator.clipboard.writeText(JSON.stringify(state.rawJsonLd, null, 2)).then(() => {
+            setJsonLdCopied(true);
+            setTimeout(() => setJsonLdCopied(false), 2000);
+        });
+    };
+
+    return (
+    <div className={styles.wrapper}>
+
+      {/* ========================================= */}
+      {/* COLUMN 1: SIDEBAR (UPLOAD & SEARCH)       */}
+      {/* ========================================= */}
+      <div className={styles.sidebar}>
+
+        <div className={styles.graphHeader}>
+          {inputComponent}
+        </div>
+
+
+        {/* Row 2: Search and Infinite Scroll List */}
+        <div className={styles.listCard}>
+          <h3 className={styles.cardTitle}>{entityName.charAt(0).toUpperCase() + entityName.slice(1)}</h3>
+          <div style={{ marginBottom: '12px' }}>
+            <Input
+              type="text"
+              placeholder={`Search ${entityName.match(/[^aeiou]y$/i) ? entityName.slice(0, -1) + 'ies' : entityName + 's'}...`}
+              value={state.searchQuery}
+              prefix={<Icon name="search" />}
+              onChange={(e) => model.setSearchQuery(e.currentTarget.value)}
+            />
+          </div>
+
+          <div className={styles.scrollArea} onScroll={handleScroll} ref={scrollRef}>
+            {state.list.map((item: ListItem) => (
+              <div
+                key={item.id}
+                className={`${styles.listItem} ${state.selected === item.id ? styles.listItemSelected : ''}`}
+                onClick={() => model.load(item.id)}
+              >
+                {item.id}
+              </div>
+            ))}
+
+            {state.loadingList && (
+              <div className={styles.loadingText}><Spinner inline={true} /> Loading more...</div>
+            )}
+            {!state.hasMore && state.list.length > 0 && (
+              <div className={styles.loadingText}>No more items.</div>
+            )}
+            {!state.loadingList && state.list.length === 0 && (
+              <div className={styles.loadingText}>No results found.</div>
+            )}
+            {!state.loadingList && state.hasMore && !isScrollable && (
+              <Button
+                onClick={(e) => model.fetch()}
+                variant="secondary"
+                style={{
+                  padding:'8px 12px', 
+                  margin:'10px 10px', 
+                  textAlign: 'center',
+                  flex: '1 1 0px',
+                  maxHeight: '60px',
+                  justifyContent: 'center'
+                }}
+                icon="search"
+                aria-label=''
+              >Load more</Button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* ========================================= */}
+      {/* COLUMN 2: GRAPH AREA & CONTROLS           */}
+      {/* ========================================= */}
+      <div className={styles.graphColumn}>
+
+        {/* Top Controls: JSON-LD & Delete */}
+        <div className={styles.graphHeader}>
+          <div className={styles.graphTitle}>
+            {state.selected ? `Viewing: ${state.selected}` : `No ${entityName} selected`}
+          </div>
+          <div className={styles.graphActions}>
+            <Button
+              variant={showJsonLd ? "primary" : "secondary"}
+              fill={showJsonLd ? "solid" : "outline"}
+              onClick={() => setShowJsonLd(!showJsonLd)}
+              disabled={!state.rawJsonLd}
+              icon="brackets-curly"
+            >
+              {showJsonLd ? 'Hide JSON-LD' : 'View JSON-LD'}
+            </Button>
+            <Button
+              variant="destructive"
+              icon={state.deleting ? "spinner" : "trash-alt"}
+              onClick={() => {
+                if (window.confirm(`Are you sure you want to delete this ${entityName}?`)) {
+                  model.delete();
+                }
+              }}
+              disabled={!state.selected || state.deleting}
+            >
+              {state.deleting ? 'Deleting...' : `Delete ${entityName}`}
+            </Button>
+          </div>
+        </div>
+
+        {/* The React Flow Canvas */}
+        <div className={styles.canvasContainer}>
+          {state.loadingView && (
+            <div className={styles.overlay}>
+              <Spinner size={32} />
+              <span style={{ marginLeft: '12px' }}>Building Graph…</span>
+            </div>
+          )}
+
+          {!state.loadingView && !state.error && !state.selected && (
+            <div className={styles.emptyState}>
+              <p>Select a twin from the sidebar to explore its graph.</p>
+            </div>
+          )}
+
+          {!state.loadingView && state.selected && (viewComponent)}
+
+          {/* JSON-LD Drawer */}
+          {showJsonLd && state.rawJsonLd && (
+            <div className={styles.jsonLdPanel}>
+              <div className={styles.jsonLdPanelHeader}>
+                <div className={styles.graphTitle}>JSON-LD Source</div>
+                <div className={styles.graphActions}>
+                  <Button variant="secondary" size="sm" icon={jsonLdCopied ? "check" : "copy"} onClick={handleCopyJsonLd}>
+                    {jsonLdCopied ? 'Copied!' : 'Copy'}
+                  </Button>
+                  <IconButton name="times" onClick={() => setShowJsonLd(false)} tooltip="Close JSON-LD" />
+                </div>
+              </div>
+              <pre className={styles.jsonLdPre}>
+                {JSON.stringify(state.rawJsonLd, null, 2)}
+              </pre>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

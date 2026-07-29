@@ -14,9 +14,12 @@ export function getThingDetailsStyles(theme: GrafanaTheme2) {
     container: css`
       display: flex;
       flex-direction: column;
+      box-sizing: border-box;
       gap: 16px;
-      height: 100%;
-      min-height: 700px;
+      flex: 1 1 0%;
+      min-width: 0;
+      min-height: 0; /* Link 1: Forces container to respect parent bounds */
+      height: 100%;  /* Good fallback for Grafana's Scene system */
     `,
     headerBar: css`
       display: flex;
@@ -24,6 +27,7 @@ export function getThingDetailsStyles(theme: GrafanaTheme2) {
       align-items: center;
       flex-wrap: wrap;
       gap: 16px;
+      min-width: 0;
       graphHeader: css;
       background: ${surface};
       padding: 12px 16px;
@@ -36,10 +40,16 @@ export function getThingDetailsStyles(theme: GrafanaTheme2) {
       display: flex;
       flex-direction: row;
       gap: 24px;
-      height: 100%;
-      min-height: 600px;
+      flex: 1 1 0;
+      min-height: 0; /* Link 2: Stops the row from expanding to fit long content */
+      min-width: 0;
 
-      /* Responsive: On mobile, stack vertically */
+      & > div:last-child {
+        flex: 1 1 0% !important;
+        height: 100%;
+        overflow: auto;
+      }
+
       @media (max-width: 768px) {
         flex-direction: column;
       }
@@ -49,7 +59,8 @@ export function getThingDetailsStyles(theme: GrafanaTheme2) {
       flex-direction: column;
       gap: 8px;
       min-width: 220px;
-      flex-shrink: 0;
+      min-height: 0;
+      overflow: auto;
 
       /* Responsive: On mobile, make it a scrollable horizontal row */
       @media (max-width: 768px) {
@@ -84,15 +95,29 @@ export function getThingDetailsStyles(theme: GrafanaTheme2) {
       font-weight: 600;
     `,
     detailsContent: css`
-      flex-grow: 1;
+      flex: 1 1 0%;
+      min-height: 0; /* Link 3: The final boundary before the scrollable content */
+      min-width: 0;
+      
       background: ${surface};
       border: 1px solid ${border};
       border-radius: ${theme.shape.radius.default};
       padding: 24px;
-      overflow-y: auto;
+
+      margin
+      
+      /* This makes this specific div the scrolling frame */
+      overflow-y: auto; 
+      
+      /* If you want the content inside to be flexed, keep these, 
+        otherwise they can be removed */
       display: flex;
       flex-direction: column;
       gap: 16px;
+
+      & > div{
+        flex: 1 1 0%;
+      }
     `,
     dataCard: css`
       background: ${panelBg};
@@ -102,6 +127,10 @@ export function getThingDetailsStyles(theme: GrafanaTheme2) {
       display: flex;
       flex-direction: column;
       gap: 8px;
+      flex: 1 1 0;
+    `,
+    noFlex: css`
+      flex: none !important;
     `,
     dataHeader: css`
       font-size: 14px;
@@ -119,9 +148,12 @@ export function getThingDetailsStyles(theme: GrafanaTheme2) {
       font-family: monospace;
       font-size: 12px;
       color: ${textPrimary};
-      overflow-x: auto;
+      overflow: auto;
       white-space: pre-wrap;
       margin: 0;
+      min-height: 100px;
+      flex: 1 1 0;
+      height: calc(min(100%, 300px));
     `,
     badge: css`
       display: inline-block;
@@ -138,6 +170,11 @@ export function getThingDetailsStyles(theme: GrafanaTheme2) {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
       gap: 16px;
+      overflow: auto;
+
+      & > div {
+        align-self: start;
+      }
     `,
     eventPropertyBox: css`
       display: flex;
@@ -158,6 +195,15 @@ export function getThingDetailsStyles(theme: GrafanaTheme2) {
     valueHighlight: css`
       color: ${theme.colors.success.text};
       font-weight: bold;
+    `,
+    innerScroll: css`
+      display: flex;
+      flex-direction: column;
+      flex: 1 1 0%;
+      overflow-y: auto;
+      min-height: 0;
+      height: 100%;
+      gap: 16px;
     `
   };
 }

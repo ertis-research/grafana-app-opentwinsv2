@@ -15,20 +15,53 @@ import { thingNewFormPage } from 'pages/things/form/thingNewFormPage';
 import { machineLearningPage } from 'pages/MachineLearning/machineLearningPage';
 import { twinNewFormPage } from 'pages/twins/form/twinNewFormPage';
 import { aflowPage } from 'pages/aflow/aflowPage';
+import { connectionsPage } from 'pages/connections/list/connectionsListPage';
+import { connectionDetailsPage } from 'pages/connections/details/connectionDetailsPage';
+import { connectionNewPage } from 'pages/connections/form/connectionNewFormPage';
 // --- Layout Styles ---
 const getStyles = (theme: GrafanaTheme2) => ({
   appLayout: css`
     display: flex;
     flex-direction: column;
     height: 100%;
+    min-width: 0;
     width: 100%;
     background-color: ${theme.colors.background.primary};
+    flex: 1 1 0%;
+
+    & div:not(.page-initial, .page-initial *){
+      min-width: 0;
+    }
   `,
   sceneContainer: css`
-    flex-grow: 1;
+    flex: 1 1 0%;
+    min-height: 0;
+    min-width: 0;
+    display: flex;
+    height: 100%;
+    overflow: hidden;
     overflow-y: auto;
     position: relative;
   `,
+  appContainer: css`
+    display: flex;
+    min-height: 0;
+    height:100%;
+    position: relative;
+    overflow: hidden;
+    min-width: 0;
+
+    & div:not(.otv2-intial, .otv2-intial *){
+      display: flex !important;
+      flex: 1 1 0% !important;
+      min-height: 0 !important;
+      flex-direction: column;
+      min-width: 0 !important;
+      
+      /* Ensure they don't have their own overflow rules hiding things early */
+      // overflow: hidden; 
+    }
+  `
 });
 
 function getSceneApp() {
@@ -46,7 +79,11 @@ function getSceneApp() {
 
       twinsListPage,
       twinNewFormPage,
-      aflowPage
+      aflowPage,
+
+      connectionsPage,
+      connectionDetailsPage,
+      connectionNewPage
     ],
     urlSyncOptions: {
       updateUrlOnInit: true,
@@ -61,13 +98,15 @@ function AppWithScenes() {
   const basePath = `/a/${pluginJson.id}`;
 
   return (
-    <div className={styles.appLayout}>
-      {/* Custom Global Navbar */}
-      <AppHeader basePath={basePath} />
+    <div className={`${styles.appContainer} otv2-intial`}>
+      <div className={styles.appLayout}>
+        {/* Custom Global Navbar */}
+        <AppHeader basePath={basePath} />
 
-      {/* Scene Render Area */}
-      <div className={styles.sceneContainer}>
-        <scene.Component model={scene} />
+        {/* Scene Render Area */}
+        <div className={`${styles.sceneContainer} scene-initial`}>
+          <scene.Component model={scene} />
+        </div>
       </div>
     </div>
   );

@@ -5,7 +5,7 @@ import { PageLayoutType } from '@grafana/data';
 import { TwinsListScene } from './TwinsListScene';
 
 function getScene(): EmbeddedScene {
-    const scene = new TwinsListScene();
+    const scene = new TwinsListScene({});
 
     return new EmbeddedScene({
         body: new SceneFlexLayout({

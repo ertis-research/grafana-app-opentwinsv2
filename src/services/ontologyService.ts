@@ -1,25 +1,39 @@
 // src/services/OntologyService.ts
+import { ListItem, PaginatedList } from "pages/listsplitview/ListSplitScene";
 import { BaseApiClient } from "./baseClient";
 
-export interface OntologyListItem {
-  ontologyId: string;
+export interface ItemOntology extends ListItem{
   countThings: number;
   thingsOfOntology: any[];
 }
 
-export interface PaginatedOntologies {
-  items: OntologyListItem[];
-  totalCount: number;
-  currentPage: number;
-  pageSize: number;
-  totalPages: number;
+export interface PaginatedOntologies extends Omit<PaginatedList, 'items'>{
+  items: ItemOntology[];
 }
 
 const SERVICE_ID = '/twins';
 
 class OntologyService extends BaseApiClient {
-  getOntologies(params?: { page?: number; pageSize?: number; search?: string }) {
-    return this.get<PaginatedOntologies>(`${SERVICE_ID}/ontologies`, params);
+  getOntologies(params?: { page?: number; pageSize?: number; search?: string }, signal?: AbortSignal) {
+    return this.get<any>(`${SERVICE_ID}/ontologies`, params, undefined, signal)
+        .then((rawResponse) => {
+          
+          // Transform the items
+          const mappedItems: ItemOntology[] = rawResponse.items.map((apiItem: any) => {
+            const { ontologyId, ...rest } = apiItem; 
+            
+            return {
+              id: ontologyId, // Map to your frontend 'id'
+              ...rest
+            };
+          });
+  
+          // Return the new object, which resolves the Promise
+          return {
+            ...rawResponse,
+            items: mappedItems
+          };
+      });  
   }
 
   getOntologyById(id: string) {

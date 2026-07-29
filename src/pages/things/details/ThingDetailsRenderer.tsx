@@ -4,19 +4,37 @@ import {
 } from '@grafana/scenes';
 import { useStyles2, Spinner, Button } from '@grafana/ui';
 import { getThingDetailsStyles } from './thingDetails.styles';
- 
-import { OverviewTab } from './tabs/OverviewTab';
-import { PropertiesTab } from './tabs/PropertiesTab';
-import { RelationsTab } from './tabs/RelationsTab';
-import { ActionsTab } from './tabs/ActionsTab';
-import { EventsTab } from './tabs/EventsTab';
-import { SubscribedEventsTab } from './tabs/SubscribedEventsTab';
-import { RulesTab } from './tabs/RulesTab';
-import { RawJsonTab } from './tabs/RawJsonTab';
 import { ThingDetailsScene } from './ThingDetailsScene';
+import { TabElement } from '../../TabManager';
+import { TabKey } from "../../../constants";
 
-export const ThingDetailsSceneRenderer = ({ model }: SceneComponentProps<ThingDetailsScene>) => {
+export const ThingsDetailsSideTab = ({ model, tabId, tabLabel }: SceneComponentProps<ThingDetailsScene> & {tabId: TabKey} & {tabLabel: string}) => {
+  const styles = useStyles2(getThingDetailsStyles);
+  const {activeTab} = model.useState();
+  return (
+    <button 
+      className={`${styles.menuItem} ${activeTab === tabId ? styles.menuItemActive : ''}`}
+      onClick={() => model.setActiveTab(tabId)}
+    >
+      {tabLabel}
+    </button>
+  )
+}
+
+export const ThingsDetailsSideMenu = ({ model, tabs }: SceneComponentProps<ThingDetailsScene> & {tabs: TabElement[]}) => {
+  const styles = useStyles2(getThingDetailsStyles);
+  const {thing} = model.useState();
+
+  return (
+    <div className={styles.verticalMenu}>
+        {tabs.map((tabElement: TabElement) => (thing !== null && tabElement.condition(thing) && 
+        <ThingsDetailsSideTab key={tabElement.tabId.toString()} tabLabel={tabElement.label!} model ={model} tabId={tabElement.tabId}/>))}
+    </div>)
+}
+
+export const ThingDetailsSceneRenderer = ({ model, tabs }: SceneComponentProps<ThingDetailsScene> & {tabs: TabElement[]}) => {
   const { thing, thingState, isLoading, activeTab } = model.useState();
+  const state = model.useState();
   const styles = useStyles2(getThingDetailsStyles);
  
   // --- LOADING ---
@@ -46,7 +64,7 @@ export const ThingDetailsSceneRenderer = ({ model }: SceneComponentProps<ThingDe
   
     // --- MAIN VIEW WITH DATA ---
     return(
-      <div className = { styles.container } >
+      <div className = {`${ styles.container } page-initial`} >
         <div className={styles.headerBar}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
             <Button variant='secondary' fill='outline' size='md' onClick={model.handleBackToList}>
@@ -58,88 +76,15 @@ export const ThingDetailsSceneRenderer = ({ model }: SceneComponentProps<ThingDe
         </div>
   
         <div className={styles.detailsLayout}>
-          {/* Left Side: Vertical Menu */}
-          <div className={styles.verticalMenu}>
-            <button 
-              className={`${styles.menuItem} ${activeTab === 'overview' ? styles.menuItemActive : ''}`}
-              onClick={() => model.setActiveTab('overview')}
-            >
-              Overview
-            </button>
-            
-            {thing.properties && Object.keys(thing.properties).length > 0 && (
-              <button 
-                className={`${styles.menuItem} ${activeTab === 'properties' ? styles.menuItemActive : ''}`}
-                onClick={() => model.setActiveTab('properties')}
-              >
-                Properties
-              </button>
-            )}
-  
-            {thing.links && thing.links.length > 0 && (
-              <button 
-                className={`${styles.menuItem} ${activeTab === 'relations' ? styles.menuItemActive : ''}`}
-                onClick={() => model.setActiveTab('relations')}
-              >
-                Relations (Links)
-              </button>
-            )}
-  
-            {thing.actions && Object.keys(thing.actions).length > 0 && (
-              <button 
-                className={`${styles.menuItem} ${activeTab === 'actions' ? styles.menuItemActive : ''}`}
-                onClick={() => model.setActiveTab('actions')}
-              >
-                Actions
-              </button>
-            )}
-  
-            {thing.events && Object.keys(thing.events).length > 0 && (
-              <button 
-                className={`${styles.menuItem} ${activeTab === 'events' ? styles.menuItemActive : ''}`}
-                onClick={() => model.setActiveTab('events')}
-              >
-                Events
-              </button>
-            )}
-  
-            {thing['otv2:subscribedEvents'] && thing['otv2:subscribedEvents'].length > 0 && (
-              <button 
-                className={`${styles.menuItem} ${activeTab === 'subscribedEvents' ? styles.menuItemActive : ''}`}
-                onClick={() => model.setActiveTab('subscribedEvents')}
-              >
-                Subscribed events
-              </button>
-            )}
-  
-            {thing['otv2:rules'] && Object.keys(thing['otv2:rules']).length > 0 && (
-              <button 
-                className={`${styles.menuItem} ${activeTab === 'rules' ? styles.menuItemActive : ''}`}
-                onClick={() => model.setActiveTab('rules')}
-              >
-                Rules & Logic
-              </button>
-            )}
-  
-            <button 
-              className={`${styles.menuItem} ${activeTab === 'raw' ? styles.menuItemActive : ''}`}
-              onClick={() => model.setActiveTab('raw')}
-            >
-              Raw JSON
-            </button>
-          </div>
-  
-          {/* Right Side: Content Area Routing */}
-          <div className={styles.detailsContent}>
-            {activeTab === 'overview' && <OverviewTab thing={thing} thingState={thingState}/>}
-            {activeTab === 'properties' && <PropertiesTab thing={thing} thingState={thingState}/>}
-            {activeTab === 'relations' && <RelationsTab thing={thing}/>}
-            {activeTab === 'actions' && <ActionsTab thing={thing}/>}
-            {activeTab === 'events' && <EventsTab thing={thing}/>}
-            {activeTab === 'subscribedEvents' && <SubscribedEventsTab thing={thing}/>}
-            {activeTab === 'rules' && <RulesTab thing={thing}/>}
-            {activeTab === 'raw' && <RawJsonTab thing={thing}/>}
-          </div>
+        {/* Left Side: Vertical Menu */}
+        <ThingsDetailsSideMenu model={model} tabs={tabs}/>
+
+        {/* Right Side: Content Area Routing */}
+        <div className={styles.detailsContent}>
+          {tabs.map((TabElement) => (
+            activeTab === TabElement.tabId && TabElement.component(thing, thingState, state)
+          ))}
+        </div>
         </div>
       </div>
     );

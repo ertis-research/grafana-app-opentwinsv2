@@ -8,9 +8,27 @@ export enum ROUTES {
   Things = 'Things',
   Twins = 'Twins',
   MachineLearning = 'Machine-Learning',
+  Connections = 'Connections'
 }
 
 export const DATASOURCE_REF = {
   uid: 'gdev-testdata',
   type: 'testdata',
 };
+
+export const THING_TAB_KEYS = [
+  'overview', 
+  'properties', 
+  'relations', 
+  'actions', 
+  'events', 
+  'subscribedEvents', 
+  'rules', 
+  'raw'
+] as const;
+
+export const CONNECTION_TAB_KEYS = [
+  ...THING_TAB_KEYS, 'kubernetes'
+] as const;
+
+export type TabKey = string | number | symbol;

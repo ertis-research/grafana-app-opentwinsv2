@@ -1,144 +1,70 @@
-import { SceneObjectBase, SceneObjectState } from '@grafana/scenes';
-import { NodeChange, applyNodeChanges, Edge, Node } from 'reactflow';
+import { SceneComponentProps } from '@grafana/scenes';
 import { getAppEvents, locationService } from '@grafana/runtime';
 import { AppEvents } from '@grafana/data';
-import { JsonLdGraph } from 'types/jsonLd.types';
-import { findTargetNode, getExpandedGraph, highlightGraphSelection, parseOntologyGraph } from 'components/Graph/utils/ontologyParser';
-import { TwinsListSceneRenderer } from './TwinsListRenderer';
-import { ItemTwin, twinsService } from 'services/twinsService';
+import { twinsService } from 'services/twinsService';
 import pluginJson from 'plugin.json';
+import { ListSplitScene, ListSplitSceneState, PaginatedList } from 'pages/listsplitview/ListSplitScene';
 
-export interface TwinsListSceneState extends SceneObjectState {
-  // Pagination and Search State
-  twinsList: ItemTwin[];
-  page: number;
-  pageSize: number;
-  searchQuery: string;
-  hasMore: boolean;
-  loadingList: boolean;
+import React from 'react';
+import { TwinsListRenderer } from './TwinsListRenderer';
+import { GraphManager } from 'components/Graph/GraphManager';
+import { GraphScene } from 'components/Graph/GraphScene';
 
-  // Graph State
-  selectedTwinId: string | null;
-  selectedNodeId: string | null;
-  allNodes: Node[];
-  allEdges: Edge[];
-  nodes: Node[];
-  edges: Edge[];
+export interface TwinsListSceneState extends ListSplitSceneState {
 
-  // App Status State
-  loadingGraph: boolean;
-  error: string | null;
-  rawJsonLd: JsonLdGraph | null;
-  uploadingFile: boolean;
-  deletingTwin: boolean;
 }
 
-export class TwinsListScene extends SceneObjectBase<TwinsListSceneState> {
-  static Component = TwinsListSceneRenderer;
+export class TwinsListScene extends ListSplitScene {
 
-  constructor(initialState: Partial<TwinsListSceneState> = {}) {
-    super({
-      ...initialState,
-      twinsList: [],
-      page: 1,
-      pageSize: 20,
-      searchQuery: '',
-      hasMore: true,
-      loadingList: false,
+  private readonly GraphView: GraphScene;
 
-      selectedTwinId: null,
-      selectedNodeId: null,
-      allNodes: [],
-      allEdges: [],
-      nodes: [],
-      edges: [],
-
-      loadingGraph: false,
-      error: null,
-      rawJsonLd: null,
-      uploadingFile: false,
-      deletingTwin: false,
-    });
-
-    this.addActivationHandler(() => {
-      this.fetchTwins(true);
-    });
-  }
-
-  /**
-   * Fetches twins based on current pagination and search state.
-   * @param reset - If true, resets pagination to page 1 and clears current list.
-   */
-  async fetchTwins(reset = false) {
-    const { page, pageSize, searchQuery, twinsList: twinsList, loadingList, hasMore } = this.state;
-
-    if (loadingList || (!hasMore && !reset)) { return; }
-
-    const currentPage = reset ? 1 : page;
-    this.setState({ loadingList: true, error: null });
-
-    const appEvents = getAppEvents();
-
-    try {
-      const data = await twinsService.getTwins({
-        page: currentPage,
-        pageSize,
-        search: searchQuery
-      });
-
-      const newItems = data.items || [];
-      const isLastPage = newItems.length < pageSize;
-
-      this.setState({
-        twinsList: reset ? newItems : [...twinsList, ...newItems],
-        page: currentPage + 1,
-        hasMore: !isLastPage,
-        loadingList: false
-      });
-
-    } catch (err) {
-      this.setState({ loadingList: false, error: String(err) });
-      appEvents.publish({
-        type: AppEvents.alertError.name,
-        payload: ['Error loading twins list', String(err)],
-      });
-    }
-  }
-
-  /**
-   * Updates the search query and triggers a fresh fetch of the twins list.
-   */
-  setSearchQuery = (query: string) => {
-    this.setState({ searchQuery: query });
-    this.fetchTwins(true);
+  static override Component = ({model}: SceneComponentProps<any>) => {
+    const typedModel = model as TwinsListScene;
+    return <TwinsListRenderer model={typedModel} entity={'twin'} graphScene={typedModel.GraphView}/>
   };
+
+  private readonly GraphManager: GraphManager; 
+
+  constructor(initialState: Partial<TwinsListSceneState>){
+    super('twin', initialState);
+    this.GraphView = new GraphScene({});
+    this.GraphManager = new GraphManager(this.GraphView, this as unknown as ListSplitScene);
+    this.GraphView.setManager(this.GraphManager);
+  }
+
+  override fetchItems = async (params?: { page?: number; pageSize?: number; search?: string; }): Promise<PaginatedList> => {
+    return await twinsService.getTwins(params);
+  }
+
+  override loadItem = async (id: string) => await this.loadTwin(id);
+
+  override deleteSelected = async () => await this.deleteTwin();
 
   /**
    * Deletes the currently selected twin.
    */
   async deleteTwin() {
-    const { selectedTwinId: selectedTwinId } = this.state;
-    if (!selectedTwinId) { return; }
+    const { selected: selected } = this.state;
+    if (!selected) { return; }
 
-    this.setState({ deletingTwin: true, error: null });
+    this.setState({ deleting: true, error: null });
     const appEvents = getAppEvents();
     try {
-      await twinsService.deleteTwin(selectedTwinId);
+      await twinsService.deleteTwin(selected);
       this.setState({
-        deletingTwin: false,
-        selectedTwinId: null,
-        twinsList: this.state.twinsList.filter(o => o.thingId !== selectedTwinId),
-        nodes: [],
-        edges: [],
+        deleting: false,
+        selected: null,
+        list: this.state.list.filter(o => o.id !== selected),
         rawJsonLd: null
       });
+      this.GraphManager.emptyGraphElements();
       appEvents.publish({
         type: AppEvents.alertSuccess.name,
-        payload: ['Twin deleted', `ID: ${selectedTwinId}`],
+        payload: ['Twin deleted', `ID: ${selected}`],
       });
-      this.fetchTwins(true);
+      this.fetch(true);
     } catch (err) {
-      this.setState({ deletingTwin: false, error: 'Deletion Error: ' + String(err) });
+      this.setState({ deleting: false, error: 'Deletion Error: ' + String(err) });
       appEvents.publish({
         type: AppEvents.alertError.name,
         payload: ['Failed to delete twin', String(err)],
@@ -150,77 +76,12 @@ export class TwinsListScene extends SceneObjectBase<TwinsListSceneState> {
    * Loads a specific twin and parses it into a graph layout using the external parser.
    */
   async loadTwin(twinId: string) {
-    this.setState({
-      loadingGraph: true, error: null, nodes: [], edges: [], allNodes: [], allEdges: [],
-      selectedTwinId: twinId, selectedNodeId: null, rawJsonLd: null,
-    });
+    this.GraphManager.emptyGraphElements();
 
-    try {
-      const jsonld: any = await twinsService.getTwinByIdJsonLd(twinId);
+    const jsonld: any = await twinsService.getTwinByIdJsonLd(twinId);
 
-      const { allNodes, allEdges, initialNodes, initialEdges } = await parseOntologyGraph(jsonld);
-
-      this.setState({
-        allNodes,
-        allEdges,
-        nodes: initialNodes,
-        edges: initialEdges,
-        loadingGraph: false,
-        rawJsonLd: jsonld
-      });
-    } catch (err) {
-      this.setState({ loadingGraph: false, error: String(err) });
-    }
-  }
-
-  // Handle React Flow node changes
-  onNodesChange = (changes: NodeChange[]) => {
-    this.setState({ nodes: applyNodeChanges(changes, this.state.nodes) });
-  };
-
-  /**
-   * Selects a node, dims unrelated nodes, and highlights connected edges.
-   */
-  selectNode = (nodeId: string | null) => {
-    const { nodes, edges } = this.state;
-    const { nodes: highlightedNodes, edges: highlightedEdges } = highlightGraphSelection(nodeId, nodes, edges);
-
-    this.setState({ selectedNodeId: nodeId, edges: highlightedEdges, nodes: highlightedNodes });
-  };
-
-  /**
-   * Expands a node to reveal its hidden children.
-   */
-  async expandNode(nodeId: string) {
-    const { allNodes, allEdges, nodes } = this.state;
-    this.setState({ loadingGraph: true });
-
-    const result = await getExpandedGraph(nodeId, nodes, allNodes, allEdges);
-
-    if (result.hasChanges) {
-      this.setState({ nodes: result.nodes, edges: result.edges, loadingGraph: false });
-    } else {
-      this.setState({ nodes: result.nodes, loadingGraph: false });
-    }
-  }
-
-  /**
-   * Navigates to a specific node (used when clicking types/relations in the details pane).
-   * It expands the node if it's hidden and selects it.
-   */
-  async navigateToNode(nodeId: string) {
-    const targetNode = findTargetNode(nodeId, this.state.allNodes);
-
-    if (targetNode) {
-      const isRendered = this.state.nodes.some(n => n.id === targetNode.id);
-      if (!isRendered) {
-        const parentEdges = this.state.allEdges.filter(e => e.target === targetNode.id);
-        for (const edge of parentEdges) {
-          await this.expandNode(edge.source);
-        }
-      }
-      this.selectNode(targetNode.id);
-    }
+    await this.GraphManager.initializeGraphElementsFromJsonLd(jsonld);
+    return jsonld;
   }
 
   navigateToNew (e: React.MouseEvent<HTMLButtonElement>) {

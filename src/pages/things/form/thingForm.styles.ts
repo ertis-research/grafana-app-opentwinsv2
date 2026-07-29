@@ -38,11 +38,13 @@ export function getThingFormStyles(theme: GrafanaTheme2) {
       display: flex;
       flex-direction: column;
       gap: 16px;
+      flex: 1 1 0px;
     `,
     formGroup: css`
       display: flex;
       flex-direction: column;
       gap: 6px;
+      flex: 1 1 0;
     `,
     label: css`
       font-size: 13px;

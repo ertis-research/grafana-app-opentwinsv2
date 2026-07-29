@@ -13,7 +13,7 @@ export interface PaginatedThings {
 const SERVICE_ID = '/things';
 
 class ThingService extends BaseApiClient {
-  getThings(params?: { page?: number; pageSize?: number; search?: string }, signal?: AbortSignal) {
+  getThings(params?: { page?: number; pageSize?: number; search?: string; showConnections?: boolean }, signal?: AbortSignal) {
     return this.get<PaginatedThings>(`${SERVICE_ID}/things`, params, undefined, signal);
   }
 

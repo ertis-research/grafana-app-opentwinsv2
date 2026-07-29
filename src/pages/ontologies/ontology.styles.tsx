@@ -6,37 +6,10 @@ import { css } from '@emotion/css';
 // ---------------------------------------------------------------------------
 export function getStyles(theme: GrafanaTheme2) {
   const surface = theme.colors.background.secondary;
-  const panelBg = theme.colors.background.primary;
   const textPrimary = theme.colors.text.primary;
-  const textSecondary = theme.colors.text.secondary;
   const border = theme.colors.border.weak;
-  const hoverBg = theme.colors.action.hover;
-  const primaryMain = theme.colors.primary.main;
   
   return {
-    // === TWO COLUMN LAYOUT ===
-    wrapper: css`
-      display: grid;
-      grid-template-columns: 300px 1fr;
-      gap: 16px;
-      width: 100%;
-      height: 100%;
-      min-height: 700px;
-      
-      @media (max-width: 768px) {
-        grid-template-columns: 1fr;
-        display: flex;
-        flex-direction: column;
-      }
-    `,
-
-    // === LEFT COLUMN (SIDEBAR) ===
-    sidebar: css`
-      display: flex;
-      flex-direction: column;
-      gap: 16px;
-      height: 100%;
-    `,
     uploadCard: css`
       background: ${surface};
       border: 1px solid ${border};
@@ -45,16 +18,7 @@ export function getStyles(theme: GrafanaTheme2) {
       display: flex;
       flex-direction: column;
       gap: 12px;
-    `,
-    listCard: css`
-      background: ${surface};
-      border: 1px solid ${border};
-      border-radius: ${theme.shape.radius.default};
-      padding: 16px;
-      display: flex;
-      flex-direction: column;
-      flex-grow: 1;
-      overflow: hidden;
+      flex: 1 1 0px;
     `,
     cardTitle: css`
       margin: 0;
@@ -68,158 +32,6 @@ export function getStyles(theme: GrafanaTheme2) {
       display: flex;
       flex-direction: column;
       gap: 8px;
-    `,
-    scrollArea: css`
-      flex-grow: 1;
-      overflow-y: scroll;
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-      padding-right: 4px;
-      max-height: calc((40px + 4px) * 10); // Show max 12 items without scrolling
-    `,
-    listItem: css`
-      padding: 8px 12px;
-      height: 40px;
-      background: ${panelBg};
-      border: 1px solid ${border};
-      border-radius: ${theme.shape.radius.default};
-      cursor: pointer;
-      font-size: 13px;
-      color: ${textPrimary};
-      transition: background 0.2s, border-color 0.2s;
-      word-break: break-all;
-
-      &:hover { background: ${hoverBg}; }
-    `,
-    listItemSelected: css`
-      border-color: ${primaryMain};
-      background: ${theme.colors.primary.transparent};
-      font-weight: bold;
-    `,
-    loadingText: css`
-      font-size: 12px;
-      color: ${textSecondary};
-      text-align: center;
-      padding: 8px;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      gap: 8px;
-    `,
-
-    // === RIGHT COLUMN (GRAPH AREA) ===
-    graphColumn: css`
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-      height: 100%;
-    `,
-    graphHeader: css`
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      background: ${surface};
-      padding: 12px 16px;
-      border: 1px solid ${border};
-      border-radius: ${theme.shape.radius.default};
-    `,
-    graphTitle: css`
-      font-size: 14px;
-      font-weight: bold;
-      color: ${textPrimary};
-    `,
-    graphActions: css`
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    `,
-    canvasContainer: css`
-      position: relative;
-      flex-grow: 1;
-      background: ${surface};
-      border: 1px solid ${border};
-      border-radius: ${theme.shape.radius.default};
-      overflow: hidden;
-    `,
-
-    // === DETAILS PANEL ===
-    detailsPanel: css`
-      position: absolute;
-      top: 0; right: 0; bottom: 0;
-      width: 320px;
-      background: ${panelBg};
-      border-left: 1px solid ${border};
-      box-shadow: ${theme.shadows.z2};
-      z-index: 15;
-      display: flex;
-      flex-direction: column;
-      animation: slideIn 0.3s ease;
-      @keyframes slideIn { from { transform: translateX(100%); } to { transform: translateX(0); } }
-
-      @media (max-width: 768px) {
-        width: 100%;
-        border-left: none;
-      }
-    `,
-    detailsHeader: css`
-      display: flex; justify-content: space-between; align-items: center;
-      padding: 16px; border-bottom: 1px solid ${border}; background: ${surface};
-    `,
-    detailsTitle: css` margin: 0; font-size: 16px; color: ${textPrimary}; word-break: break-word; `,
-    detailsContent: css` padding: 16px; overflow-y: auto; flex-grow: 1; display: flex; flex-direction: column; gap: 16px; `,
-    sectionTitle: css`
-      font-size: 11px; text-transform: uppercase; font-weight: 700;
-      letter-spacing: 0.06em; color: ${textSecondary}; border-bottom: 1px solid ${border};
-      padding-bottom: 4px; margin-bottom: 8px;
-    `,
-    typeTags: css` display: flex; flex-wrap: wrap; gap: 6px; `,
-    tag: css`
-      padding: 2px 8px; border: 1px solid ${border}; border-radius: 12px;
-      font-size: 11px; background: ${surface}; color: ${textPrimary};
-    `,
-    interactiveTag: css`
-      cursor: pointer; transition: background 0.2s;
-      &:hover { background: ${hoverBg}; border-color: ${primaryMain} !important; }
-    `,
-    propertiesList: css` display: flex; flex-direction: column; gap: 8px; `,
-    propertyItem: css` display: flex; flex-direction: column; gap: 2px; `,
-    propertyKey: css` font-size: 11px; color: ${theme.colors.primary.text}; `,
-    propertyValue: css` font-size: 13px; color: ${textPrimary}; word-break: break-word; font-family: monospace; `,
-    relationsList: css` display: flex; flex-direction: column; gap: 8px; `,
-    relationItem: css`
-      display: flex; flex-direction: column; gap: 2px; background: ${surface}; padding: 8px;
-      border-radius: 6px; cursor: pointer; transition: background 0.2s, border-color 0.2s;
-      border: 1px solid transparent;
-      &:hover { background: ${hoverBg}; border-color: ${primaryMain}; }
-    `,
-    relationLabel: css` font-size: 10px; color: ${textSecondary}; text-transform: uppercase; `,
-    relationTarget: css` font-size: 13px; color: ${theme.colors.primary.text}; font-weight: 500; word-break: break-all; `,
-    emptyText: css` font-size: 12px; color: ${textSecondary}; font-style: italic; `,
-    
-    // JSON-LD Drawer
-    jsonLdPanel: css`
-      position: absolute; top: 0; left: 0; bottom: 0; width: 420px; max-width: 60%;
-      background: ${panelBg}; border-right: 1px solid ${border}; box-shadow: ${theme.shadows.z2};
-      z-index: 15; display: flex; flex-direction: column;
-
-      @media (max-width: 768px) {
-        width: 100%; max-width: 100%; border-right: none;
-      }
-    `,
-    jsonLdPanelHeader: css`
-      display: flex; align-items: center; justify-content: space-between;
-      padding: 12px 16px; border-bottom: 1px solid ${border}; background: ${surface};
-    `,
-    jsonLdPre: css`
-      flex-grow: 1; margin: 0; padding: 16px; overflow: auto;
-      font-family: monospace; font-size: 12px; line-height: 1.65; color: ${textPrimary};
-    `,
-    controls: css` position: absolute; bottom: 12px; left: 12px; background: ${panelBg}CC; padding: 4px 8px; border-radius: 4px; pointer-events: none; z-index: 10; border: 1px solid ${border}; `,
-    nodeCount: css` font-size: 11px; color: ${textSecondary}; font-family: monospace; `,
-    overlay: css` position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.5); z-index: 10; color: white; `,
-    error: css` position: absolute; top: 12px; left: 50%; transform: translateX(-50%); background: ${theme.colors.error.transparent}; border: 1px solid ${theme.colors.error.border}; color: ${theme.colors.error.text}; padding: 8px 16px; border-radius: ${theme.shape.radius.default}; z-index: 20; `,
-    emptyState: css` position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: ${textSecondary}; font-size: 14px; `,
-  };
+    `};
 }
 

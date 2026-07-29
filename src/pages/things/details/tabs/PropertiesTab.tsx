@@ -24,12 +24,13 @@ export const PropertiesTab: React.FC<{ thing: any, thingState: Record<string, an
   return (
     <>
       <h3>Properties</h3>
-      {Object.entries(thing.properties).map(([key, prop]: [string, any]) => {
+      <div className={styles.innerScroll}>
+        {Object.entries(thing.properties).map(([key, prop]: [string, any]) => {
         // Retrieve the current state object for this specific property key
         const currentState = thingState[key];
         
         return (
-          <div key={key} className={styles.dataCard}>
+          <div key={key} className={`${styles.dataCard} ${styles.noFlex}`}>
             <div className={styles.dataHeader}>
               {key} 
               {prop.readOnly && <span style={{ marginLeft: '8px', color: '#ff9830', fontSize: '11px' }}>(Read Only)</span>}
@@ -69,6 +70,7 @@ export const PropertiesTab: React.FC<{ thing: any, thingState: Record<string, an
           </div>
         );
       })}
+      </div>
     </>
   );
 };
