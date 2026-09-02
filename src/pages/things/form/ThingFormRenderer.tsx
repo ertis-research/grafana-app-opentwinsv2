@@ -1,15 +1,17 @@
-import React from 'react';
-import { TextArea, useStyles2, Spinner } from '@grafana/ui';
+import React, { useState } from 'react';
+import { useStyles2, Spinner } from '@grafana/ui';
 import { SceneComponentProps } from '@grafana/scenes';
 import { getThingFormStyles } from './thingForm.styles';
 import { ThingFormScene } from './ThingFormScene';
+import { TabElement } from 'pages/TabManager';
 
-export const ThingFormSceneRenderer = (entityName: string = "Thing") =>{
+export const ThingFormSceneRenderer = (entityName: string = "Thing", tabs: TabElement[]) =>{
   return  ({ model }: SceneComponentProps<ThingFormScene>) => {
   const styles = useStyles2(getThingFormStyles);
+  const [selectedTab, setSelectedTab] = useState(tabs[0].tabId);
   
   // Extraemos el estado que necesitamos del modelo
-  const { mode, jsonString, error, isLoading } = model.useState();
+  const { mode, isLoading } = model.useState();
 
   if (isLoading) {
     return (
@@ -20,35 +22,27 @@ export const ThingFormSceneRenderer = (entityName: string = "Thing") =>{
   }
 
   return (
-    <div className={styles.container}>
+    <div className={styles.container} style={{flexBasis: "100%"}}>
       <div className={styles.headerBar}>
         <h2>{mode === 'create' ? `Create New ${entityName}` : `Edit ${entityName}`}</h2>
         <button className={styles.secondaryBtn} onClick={model.handleBackToList}>&larr; Back to list</button>
       </div>
       
       <div className={styles.formContainer} style={{ maxWidth: '800px' }}>
-        <div className={styles.formGroup}>
-          <label className={styles.label}>Thing Description (JSON format)</label>
-          
-          {error && (
-            <div style={{ color: '#e02f44', backgroundColor: 'rgba(224, 47, 68, 0.1)', padding: '8px', borderRadius: '4px', fontSize: '13px', marginBottom: '8px' }}>
-              {error}
+        {/* TAB SELECTOR (IF ONLY 1 NOT SHOW) */}
+        {tabs.length >1 && 
+          (<div className={styles.selectorContainer}> 
+            {tabs.map((tab: TabElement) => 
+              (<div className={`${styles.selectorElement} ${selectedTab === tab.tabId ? styles.activeTab : ""}`} onClick={(e) => setSelectedTab(String(tab.tabId))}><span className={styles.selectorLabel}>{tab.label}</span></div>) )}
+          </div>)
+        }
+        <form className={styles.formGroup} onSubmit={(e) => {e.preventDefault(); model.handleSaveClick(selectedTab === "thingDescription");}}>
+            {tabs.map((tab: TabElement) => (selectedTab === tab.tabId && tab.component({id: "urn:prueba", title: "da"}, {}, model)))}
+            <div className={styles.buttonMenu}>
+              <button type="submit" className={styles.primaryBtn}>Save {entityName}</button>
+              <button className={styles.secondaryBtn} onClick={model.handleBackToList}>Cancel</button>
             </div>
-          )}
-          
-          <TextArea
-            value={jsonString}
-            onChange={(e) => model.setJsonString(e.currentTarget.value)}
-            rows={20}
-            invalid={!!error}
-            style={{ fontFamily: 'monospace', fontSize: '13px', flexGrow: '1' }}
-          />
-        </div>
-
-        <div style={{ display: 'flex', gap: '12px', marginTop: '16px' }}>
-          <button className={styles.primaryBtn} onClick={model.handleSaveClick}>Save {entityName}</button>
-          <button className={styles.secondaryBtn} onClick={model.handleBackToList}>Cancel</button>
-        </div>
+        </form>
       </div>
     </div>
   );

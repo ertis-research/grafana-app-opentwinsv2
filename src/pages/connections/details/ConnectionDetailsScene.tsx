@@ -6,6 +6,8 @@ import React from "react";
 import { connectionService } from "services/connectionService";
 import { thingService } from "services/thingService";
 import { ConfigMap, Log, Pod } from "types/k8s.types"
+import { getAppEvents } from "@grafana/runtime";
+import { BusEventWithPayload } from "@grafana/data";
 
 export interface ConnectionDetailsSceneState extends ThingDetailsSceneState{
     pod: Pod | null,
@@ -66,4 +68,45 @@ export class ConnectionDetailsScene extends ThingDetailsScene<ConnectionDetailsS
             });
         }
     }
+
+    
+
+    public static reloadPodInfo = async () => {
+        await new Promise<void>((resolve) => {
+            // Fire the event and pass 'resolve' as the callback
+            getAppEvents().publish(new ReloadEvent({
+                onComplete: resolve 
+            }));
+        });
+    }
+
+    public activate() {
+        super.activate();
+        
+        // The instance listens for a global event when it mounts
+        const appEvents = getAppEvents();
+        const sub = appEvents.subscribe(ReloadEvent, async (event) => {
+            const {thingId} = this.state;
+            
+            const [podInfo, podLogs] = await Promise.all([
+                connectionService.getConnectionPod(thingId),
+                connectionService.getConnectionLogs(thingId)
+            ])
+            this.setState({ pod: podInfo, logs: podLogs });
+
+            if (event.payload.onComplete) {
+                event.payload.onComplete(); 
+    }
+        });
+
+        return () => sub.unsubscribe();
+    }
+}
+
+export type ReloadPayload = {
+    onComplete?: () => void
+}
+
+export class ReloadEvent extends BusEventWithPayload<ReloadPayload> {
+    public static type = 'UPDATE_FORM_EVENT';
 }

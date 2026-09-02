@@ -1,10 +1,11 @@
 // import { useStyles2 } from "@grafana/ui";
 // import { getThingDetailsStyles } from "pages/things/details/thingDetails.styles";
 import { useStyles2 } from "@grafana/ui";
-import React from "react";
+import React, { useState } from "react";
 import { Container, ConfigMap, Log, Pod } from "types/k8s.types";
 import { getConnectionDetailsStyles, getLevelColor, getStatusStyle } from "../connectionDetails.styles";
 import { dateTime } from "@grafana/data";
+import { WoTThing } from "types/wot.types";
 
 export const PodInfoComponent = ({podInfo}: {podInfo: Pod | undefined} ) => {
 
@@ -194,12 +195,29 @@ export const LogsComponent = ({logs}: {logs: Log[] | undefined} ) => {
     </div>);
 }
 
-export const KubernetesTab: React.FC<{ thing: any, podInfo: Pod | undefined, podlogs: Log[] | undefined, configMapInfo: ConfigMap | undefined}> = ({ thing, podInfo, podlogs, configMapInfo }) => {
+export const KubernetesTab: React.FC<{ thing: WoTThing, podInfo: Pod | undefined, podlogs: Log[] | undefined, configMapInfo: ConfigMap | undefined, reloadFunction: (id: string) => void}> = ({ thing, podInfo, podlogs, configMapInfo, reloadFunction }) => {
     const styles = useStyles2(getConnectionDetailsStyles);
 
+    const [isLoading, setIsLoading] = useState(false);
+
+    const handleReload = async () => {
+      setIsLoading(true);
+      await reloadFunction(thing.id);
+      setIsLoading(false);
+    }
 
     return (<>
-        <h3>Kubernetes</h3>
+        <div className={styles.k8sHeader}>
+          <h3>Kubernetes</h3>
+          <button 
+            className={`${styles.reloadButton} ${isLoading ? styles.loading : ''}`}
+            onClick={(e) => {e.preventDefault(); handleReload();}}
+            disabled={isLoading}
+          >Reload pod info
+          <span className={`${isLoading ? styles.spinner : ''}`}
+                style={{marginLeft: "5px"}}
+          >↻</span></button>
+        </div>
         <div className={styles.innerScroll}>
               <ConfigInfoComponent configMap={configMapInfo}/>
               

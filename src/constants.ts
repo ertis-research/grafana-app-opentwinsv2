@@ -31,4 +31,12 @@ export const CONNECTION_TAB_KEYS = [
   ...THING_TAB_KEYS, 'kubernetes'
 ] as const;
 
+export const THING_FORM_TAB_KEYS = [
+  'thingDescription'
+] as const;
+
+export const CONNECTION_FORM_TAB_KEYS = [
+  ...THING_FORM_TAB_KEYS, 'kafka', 'mqtt'
+]
+
 export type TabKey = string | number | symbol;

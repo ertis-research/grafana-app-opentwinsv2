@@ -86,11 +86,11 @@ export const ThingNode: React.FC<NodeProps<ThingNodeData>> = ({ id, data }) => {
 
     {/* Node Body (Properties/Attributes) */}
     <div style={styles.propertyList}>
-      {Object.entries(data.properties).map(([key, propValue], idx) => {
+      {Object.entries(data.properties ?? []).map(([key, propValue], idx) => {
         const propertyState = data.state?.[key];
         const currentValue = propertyState?.value;
         const hasValue = currentValue !== undefined && currentValue !== null;
-        const isLast = idx === Object.keys(data.properties).length - 1;
+        const isLast = idx === Object.keys(data.properties ?? []).length - 1;
 
         return (
           <div key={key} style={{ ...styles.propertyRow, borderBottom: isLast ? 'none' : styles.propertyRow.borderBottom }}>
@@ -117,7 +117,7 @@ export const ThingNode: React.FC<NodeProps<ThingNodeData>> = ({ id, data }) => {
         );
       })}
 
-      {Object.keys(data.properties).length === 0 && (
+      {Object.keys(data.properties ?? []).length === 0 && (
         <div style={styles.noProperties}>
           No properties
         </div>

@@ -26,7 +26,7 @@ export const OverviewTab: React.FC<{ thing: any, thingState: Record<string, any>
     <>
       <h3>Overview</h3>
       {thing.description && (
-        <div className={styles.dataCard}>
+        <div className={styles.dataCard} style={{flex: "none"}}>
           <div className={styles.dataHeader}>Description</div>
           <p style={{ margin: 0 }}>{thing.description}</p>
         </div>

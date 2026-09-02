@@ -1,4 +1,4 @@
-import { css } from "@emotion/css";
+import { css, keyframes } from "@emotion/css";
 import { GrafanaTheme2 } from "@grafana/data";
 
 export const getConnectionDetailsStyles = (theme: GrafanaTheme2) => {
@@ -257,7 +257,7 @@ export const getConnectionDetailsStyles = (theme: GrafanaTheme2) => {
       logRow: css`
         display: grid;
         /* Only 4 columns now! The content area takes the rest of the space */
-        grid-template-columns: 15px 75px 50px 1fr;
+        grid-template-columns: auto 75px 50px 1fr;
         grid-template-areas: "index time level content";
         gap: ${theme.spacing(2)};
         padding: ${theme.spacing(1)};
@@ -335,9 +335,33 @@ export const getConnectionDetailsStyles = (theme: GrafanaTheme2) => {
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
+      `,
+      k8sHeader: css`
+        display: flex;
+        flex-direction: row;
+        justify-content: space-between;
+        flex: none !important;
+      `,
+      reloadButton: css`
+        height: 32px;
+        border: 1px solid ${theme.colors.border.medium};
+        border-radius: 4px;
+      `,
+      spinner: css`
+        display: inline-block;
+        animation: ${spin} 1s linear infinite;
+      `,
+      loading: css`
+        color: ${theme.colors.text.disabled};
+        cursor: not-allowed;
       `
     };
 }
+
+const spin = keyframes`
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+`;
 
 export const getLevelColor = (level: string, theme: GrafanaTheme2) => {
     switch (level.toLowerCase()) {

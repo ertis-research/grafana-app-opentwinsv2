@@ -17,7 +17,6 @@ export function getThingListStyles(theme: GrafanaTheme2) {
       flex-direction: column;
       gap: 16px;
       height: 100%;
-      min-height: 700px;
     `,
     headerBar: css`
       display: flex;
