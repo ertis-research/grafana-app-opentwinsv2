@@ -1,6 +1,6 @@
 import { WoTThing } from "types/wot.types";
 import React from "react";
-import { TabKey } from "../constants";
+import { TabKey } from "../app-constants";
 
 export class TabElement {
     public label: string | null;

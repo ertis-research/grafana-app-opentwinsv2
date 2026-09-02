@@ -2,7 +2,7 @@ import { thingService } from 'services/thingService';
 import { WoTThing } from 'types/wot.types';
 import { SceneComponentProps, SceneObjectBase, SceneObjectState } from '@grafana/scenes';
 import { ThingDetailsSceneRenderer } from './ThingDetailsRenderer';
-import { TabKey } from '../../../constants';
+import { TabKey } from '../../../app-constants';
 import { ThingTabsManager } from './ThingTabs';
 import React from 'react';
 

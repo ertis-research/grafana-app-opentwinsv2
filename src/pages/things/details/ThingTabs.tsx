@@ -1,4 +1,4 @@
-import { TabKey, THING_TAB_KEYS } from "../../../constants";
+import { TabKey, THING_TAB_KEYS } from "../../../app-constants";
 import { WoTThing } from "types/wot.types";
 import { ActionsTab } from "./tabs/ActionsTab";
 import { EventsTab } from "./tabs/EventsTab";

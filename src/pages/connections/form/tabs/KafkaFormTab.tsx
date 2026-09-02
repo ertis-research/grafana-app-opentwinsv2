@@ -1,8 +1,8 @@
-import React, { useEffect, useState } from "react"
+import React, { useState } from "react"
 import { ConnectionFormScene } from "../ConnectionFormScene"
 import { SceneComponentProps } from "@grafana/scenes"
 import { ConnectionBaseTab, IncrementableListInputComponent } from "./ConnectionBaseTab"
-import { Field, Input, styleMixins, useStyles2 } from "@grafana/ui"
+import { Field, Input, useStyles2 } from "@grafana/ui"
 import { getConnectionFormStyles } from "../connectionFormstyles"
 
 export const KafkaFormTab: React.FC<{model: any}> = ({model}: SceneComponentProps<ConnectionFormScene>) => {

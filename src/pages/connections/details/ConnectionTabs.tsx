@@ -1,5 +1,5 @@
 import { ThingTabComponents, ThingTabConditions, ThingTabLabels } from "pages/things/details/ThingTabs";
-import { CONNECTION_TAB_KEYS } from "../../../constants";
+import { CONNECTION_TAB_KEYS } from "../../../app-constants";
 import { WoTThing } from "types/wot.types";
 import { KubernetesTab } from "./tabs/KubernetesTab";
 import React from "react";

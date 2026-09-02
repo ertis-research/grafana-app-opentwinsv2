@@ -1,8 +1,8 @@
-import { TabKey, THING_FORM_TAB_KEYS } from "constants";
 import { TextFormTab } from "./tabs/ThingDescriptionFormTab";
 import React from "react";
 import { TabElement, TabManager } from "pages/TabManager";
 import { WoTThing } from "types/wot.types";
+import { TabKey, THING_FORM_TAB_KEYS } from "app-constants";
 
 export type ThingFormTabKey = TabKey & (typeof THING_FORM_TAB_KEYS[number])
 

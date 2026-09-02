@@ -2,7 +2,7 @@ import { EmbeddedScene, SceneAppPage, SceneFlexItem, SceneFlexLayout } from "@gr
 import { ConnectionFormScene } from "./ConnectionFormScene";
 import { prefixRoute } from "utils/utils.routing";
 import { PageLayoutType } from "@grafana/data";
-import { ROUTES } from "../../../constants";
+import { ROUTES } from "../../../app-constants";
 import { SceneMode } from "pages/things/form/ThingFormScene";
 
 function getScene(): EmbeddedScene {

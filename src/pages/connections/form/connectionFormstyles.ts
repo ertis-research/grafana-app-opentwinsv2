@@ -2,9 +2,7 @@ import { css } from "@emotion/css";
 import { GrafanaTheme2 } from "@grafana/data";
 
 export function getConnectionFormStyles(theme: GrafanaTheme2){
-    const textSecondary = theme.colors.text.secondary;
     const border = theme.colors.border.medium;
-    const bgSecondary = theme.colors.background.secondary;
     return {
         categoryHeader: css`
             border-bottom: 1px solid ${border};

@@ -2,7 +2,7 @@ import { SceneComponentProps } from "@grafana/scenes"
 import { ConnectionFormScene } from "../ConnectionFormScene"
 import React, { useState } from "react"
 import { ConnectionBaseTab, IncrementableListInputComponent } from "./ConnectionBaseTab"
-import { Combobox, Field, Input, Select, useStyles2 } from "@grafana/ui"
+import { Combobox, Field, Input, useStyles2 } from "@grafana/ui"
 import { getConnectionFormStyles } from "../connectionFormstyles"
 
 export const MQTTFormTab: React.FC<{model: any}> = ({model}: SceneComponentProps<ConnectionFormScene>) => {

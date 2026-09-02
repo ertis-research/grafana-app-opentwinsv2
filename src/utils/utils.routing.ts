@@ -1,4 +1,4 @@
-import { PLUGIN_BASE_URL } from '../constants';
+import { PLUGIN_BASE_URL } from '../app-constants';
 
 // Prefixes the route with the base URL of the plugin
 export function prefixRoute(route: string): string {

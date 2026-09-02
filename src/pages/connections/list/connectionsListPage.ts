@@ -1,7 +1,7 @@
 import { EmbeddedScene, SceneAppPage, SceneFlexItem, SceneFlexLayout } from "@grafana/scenes";
 import { ConnectionsListScene } from "./ConnectionsListScene";
 import { prefixRoute } from "utils/utils.routing";
-import { ROUTES } from "../../../constants";
+import { ROUTES } from "../../../app-constants";
 import { PageLayoutType } from "@grafana/data";
 
 function getScene(): EmbeddedScene {

@@ -1,6 +1,6 @@
 import { EmbeddedScene, SceneAppPage, SceneFlexItem, SceneFlexLayout } from '@grafana/scenes';
 import { prefixRoute } from 'utils/utils.routing';
-import { ROUTES } from '../../../constants';
+import { ROUTES } from '../../../app-constants';
 import { PageLayoutType } from '@grafana/data';
 import { SceneMode, ThingFormScene } from './ThingFormScene';
 

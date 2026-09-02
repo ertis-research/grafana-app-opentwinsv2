@@ -1,4 +1,4 @@
-import { CONNECTION_FORM_TAB_KEYS, TabKey } from "constants";
+import { CONNECTION_FORM_TAB_KEYS, TabKey } from "app-constants";
 import { WoTThing } from "types/wot.types";
 import { KafkaFormTab } from "./tabs/KafkaFormTab";
 import React from "react";

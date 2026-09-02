@@ -6,7 +6,7 @@ import { useStyles2, Spinner, Button } from '@grafana/ui';
 import { getThingDetailsStyles } from './thingDetails.styles';
 import { ThingDetailsScene } from './ThingDetailsScene';
 import { TabElement } from '../../TabManager';
-import { TabKey } from "../../../constants";
+import { TabKey } from "../../../app-constants";
 
 export const ThingsDetailsSideTab = ({ model, tabId, tabLabel }: SceneComponentProps<ThingDetailsScene> & {tabId: TabKey} & {tabLabel: string}) => {
   const styles = useStyles2(getThingDetailsStyles);
