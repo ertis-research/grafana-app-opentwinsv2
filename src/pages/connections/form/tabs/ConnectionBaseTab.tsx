@@ -138,23 +138,22 @@ export const ConnectionBaseTab: React.FC<{model: any, idPrefix: any, additionalF
                 "title": title,
             }
         if(isAuthEnabled)
-            model.restartFormState({...newForm, ...formFields, ...{"user": username, "password": password}})
+            model.restartFormState({...newForm, ...formFields, ...{"connectionUser": username, "connectionPwd": password}})
         else
             model.restartFormState({...newForm, ...formFields})
     }, [model, title, identifier, username, password, formFields])
 
     useEffect(() => {
         if(isAuthEnabled){
-            model.completeFormState({"user": username, "password": password})
+            model.completeFormState({"connectionUser": username, "connectionPwd": password})
         }else{
-            const newForm = Object.fromEntries(Object.entries(jsonForm).filter(([key, _]) => (key!=="user") && (key!=="password")))
+            const newForm = Object.fromEntries(Object.entries(jsonForm).filter(([key, _]) => (key!=="connectionUser") && (key!=="connectionPwd")))
             model.restartFormState(newForm);
         }
     }, [isAuthEnabled])
     
      return (<div>
         <h4 className={styles.categoryHeader}>General Information</h4>
-        <span>{JSON.stringify(jsonForm)}</span>
         {/* ID */}
         <Field
             label={"Identifier *"}
