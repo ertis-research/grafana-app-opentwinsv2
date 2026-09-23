@@ -10,6 +10,14 @@ export interface PaginatedThings {
   totalPages: number;
 }
 
+export interface StateWrapper {
+  meta: {
+    isUpdating: boolean,
+    lastUpdate: string
+  },
+  data: Record<string, any>
+}
+
 const SERVICE_ID = '/things';
 
 class ThingService extends BaseApiClient {

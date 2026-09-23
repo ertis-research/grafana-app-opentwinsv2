@@ -144,9 +144,9 @@ function protectNullValues(obj: any): any {
   return newObj;
 }
 
-export async function parseOntologyGraph(jsonldDoc: any, initialLoadSize = 40) {
+export async function parseOntologyGraph(jsonldDoc: any, initialLoadSize = 1000) {
   const safeJsonldDoc = protectNullValues(jsonldDoc);
-  const flattenedDoc = await jsonld.expand(safeJsonldDoc);
+  const flattenedDoc = await jsonld.expand(safeJsonldDoc, {keepFreeFloatingNodes: true});
   const rawNodes: JsonLdNode[] = (flattenedDoc as unknown) as JsonLdNode[];
   const allNodeIds = new Set(rawNodes.map((n) => n['@id']));
   console.log(`Parsed ${rawNodes.length} nodes from JSON-LD document.`);

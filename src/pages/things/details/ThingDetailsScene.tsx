@@ -1,4 +1,4 @@
-import { thingService } from 'services/thingService';
+import { StateWrapper, thingService } from 'services/thingService';
 import { WoTThing } from 'types/wot.types';
 import { SceneComponentProps, SceneObjectBase, SceneObjectState } from '@grafana/scenes';
 import { ThingDetailsSceneRenderer } from './ThingDetailsRenderer';
@@ -10,7 +10,7 @@ import React from 'react';
 export interface ThingDetailsSceneState extends SceneObjectState {
   thingId: string;
   thing: WoTThing | null;
-  thingState: Record<string, unknown>;
+  thingState: StateWrapper;
   isLoading: boolean;
   activeTab: TabKey;
 }

@@ -9,6 +9,7 @@ export function getThingDetailsStyles(theme: GrafanaTheme2) {
   const border = theme.colors.border.weak;
   const primaryMain = theme.colors.primary.main;
   const hoverBg = theme.colors.action.hover;
+  const textWarn = theme.colors.warning;
 
   return {
     container: css`
@@ -204,6 +205,22 @@ export function getThingDetailsStyles(theme: GrafanaTheme2) {
       min-height: 0;
       height: 100%;
       gap: 16px;
+    `,
+    propertiesHeader: css`
+      display: flex;
+      flex-direction: row;
+      justify-content: space-between;
+      flex: 0 !important;
+    `,
+    metadataWrapper: css`
+      display: flex:
+      flex-direction: row;
+      gap: 5px;
+      color: ${textSecondary};
+    `,
+    updatingWarning: css`
+      color: ${textWarn};
+      font-weight: bold;
     `
   };
 }

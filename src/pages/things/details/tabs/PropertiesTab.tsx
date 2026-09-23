@@ -1,8 +1,9 @@
 import { useStyles2 } from '@grafana/ui';
 import React from 'react';
 import { getThingDetailsStyles } from '../thingDetails.styles';
+import { StateWrapper } from 'services/thingService';
 
-export const PropertiesTab: React.FC<{ thing: any, thingState: Record<string, any>}> = ({ thing, thingState }) => {
+export const PropertiesTab: React.FC<{ thing: any, thingState: StateWrapper}> = ({ thing, thingState }) => {
   const styles = useStyles2(getThingDetailsStyles);
 
   const renderJsonBlock = (data: any) => (
@@ -23,11 +24,18 @@ export const PropertiesTab: React.FC<{ thing: any, thingState: Record<string, an
 
   return (
     <>
-      <h3>Properties</h3>
+      <div className={styles.propertiesHeader}>
+        <h3>Properties</h3>
+        {/* <button onClick={(e) => console.log(thingState)}>sadasd</button> */}
+        <span className={styles.metadataWrapper}>
+          {thingState.meta.isUpdating && <span className={styles.updatingWarning}>Thing is updating</span>}
+          <span>Last state fetch: {formatTimestamp(thingState.meta.lastUpdate)}</span>
+        </span>
+      </div>
       <div className={styles.innerScroll}>
         {Object.entries(thing.properties).map(([key, prop]: [string, any]) => {
         // Retrieve the current state object for this specific property key
-        const currentState = thingState[key];
+        const currentState = thingState.data[key];
         
         return (
           <div key={key} className={`${styles.dataCard} ${styles.noFlex}`}>

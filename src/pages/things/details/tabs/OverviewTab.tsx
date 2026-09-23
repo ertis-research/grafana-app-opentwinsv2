@@ -6,8 +6,9 @@ import { getThingDetailsStyles } from '../thingDetails.styles';
 import { useStyles2 } from '@grafana/ui';
 import { nodeTypes } from 'components/Graph/nodes/nodeTypes';
 import { parseThingDescription } from 'components/Graph/utils/wotParser';
+import { StateWrapper } from 'services/thingService';
 
-export const OverviewTab: React.FC<{ thing: any, thingState: Record<string, any> }> = ({ thing, thingState }) => {
+export const OverviewTab: React.FC<{ thing: any, thingState: StateWrapper }> = ({ thing, thingState }) => {
   // Generate nodes and edges based on the Thing and its links
   const styles = useStyles2(getThingDetailsStyles);
   //const theme = useTheme2()
@@ -17,7 +18,7 @@ export const OverviewTab: React.FC<{ thing: any, thingState: Record<string, any>
   const [edges, setEdges, onEdgesChange] = useEdgesState(initialEdges);
 
   useEffect(() => {
-    const { nodes: newNodes, edges: newEdges } = parseThingDescription(thing, thingState);
+    const { nodes: newNodes, edges: newEdges } = parseThingDescription(thing, thingState.data);
     setNodes(newNodes);
     setEdges(newEdges);
   }, [thing, thingState, setNodes, setEdges]);
