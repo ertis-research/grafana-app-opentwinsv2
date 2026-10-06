@@ -17,6 +17,7 @@ export interface ListSplitSceneState extends SceneObjectState {
     hasMore: boolean;
     loadingList: boolean;
     loadingView: boolean;
+    showingView: boolean;
     selected: string | null;
     error: string | null;
     rawJsonLd: JsonLdGraph | null;
@@ -60,6 +61,7 @@ export class ListSplitScene extends SceneObjectBase<ListSplitSceneState> {
             hasMore: true,
             loadingList: false,
             loadingView: false,
+            showingView: initialState.showingView ?? true,
             selected: null,
             error: null,
             rawJsonLd: null,

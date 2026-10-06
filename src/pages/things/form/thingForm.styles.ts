@@ -41,6 +41,7 @@ export function getThingFormStyles(theme: GrafanaTheme2) {
       flex-direction: column;
       gap: 16px;
       flex: 1 1 0px;
+      min-height: auto !important;
     `,
     formGroup: css`
       display: flex;

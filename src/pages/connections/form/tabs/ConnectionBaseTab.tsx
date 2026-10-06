@@ -6,7 +6,7 @@ import { getConnectionFormStyles } from "../connectionFormstyles"
 import { GrafanaTheme2 } from "@grafana/data"
 import { css } from "@emotion/css"
 
-export function IncrementableListInputComponent<T> ({value, setFunction, inputComponent, defaultNewElement, notEmpty = false} : {value: T[]} & {setFunction: (param: T[]) => void} & {inputComponent: (val: T, func: (e: React.FormEvent<HTMLInputElement>) => void) => React.JSX.Element} & {defaultNewElement: T} & {notEmpty?: boolean}): React.JSX.Element {
+export function IncrementableListInputComponent<T> ({value, setFunction, inputComponent, defaultNewElement, notEmpty = false}: {value: T[]} & {setFunction: (param: T[]) => void} & {inputComponent: (val: T, func: (e: React.FormEvent<HTMLInputElement>) => void) => React.JSX.Element} & {defaultNewElement: T} & {notEmpty?: boolean}): React.JSX.Element {
     const styles = useStyles2((theme: GrafanaTheme2) => {
         const textDisabled = theme.colors.text.disabled;
         const bgSecondary = theme.colors.background.secondary;
@@ -92,8 +92,7 @@ export function IncrementableListInputComponent<T> ({value, setFunction, inputCo
     })
 
     const removeFunction = (index: number) => {
-        if(notEmpty && value.length===1)
-            return;
+        if(notEmpty && value.length===1) { return };
         const aux = [...value];
         aux.splice(index, 1);
         setFunction(aux);
@@ -107,7 +106,7 @@ export function IncrementableListInputComponent<T> ({value, setFunction, inputCo
     }
     
     return (<div className={styles.wrapper}>
-        {value.map((val: T, index: number) => (<div className={styles.row}>
+        {value.map((val: T, index: number) => (<div key={index} className={styles.row}>
                 {inputComponent(val, (e: React.FormEvent<HTMLInputElement>) => {let aux = [...value]; aux[index] = e.currentTarget.value as unknown as T; setFunction(aux)})}
                 <button className={styles.minusButton} onClick={(e) => {e.preventDefault(); removeFunction(index);}} disabled={notEmpty && value.length === 1}/>
         </div>))}
@@ -115,7 +114,7 @@ export function IncrementableListInputComponent<T> ({value, setFunction, inputCo
     </div>);
 } 
 
-export const ConnectionBaseTab: React.FC<{model: any, idPrefix: any, additionalFields: any, formFields: any}> = ({model, idPrefix, additionalFields = {}, formFields = {}} : SceneComponentProps<ConnectionFormScene> & {idPrefix: string} & {additionalFields: Record<string, React.JSX.Element>} & {formFields: Record<string, any>}) => {
+export const ConnectionBaseTab: React.FC<{model: any, idPrefix: any, additionalFields: any, formFields: any}> = ({model, idPrefix, additionalFields = {}, formFields = {}}: SceneComponentProps<ConnectionFormScene> & {idPrefix: string} & {additionalFields: Record<string, React.JSX.Element>} & {formFields: Record<string, any>}) => {
     const styles = useStyles2(getConnectionFormStyles);
     const {jsonForm} = model.useState();
 
@@ -125,22 +124,15 @@ export const ConnectionBaseTab: React.FC<{model: any, idPrefix: any, additionalF
     const [username, setUsername] = useState("");
     const [password, setPassword] = useState("");
     
-    //TODO: General information (identifier*, status* (def: true), host URI*, authentication toggler*******, SSL toggler)
-    //TODO: Sources ??
-    //TODO: Targets ??
-    //TODO: Protocol specific fields -> recieve a component/list of components and index them
-
-    //TODO: Mapping to jsonString
-
     useEffect(() => {
         const newForm: Record<string, any> = {
                 "id": `${idPrefix}${identifier}`,
                 "title": title,
             }
         if(isAuthEnabled)
-            model.restartFormState({...newForm, ...formFields, ...{"connectionUser": username, "connectionPwd": password}})
+            {model.restartFormState({...newForm, ...formFields, ...{"connectionUser": username, "connectionPwd": password}})}
         else
-            model.restartFormState({...newForm, ...formFields})
+            {model.restartFormState({...newForm, ...formFields})}
     }, [model, title, identifier, username, password, formFields])
 
     useEffect(() => {

@@ -18,6 +18,7 @@ export function getStyles(theme: GrafanaTheme2) {
             width: 100%;
             height: 100%;
             min-height: 700px;
+            flex: 1 1 0;
             
             @media (max-width: 768px) {
             grid-template-columns: 1fr;
@@ -69,6 +70,7 @@ export function getStyles(theme: GrafanaTheme2) {
             color: ${textPrimary};
             transition: background 0.2s, border-color 0.2s;
             word-break: break-all;
+            min-height: auto !important;
     
             &:hover { background: ${hoverBg}; }
         `,
@@ -101,6 +103,16 @@ export function getStyles(theme: GrafanaTheme2) {
             padding: 12px 16px;
             border: 1px solid ${border};
             border-radius: ${theme.shape.radius.default};
+            flex-shrink: 0;
+            // max-height: 70%;
+        `,
+        fullgraphHeader: css`
+            flex-grow: 1;
+        `,
+        limited: css`
+            max-height: 70%;
+            height: min-content;
+            // height: calc(min(auto, 70%));
         `,
         graphTitle: css`
             font-size: 14px;

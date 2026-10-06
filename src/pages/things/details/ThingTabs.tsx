@@ -10,18 +10,19 @@ import { RulesTab } from "./tabs/RulesTab";
 import { SubscribedEventsTab } from "./tabs/SubscribedEventsTab";
 import React from "react";
 import { TabElement, TabManager } from "pages/TabManager";
+import { StateWrapper } from "services/thingService";
 
 export type ThingTabKey = TabKey & (typeof THING_TAB_KEYS[number])
 
-export const ThingTabComponents: Record<ThingTabKey, (thing: WoTThing, thingState: Record<string, any>, extendedState?: any) => React.JSX.Element> = {
-    overview: (thing: WoTThing, thingStates = {}, extendedState?: any) => <OverviewTab thing={thing} thingState={thingStates} />,
-    properties: (thing: WoTThing, thingStates = {}, extendedState?: any) => <PropertiesTab thing={thing} thingState={thingStates} />,
-    relations: (thing: WoTThing, thingStates = {}, extendedState?: any) => <RelationsTab thing={thing} />,
-    actions: (thing: WoTThing, thingStates = {}, extendedState?: any) => <ActionsTab thing={thing} />,
-    events: (thing: WoTThing, thingStates = {}, extendedState?: any) => <EventsTab thing={thing} />,
-    subscribedEvents: (thing: WoTThing, thingStates = {}, extendedState?: any) => <SubscribedEventsTab thing={thing} />,
-    rules: (thing: WoTThing, thingStates = {}, extendedState?: any) => <RulesTab thing={thing} />,
-    raw: (thing: WoTThing, thingStates = {}, extendedState?: any) => <RawJsonTab thing={thing} />
+export const ThingTabComponents: Record<ThingTabKey, (thing: WoTThing, thingState: StateWrapper, extendedState?: any) => React.JSX.Element> = {
+    overview: (thing: WoTThing, thingStates = {meta:{isUpdating: false, lastUpdate: ""}, data:{}}, extendedState?: any) => <OverviewTab thing={thing} thingState={thingStates} />,
+    properties: (thing: WoTThing, thingStates = {meta:{isUpdating: false, lastUpdate: ""}, data:{}}, extendedState?: any) => <PropertiesTab thing={thing} thingState={thingStates} />,
+    relations: (thing: WoTThing, thingStates = {meta:{isUpdating: false, lastUpdate: ""}, data:{}}, extendedState?: any) => <RelationsTab thing={thing} />,
+    actions: (thing: WoTThing, thingStates = {meta:{isUpdating: false, lastUpdate: ""}, data:{}}, extendedState?: any) => <ActionsTab thing={thing} />,
+    events: (thing: WoTThing, thingStates = {meta:{isUpdating: false, lastUpdate: ""}, data:{}}, extendedState?: any) => <EventsTab thing={thing} />,
+    subscribedEvents: (thing: WoTThing, thingStates = {meta:{isUpdating: false, lastUpdate: ""}, data:{}}, extendedState?: any) => <SubscribedEventsTab thing={thing} />,
+    rules: (thing: WoTThing, thingStates = {meta:{isUpdating: false, lastUpdate: ""}, data:{}}, extendedState?: any) => <RulesTab thing={thing} />,
+    raw: (thing: WoTThing, thingStates = {meta:{isUpdating: false, lastUpdate: ""}, data:{}}, extendedState?: any) => <RawJsonTab thing={thing} />
 };
 
 export const ThingTabConditions: Record<ThingTabKey, (thing: WoTThing) => boolean> = {

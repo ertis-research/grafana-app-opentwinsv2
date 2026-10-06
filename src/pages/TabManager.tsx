@@ -1,17 +1,18 @@
 import { WoTThing } from "types/wot.types";
 import React from "react";
 import { TabKey } from "../app-constants";
+import { StateWrapper } from "services/thingService";
 
 export class TabElement {
     public label: string | null;
     public tabId: TabKey;
-    public component: (thing: WoTThing, thingState: Record<string, any>, extendedState?: any) => React.JSX.Element;
+    public component: (thing: WoTThing, thingState: StateWrapper, extendedState?: any) => React.JSX.Element;
     public condition: (thing: WoTThing) => boolean;
 
     public constructor(
         lbl: string,
         id: TabKey, 
-        cmp: (thing: WoTThing, thingState: Record<string, any>) => React.JSX.Element, 
+        cmp: (thing: WoTThing, thingState: StateWrapper) => React.JSX.Element, 
         cond: (thing: WoTThing) => boolean){
         this.label = lbl;
         this.tabId = id;
@@ -24,12 +25,12 @@ export class TabManager{
 
     private labels: Record<TabKey, string>;
     private conditions: Record<TabKey, (thing: WoTThing) => boolean>;
-    private components: Record<TabKey, (thing: WoTThing, thingState: Record<string, any>, extendedState?: any) => React.JSX.Element>
+    private components: Record<TabKey, (thing: WoTThing, thingState: StateWrapper, extendedState?: any) => React.JSX.Element>
 
     public constructor(
         labels: Record<TabKey, string>, 
         conditions: Record<TabKey, (thing: WoTThing) => boolean>,
-        components: Record<TabKey, (thing: WoTThing, thingState: Record<string, any>, extendedState?: any) => React.JSX.Element>){
+        components: Record<TabKey, (thing: WoTThing, thingState: StateWrapper, extendedState?: any) => React.JSX.Element>){
         
         this.labels = labels;
         this.conditions = conditions;

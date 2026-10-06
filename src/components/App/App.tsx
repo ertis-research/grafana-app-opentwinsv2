@@ -18,6 +18,7 @@ import { aflowPage } from 'pages/aflow/aflowPage';
 import { connectionsPage } from 'pages/connections/list/connectionsListPage';
 import { connectionDetailsPage } from 'pages/connections/details/connectionDetailsPage';
 import { connectionNewPage } from 'pages/connections/form/connectionNewFormPage';
+import { sparqlPage } from 'pages/sparql/SPARQLPage';
 // --- Layout Styles ---
 const getStyles = (theme: GrafanaTheme2) => ({
   appLayout: css`
@@ -31,6 +32,7 @@ const getStyles = (theme: GrafanaTheme2) => ({
 
     & div:not(.page-initial, .page-initial *){
       min-width: 0;
+      min-height: 0;
     }
   `,
   sceneContainer: css`
@@ -83,7 +85,9 @@ function getSceneApp() {
 
       connectionsPage,
       connectionDetailsPage,
-      connectionNewPage
+      connectionNewPage,
+
+      sparqlPage
     ],
     urlSyncOptions: {
       updateUrlOnInit: true,

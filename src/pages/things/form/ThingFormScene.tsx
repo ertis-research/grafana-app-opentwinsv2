@@ -85,18 +85,18 @@ export class ThingFormScene extends SceneObjectBase<ThingFormSceneState> {
   };
 
   private getStringType = (value: any): string => {
-    if(value === undefined || value === null)
+    if(value === undefined || value === null){
       return "";
-    else if(Array.isArray(value))
+    }else if(Array.isArray(value)){
       return "array"
-    else 
+    }else {
       return (typeof value);
+    }
   }
 
   private turnFormIntoWOTThing = () => {
       const {jsonForm} = this.state;
       console.log(JSON.stringify(jsonForm))
-      console.log("a")
       const nonPropsFields = ["id", "title", "description"]
       const initialtd: Record<string, any> = {
         "id": jsonForm["id"],
@@ -104,12 +104,11 @@ export class ThingFormScene extends SceneObjectBase<ThingFormSceneState> {
         "description": jsonForm["description"],
         "@context": "https://www.w3.org/2022/wot/td/v1.1"
       }
-      console.log("b")
       const td = Object.fromEntries(Object.entries(initialtd).filter(([key, value]) => value))
       
-      if(!(td["id"] || td["title"]))
+      if(!(td["id"] || td["title"])){
         throw new Error('The identifier or the title of the Thing are missing from form data')
-      console.log("todo bien")
+      }
       const entries = Object.entries(jsonForm);
       const thing = td as WoTThing;
 
@@ -151,7 +150,7 @@ export class ThingFormScene extends SceneObjectBase<ThingFormSceneState> {
     }
   }
 
-  public handleSaveClick = async (fromText: boolean = true) => {
+  public handleSaveClick = async (fromText = true) => {
     this.setState({ error: null });
     const { jsonString } = this.state;
 

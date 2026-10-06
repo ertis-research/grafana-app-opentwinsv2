@@ -110,6 +110,13 @@ export class BaseApiClient {
             return result;
 
         } catch (error: any) {
+            const is204 = error.status === 204;
+            const isJsonParseError = error.message && error.message.includes('Unexpected end of JSON input');
+            const isTypeError = error.name === 'SyntaxError';
+            
+            if (is204 || isJsonParseError || isTypeError) {
+                return undefined as unknown as T;
+            }
             if (error?.name !== 'AbortError') {
                 console.error('[Upload Error]', error);
             }

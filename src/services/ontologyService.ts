@@ -53,6 +53,12 @@ class OntologyService extends BaseApiClient {
   deleteOntology(id: string) {
     return this.delete(`${SERVICE_ID}/ontologies/${encodeURIComponent(id)}`);
   }
+
+  postQueryOntology(id: string, query:string) {
+    const formData = new FormData();
+    formData.append('stringQuery', query);
+    return this.requestWithNativeFetch<any[] | undefined>('POST', `${SERVICE_ID}/ontologies/${encodeURIComponent(id)}/query`, formData)
+  }
 }
 
 export const ontologyService = new OntologyService();

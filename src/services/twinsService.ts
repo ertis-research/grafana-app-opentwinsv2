@@ -56,6 +56,12 @@ class TwinsService extends BaseApiClient {
   deleteTwin(id: string) {
     return this.delete(`${SERVICE_ID}/twins/${encodeURIComponent(id)}`);
   }
+
+  postQueryTwin(id: string, query:string) {
+    const formData = new FormData();
+    formData.append('stringQuery', query);
+    return this.requestWithNativeFetch("POST", `${SERVICE_ID}/twins/${encodeURIComponent(id)}/query`, formData)
+  }
 }
 
 export const twinsService = new TwinsService();

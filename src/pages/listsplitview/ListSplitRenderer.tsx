@@ -1,11 +1,10 @@
 import { SceneComponentProps } from "@grafana/scenes";
 import { ListItem, ListSplitScene } from "./ListSplitScene";
 import { Button, Icon, IconButton, Input, Spinner, useStyles2 } from "@grafana/ui";
-import { useEffect, useRef, useState } from "react";
-import React from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { getStyles } from "./listSplit.styles";
 
-export const ListSplitRenderer = ( {model, inputComponent, viewComponent, entityName}:  SceneComponentProps<ListSplitScene> & {inputComponent: React.JSX.Element} & {viewComponent: React.JSX.Element} & {entityName: string}) => {
+export const ListSplitRenderer = ( {model, inputComponent, viewComponent, headerComponent, entityName, showUnselectedMessage = true, loadingMessage = "Building Graph"}:  SceneComponentProps<ListSplitScene> & {inputComponent: React.JSX.Element} & {viewComponent: React.JSX.Element} & {entityName: string} & {headerComponent?: React.JSX.Element} & {showUnselectedMessage?: boolean} & {loadingMessage?: string}) => {
     const state = model.useState();
     const styles = useStyles2(getStyles);
 
@@ -48,6 +47,36 @@ export const ListSplitRenderer = ( {model, inputComponent, viewComponent, entity
             setTimeout(() => setJsonLdCopied(false), 2000);
         });
     };
+
+    const viewHeader = (
+        <>
+          <div className={styles.graphTitle}>
+            {state.selected ? `Viewing: ${state.selected}` : `No ${entityName} selected`}
+          </div>
+          <div className={styles.graphActions}>
+            <Button
+              variant={showJsonLd ? "primary" : "secondary"}
+              fill={showJsonLd ? "solid" : "outline"}
+              onClick={() => setShowJsonLd(!showJsonLd)}
+              disabled={!state.rawJsonLd}
+              icon="brackets-curly"
+            >
+              {showJsonLd ? 'Hide JSON-LD' : 'View JSON-LD'}
+            </Button>
+            <Button
+              variant="destructive"
+              icon={state.deleting ? "spinner" : "trash-alt"}
+              onClick={() => {
+                if (window.confirm(`Are you sure you want to delete this ${entityName}?`)) {
+                  model.delete();
+                }
+              }}
+              disabled={!state.selected || state.deleting}
+            >
+              {state.deleting ? 'Deleting...' : `Delete ${entityName}`}
+            </Button>
+          </div>
+        </>)
 
     return (
     <div className={styles.wrapper}>
@@ -121,51 +150,32 @@ export const ListSplitRenderer = ( {model, inputComponent, viewComponent, entity
       <div className={styles.graphColumn}>
 
         {/* Top Controls: JSON-LD & Delete */}
-        <div className={styles.graphHeader}>
-          <div className={styles.graphTitle}>
-            {state.selected ? `Viewing: ${state.selected}` : `No ${entityName} selected`}
+        {/* {headerComponent && (
+          <div className={styles.graphHeader}>
+            {viewHeader}
           </div>
-          <div className={styles.graphActions}>
-            <Button
-              variant={showJsonLd ? "primary" : "secondary"}
-              fill={showJsonLd ? "solid" : "outline"}
-              onClick={() => setShowJsonLd(!showJsonLd)}
-              disabled={!state.rawJsonLd}
-              icon="brackets-curly"
-            >
-              {showJsonLd ? 'Hide JSON-LD' : 'View JSON-LD'}
-            </Button>
-            <Button
-              variant="destructive"
-              icon={state.deleting ? "spinner" : "trash-alt"}
-              onClick={() => {
-                if (window.confirm(`Are you sure you want to delete this ${entityName}?`)) {
-                  model.delete();
-                }
-              }}
-              disabled={!state.selected || state.deleting}
-            >
-              {state.deleting ? 'Deleting...' : `Delete ${entityName}`}
-            </Button>
-          </div>
+        )} */}
+
+        <div className={`${styles.graphHeader} ${!state.showingView ? styles.fullgraphHeader : styles.limited}`}>
+            {headerComponent ?? viewHeader}
         </div>
 
         {/* The React Flow Canvas */}
-        <div className={styles.canvasContainer}>
+        {state.showingView && <div className={styles.canvasContainer}>
           {state.loadingView && (
             <div className={styles.overlay}>
               <Spinner size={32} />
-              <span style={{ marginLeft: '12px' }}>Building Graph…</span>
+              <span style={{ marginLeft: '12px' }}>{loadingMessage}</span>
             </div>
           )}
 
-          {!state.loadingView && !state.error && !state.selected && (
+          {showUnselectedMessage && !state.loadingView && !state.error && !state.selected && (
             <div className={styles.emptyState}>
               <p>Select a twin from the sidebar to explore its graph.</p>
             </div>
           )}
 
-          {!state.loadingView && state.selected && (viewComponent)}
+          {!state.loadingView && state.selected && state.showingView && (viewComponent)}
 
           {/* JSON-LD Drawer */}
           {showJsonLd && state.rawJsonLd && (
@@ -184,7 +194,7 @@ export const ListSplitRenderer = ( {model, inputComponent, viewComponent, entity
               </pre>
             </div>
           )}
-        </div>
+        </div>}
       </div>
     </div>
   );
