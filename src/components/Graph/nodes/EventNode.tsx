@@ -15,7 +15,7 @@ export const EventNode: React.FC<NodeProps<EventNodeData>> = ({ data }) => {
 
   return (
     <div style={styles.wrapper} className={styles.eventBorder}>
-      <Handle type="target" position={Position.Left} />
+      <Handle type="target" position={Position.Left} className={styles.handle}/>
 
       {/* Node Header con distinto color */}
       <div style={{ ...styles.headerBase, ...styles.eventHeader }}>
@@ -35,7 +35,7 @@ export const EventNode: React.FC<NodeProps<EventNodeData>> = ({ data }) => {
         </div>
       </div>
 
-      <Handle type="source" position={Position.Right} />
+      <Handle type="source" position={Position.Right} className={styles.handle}/>
     </div>
   );
 };

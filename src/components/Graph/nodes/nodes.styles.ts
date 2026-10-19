@@ -1,5 +1,10 @@
-import { css } from '@emotion/css';
+import { css, keyframes } from '@emotion/css';
 import { GrafanaTheme2 } from '@grafana/data';
+
+const fadeIn = keyframes({
+    from: { opacity: 0, transform: 'scale(0.85)' },
+    to: { opacity: 1, transform: 'scale(1)' },
+});
 
 export function getNodesStyles(theme: GrafanaTheme2) {
     return {
@@ -37,7 +42,7 @@ export function getNodesStyles(theme: GrafanaTheme2) {
             backgroundColor: '#5f5f5f',
         },
         eventHeader: {
-            backgroundColor: '#d97732', 
+            backgroundColor: '#d97732',
         },
         stereotype: {
             fontSize: '11px',
@@ -118,6 +123,7 @@ export function getNodesStyles(theme: GrafanaTheme2) {
             position: relative; /* Necesario para el expandButton absoluto */
             box-shadow: ${theme.shadows.z2};
             transition: all 0.3s ease;
+            animation: ${fadeIn} 300ms ease-out;
         `,
         ontologySelected: css`
             background: ${theme.colors.primary.transparent};
@@ -126,32 +132,50 @@ export function getNodesStyles(theme: GrafanaTheme2) {
             opacity: 0.4;
         `,
         handle: css`
-            background: ${theme.colors.border.strong} !important;
-            width: 8px !important;
-            height: 8px !important;
+            opacity: 0;
+            pointerEvents: none;
         `,
-        expandButton: css`
-            position: absolute;
-            right: -8px;
-            bottom: -8px;
-            background: ${theme.colors.background.secondary};
-            color: ${theme.colors.text.primary};
-            border: 1px solid ${theme.colors.border.weak};
-            border-radius: 50%;
-            width: 18px;
-            height: 18px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-weight: bold;
-            font-size: 12px;
-            cursor: pointer;
-            box-shadow: ${theme.shadows.z1};
-            &:hover {
-                background: ${theme.colors.action.hover} !important;
-                color: ${theme.colors.primary.main} !important;
-                border-color: ${theme.colors.primary.main};
-            }
-        `
+        nodeActions: css({
+            position: 'absolute',
+            right: -12,
+            bottom: -12,
+            display: 'flex',
+            gap: 4,
+            zIndex: 10,
+        }),
+        actionButton: css({
+            minWidth: 28,
+            height: 28,
+            padding: '0 8px',
+            borderRadius: 14,
+            border: `1px solid ${theme.colors.border.strong}`,
+            background: theme.colors.background.primary,
+            color: theme.colors.text.primary,
+            fontSize: 12,
+            fontWeight: 600,
+            cursor: 'pointer',
+            '&:hover': { background: theme.colors.background.secondary, borderColor: theme.colors.primary.border },
+        }),
+        nodeRoot: css({
+            position: 'relative',
+            '&:hover .hide-node-btn': { opacity: 1 },
+        }),
+        hideButton: css({
+            position: 'absolute',
+            top: -10,
+            right: -10,
+            width: 20,
+            height: 20,
+            padding: 0,
+            borderRadius: '50%',
+            border: `1px solid ${theme.colors.border.strong}`,
+            background: theme.colors.background.primary,
+            color: theme.colors.text.primary,
+            lineHeight: '18px',
+            cursor: 'pointer',
+            opacity: 0,
+            transition: 'opacity 0.15s',
+            zIndex: 10,
+        }),
     };
 }

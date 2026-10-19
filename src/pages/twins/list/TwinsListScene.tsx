@@ -78,7 +78,9 @@ export class TwinsListScene extends ListSplitScene {
   async loadTwin(twinId: string) {
     this.GraphManager.emptyGraphElements();
 
+    console.log('Loading twin with ID:', twinId);
     const jsonld: any = await twinsService.getTwinByIdJsonLd(twinId);
+    console.log('Loaded twin JSON-LD:', jsonld);
 
     await this.GraphManager.initializeGraphElementsFromJsonLd(jsonld);
     return jsonld;

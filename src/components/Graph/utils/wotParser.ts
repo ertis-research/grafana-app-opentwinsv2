@@ -1,6 +1,7 @@
 import { Node, Edge, MarkerType } from 'reactflow'; // or '@xyflow/react'
 import { WoTThing } from 'types/wot.types';
 import { NodeType } from '../nodes/nodeTypes';
+import { toFloatingEdges } from '../edges/FloatingEdge';
 
 /**
  * Generates React Flow elements where the central Thing acts as a UML class
@@ -9,11 +10,16 @@ import { NodeType } from '../nodes/nodeTypes';
 export function parseThingDescription(thing: WoTThing, thingState: Record<string, any>): { nodes: Node[], edges: Edge[] } {
     const nodes: Node[] = [];
     const edges: Edge[] = [];
+    
+    const nodeIds = new Set<string>();
+    const edgeIds = new Set<string>();
+    const addNode = (node: Node) => { if (!nodeIds.has(node.id)) { nodeIds.add(node.id); nodes.push(node); } };
+    const addEdge = (edge: Edge) => { if (!edgeIds.has(edge.id)) { edgeIds.add(edge.id); edges.push(edge); } };
 
     const mainNodeId = thing.id || 'main-thing';
 
     // 1. Create the Central Node (UML Style)
-    nodes.push({
+    addNode({
         id: mainNodeId,
         type: NodeType.THING, // We will map this type to a custom React component
         position: { x: 400, y: 100 },
@@ -34,14 +40,14 @@ export function parseThingDescription(thing: WoTThing, thingState: Record<string
         Object.entries(thing.events).forEach(([eventName, eventDef]) => {
             const eventNodeId = `evt_${eventName}`;
 
-            nodes.push({
+            addNode({
                 id: eventNodeId,
                 type: NodeType.EVENT, // Standard node
                 position: { x: 800, y: currentY },
                 data: { label: `${eventName}` },
             });
 
-            edges.push({
+            addEdge({
                 id: `edge_evt_${eventName}`,
                 source: mainNodeId,
                 target: eventNodeId,
@@ -56,30 +62,30 @@ export function parseThingDescription(thing: WoTThing, thingState: Record<string
     if (thing.links) {
         thing.links.forEach((link, index) => {
             console.log('Processing link:', link);
-            if(link['href'] && link['rel']) {
-            const thingName = link['href'].split('/').pop() || `LinkedThing_${index}`;
-            console.log(thingName);
-            const subNodeId = `sub_${thingName}`;
-            const linkName = link['rel'];
+            if (link['href'] && link['rel']) {
+                const thingName = link['href'].split('/').pop() || `LinkedThing_${index}`;
+                console.log(thingName);
+                const subNodeId = `sub_${thingName}`;
+                const linkName = link['rel'];
 
-            nodes.push({
-                id: subNodeId,
-                type: NodeType.THING, // Standard node
-                position: { x: 800, y: currentY },
-                data: { label: `${thingName}`, thingId: thingName, properties: {}, isExternal: true },
-            });
+                addNode({
+                    id: subNodeId,
+                    type: NodeType.THING, // Standard node
+                    position: { x: 800, y: currentY },
+                    data: { label: `${thingName}`, thingId: thingName, properties: {}, isExternal: true },
+                });
 
-            edges.push({
-                id: `edge_evt_${subNodeId}_${linkName}`,
-                source: mainNodeId,
-                target: subNodeId,
-                label: linkName,
-                markerEnd: { type: MarkerType.ArrowClosed, color: '#50b318' },
-                style: { stroke: '#50b318', strokeWidth: 2 },
-            });
+                addEdge({
+                    id: `edge_evt_${subNodeId}_${linkName}`,
+                    source: mainNodeId,
+                    target: subNodeId,
+                    label: linkName,
+                    markerEnd: { type: MarkerType.ArrowClosed, color: '#50b318' },
+                    style: { stroke: '#50b318', strokeWidth: 2 },
+                });
 
-            currentY += 80;
-        }   
+                currentY += 80;
+            }
         });
     }
 
@@ -90,7 +96,7 @@ export function parseThingDescription(thing: WoTThing, thingState: Record<string
             const subNodeId = `evt_${eventName}`;
 
             // Node for the Subscribed Event
-            nodes.push({
+            addNode({
                 id: subNodeId,
                 type: NodeType.EVENT,
                 position: { x: 800, y: currentY },
@@ -98,7 +104,7 @@ export function parseThingDescription(thing: WoTThing, thingState: Record<string
             });
 
             // Edge from Main Thing to Subscribed Event
-            edges.push({
+            addEdge({
                 id: `edge_sub_${index}`,
                 source: mainNodeId,
                 target: subNodeId,
@@ -114,7 +120,7 @@ export function parseThingDescription(thing: WoTThing, thingState: Record<string
 
                 // Create the External Thing node (if not already created by another event)
                 if (!nodes.find(n => n.id === sourceNodeId)) {
-                    nodes.push({
+                    addNode({
                         id: sourceNodeId,
                         type: NodeType.THING, //CAMBIA ESTO POR EL THING
                         position: { x: 1200, y: currentY },
@@ -129,7 +135,7 @@ export function parseThingDescription(thing: WoTThing, thingState: Record<string
                 }
 
                 // Edge from Subscribed Event to External Source Thing
-                edges.push({
+                addEdge({
                     id: `edge_source_${index}`,
                     source: subNodeId,
                     target: sourceNodeId,
@@ -143,5 +149,5 @@ export function parseThingDescription(thing: WoTThing, thingState: Record<string
         });
     }
 
-    return { nodes, edges };
+    return { nodes, edges: toFloatingEdges(edges) };
 }
