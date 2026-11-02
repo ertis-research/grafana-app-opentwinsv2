@@ -11,8 +11,8 @@ export const TextFormTab: React.FC<{ model: any }> = ({ model }: SceneComponentP
             style={{minHeight: "0",
                 height: '100%'
             }}
-            label="Thing Description (JSON format)"
-            children={<div>
+            label="Thing Description (JSON format)">
+            <div>
                 {error && (
                     <div style={{ color: '#e02f44', backgroundColor: 'rgba(224, 47, 68, 0.1)', padding: '8px', borderRadius: '4px', fontSize: '13px', marginBottom: '8px' }}>
                         {error}
@@ -26,7 +26,7 @@ export const TextFormTab: React.FC<{ model: any }> = ({ model }: SceneComponentP
                     invalid={!!error}
                     style={{ fontFamily: 'monospace', fontSize: '13px', flexGrow: '1', flexBasis: '0' }}
                 />
-            </div>}
-        />
+            </div>
+        </Field>
     </>)
 }

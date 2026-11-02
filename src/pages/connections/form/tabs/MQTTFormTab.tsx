@@ -14,7 +14,7 @@ export const MQTTFormTab: React.FC<{model: any}> = ({model}: SceneComponentProps
     const [urls, setUrls] = useState([{protocol: allowedProtocols[0], url: ""}])
     const [topics, setTopics] = useState(['']);
 
-    const updateProtocol = (val: {protocol: string, url:string}, newProtocol: string) => {
+    const updateProtocol = (val: {protocol: string, url: string}, newProtocol: string) => {
         setUrls((prevUrls) => 
             prevUrls.map((item) => 
                 item === val 
@@ -24,7 +24,7 @@ export const MQTTFormTab: React.FC<{model: any}> = ({model}: SceneComponentProps
         );
     }
 
-    const updateUrl = (val: {protocol: string, url:string}, newUrl: string) => {
+    const updateUrl = (val: {protocol: string, url: string}, newUrl: string) => {
         setUrls((prevUrls) => 
             prevUrls.map((item) => 
                 item === val 
@@ -47,8 +47,8 @@ export const MQTTFormTab: React.FC<{model: any}> = ({model}: SceneComponentProps
         "MQTT specific fields": <>
             <Field
                 label="Urls"
-                description="The list of MQTT broker endpoints"
-                children={<IncrementableListInputComponent<{protocol: string, url:string}>
+                description="The list of MQTT broker endpoints">
+                <IncrementableListInputComponent<{protocol: string, url: string}>
                     value={urls}
                     setFunction={setUrls}
                     inputComponent={(val, func) => (
@@ -70,13 +70,12 @@ export const MQTTFormTab: React.FC<{model: any}> = ({model}: SceneComponentProps
                         </div>)}
                     defaultNewElement={{protocol: allowedProtocols[0], url: ""}}
                     notEmpty={true}
-                />}
-            />
+                />
+            </Field>
             <Field
                 label="Topics"
-                description="The list of MQTT topics to get the messages from"
-                children={
-                    <IncrementableListInputComponent 
+                description="The list of MQTT topics to get the messages from">
+                    <IncrementableListInputComponent
                         value={topics} 
                         setFunction={setTopics} 
                         inputComponent={(val, func) => (
@@ -89,8 +88,7 @@ export const MQTTFormTab: React.FC<{model: any}> = ({model}: SceneComponentProps
                                 required/>
                         )} 
                         defaultNewElement="" notEmpty={true}/>
-                }
-            />
+            </Field>
         </>
     }} />)
 }

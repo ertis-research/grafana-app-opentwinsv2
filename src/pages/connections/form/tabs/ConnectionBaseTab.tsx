@@ -116,7 +116,6 @@ export function IncrementableListInputComponent<T> ({value, setFunction, inputCo
 
 export const ConnectionBaseTab: React.FC<{model: any, idPrefix: any, additionalFields: any, formFields: any}> = ({model, idPrefix, additionalFields = {}, formFields = {}}: SceneComponentProps<ConnectionFormScene> & {idPrefix: string} & {additionalFields: Record<string, React.JSX.Element>} & {formFields: Record<string, any>}) => {
     const styles = useStyles2(getConnectionFormStyles);
-    const {jsonForm} = model.useState();
 
     const [identifier, setIdentifier] = useState("");
     const [title, setTitle] = useState("New Connection")
@@ -124,6 +123,7 @@ export const ConnectionBaseTab: React.FC<{model: any, idPrefix: any, additionalF
     const [username, setUsername] = useState("");
     const [password, setPassword] = useState("");
     
+    // Rebuilds the whole form from local state, so toggling authentication also adds or drops the credentials
     useEffect(() => {
         const newForm: Record<string, any> = {
                 "id": `${idPrefix}${identifier}`,
@@ -133,24 +133,14 @@ export const ConnectionBaseTab: React.FC<{model: any, idPrefix: any, additionalF
             {model.restartFormState({...newForm, ...formFields, ...{"connectionUser": username, "connectionPwd": password}})}
         else
             {model.restartFormState({...newForm, ...formFields})}
-    }, [model, title, identifier, username, password, formFields])
+    }, [model, idPrefix, title, identifier, isAuthEnabled, username, password, formFields])
 
-    useEffect(() => {
-        if(isAuthEnabled){
-            model.completeFormState({"connectionUser": username, "connectionPwd": password})
-        }else{
-            const newForm = Object.fromEntries(Object.entries(jsonForm).filter(([key, _]) => (key!=="connectionUser") && (key!=="connectionPwd")))
-            model.restartFormState(newForm);
-        }
-    }, [isAuthEnabled])
-    
      return (<div>
         <h4 className={styles.categoryHeader}>General Information</h4>
         {/* ID */}
         <Field
             label={"Identifier *"}
-            description={"A unique identifier for the connection"} 
-            children={(
+            description={"A unique identifier for the connection"}>
             <Input
                 prefix={<span>{idPrefix}</span>}
                 value={identifier}
@@ -159,39 +149,35 @@ export const ConnectionBaseTab: React.FC<{model: any, idPrefix: any, additionalF
                 onInvalid={(e) => e.currentTarget.setCustomValidity("This field cannot be empty or just spaces.")}
                 onInput={(e) => e.currentTarget.setCustomValidity("")}
                 required
-            />)}/>
-        
+            />
+        </Field>
+
         {/* TITLE */}
         <Field
             label="Title"
-            description="The title of the connection"
-            children={(
-                <Input
-                    value={title}
-                    onChange={(e) => setTitle(e.currentTarget.value)}
-                />
-            )}
-        />
+            description="The title of the connection">
+            <Input
+                value={title}
+                onChange={(e) => setTitle(e.currentTarget.value)}
+            />
+        </Field>
 
         {/* AUTHENTICATION */}
         <Field
             label="Authentication"
-            description="Enable username and password authentication"
-            children={(<>
+            description="Enable username and password authentication">
+            <>
                 <Switch value={isAuthEnabled} onChange={(e) => setAuthEnabled(e.currentTarget.checked)} />
                 {isAuthEnabled && (<div className={styles.subMenuContainer}>
-                    <Field
-                        label="Username"
-                        children={(<Input value={username} onChange={(e) => setUsername(e.currentTarget.value)}/>)}
-                    />
-                    <Field
-                        label="Password"
-                        children={(<Input type="password" value={password} onChange={(e) => setPassword(e.currentTarget.value)}/>)}
-                    />
+                    <Field label="Username">
+                        <Input value={username} onChange={(e) => setUsername(e.currentTarget.value)}/>
+                    </Field>
+                    <Field label="Password">
+                        <Input type="password" value={password} onChange={(e) => setPassword(e.currentTarget.value)}/>
+                    </Field>
                 </div>)}
             </>
-            )}
-        />
+        </Field>
 
         {/* ADDITIONAL FIELDS */}
         

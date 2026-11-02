@@ -41,8 +41,8 @@ export class OntologyScene extends ListSplitScene {
   }
 
   /**
-  * Loads a specific ontology and parses it into a graph layout using the external parser.
-  */
+   * Loads a specific ontology and parses it into a graph layout using the external parser.
+   */
   async loadOntology(ontologyId: string, signal: AbortSignal) {
     this.GraphManager.emptyGraphElements();
     const jsonld: any = await ontologyService.getOntologyByIdJsonLd(ontologyId, signal);
@@ -85,8 +85,8 @@ export class OntologyScene extends ListSplitScene {
   }
 
   /**
- * Uploads a new TTL file and refreshes the ontology list.
- */
+   * Uploads a new TTL file and refreshes the ontology list.
+   */
   async uploadTTL(id: string, file: File) {
     this.setState({ uploading: true, error: null });
     const appEvents = getAppEvents();

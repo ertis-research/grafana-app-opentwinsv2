@@ -6,7 +6,7 @@ import { ThingFormScene } from './ThingFormScene';
 import { TabElement } from 'pages/TabManager';
 
 export const ThingFormSceneRenderer = (entityName = "Thing", tabs: TabElement[]) =>{
-  return  ({ model }: SceneComponentProps<ThingFormScene>) => {
+  const ThingFormRenderer = ({ model }: SceneComponentProps<ThingFormScene>) => {
   const styles = useStyles2(getThingFormStyles);
   const [selectedTab, setSelectedTab] = useState(tabs[0].tabId);
   
@@ -48,4 +48,5 @@ export const ThingFormSceneRenderer = (entityName = "Thing", tabs: TabElement[])
     </div>
   );
 };
+  return ThingFormRenderer;
 }

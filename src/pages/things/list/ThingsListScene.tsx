@@ -6,13 +6,18 @@ import { WoTThing } from 'types/wot.types';
 import { SceneObjectBase, SceneObjectState } from '@grafana/scenes';
 import { ThingListSceneRenderer } from './ThingsListRenderer';
 
-const PAGE_SIZE = 48;
+/** Approximate number of cards per page; the real page size is rounded up to whole grid rows. */
+const TARGET_PAGE_SIZE = 48;
+const REPAGINATE_DEBOUNCE_MS = 250;
 
 export interface ThingListSceneState extends SceneObjectState {
   things: WoTThing[];
   searchInput: string;
   showConnections: boolean;
   activeSearch: string;
+  /** Columns currently rendered by the cards grid; null until the grid has been measured. */
+  gridColumns: number | null;
+  pageSize: number;
   currentPage: number;
   totalPages: number;
   totalCount: number;
@@ -29,6 +34,7 @@ export class ThingListScene extends SceneObjectBase<ThingListSceneState> {
 
   private _abortController: AbortController | null = null;
   private _searchTimeoutId: ReturnType<typeof setTimeout> | null = null;
+  private _repaginateTimeoutId: ReturnType<typeof setTimeout> | null = null;
 
   public constructor() {
     super({
@@ -36,6 +42,8 @@ export class ThingListScene extends SceneObjectBase<ThingListSceneState> {
       searchInput: '',
       showConnections: false,
       activeSearch: '',
+      gridColumns: null,
+      pageSize: TARGET_PAGE_SIZE,
       currentPage: 1,
       totalPages: 1,
       totalCount: 0,
@@ -47,14 +55,53 @@ export class ThingListScene extends SceneObjectBase<ThingListSceneState> {
     });
 
     this.addActivationHandler(() => {
-      this.fetchThings(this.state.currentPage, this.state.activeSearch, this.state.showConnections);
+      // On first activation the page size is unknown until the grid is measured, so setGridColumns does the first fetch
+      if (this.state.gridColumns !== null) {
+        this.fetchThings(this.state.currentPage, this.state.activeSearch, this.state.showConnections);
+      }
       return () => {
         if (this._searchTimeoutId) {
           clearTimeout(this._searchTimeoutId);
         }
+        if (this._repaginateTimeoutId) {
+          clearTimeout(this._repaginateTimeoutId);
+        }
       };
     });
   }
+
+  /**
+   * Adapts the page size to the number of grid columns so every page (except the last) ends in a full row.
+   * Called by the renderer whenever the grid is resized.
+   */
+  public setGridColumns = (columns: number) => {
+    const { gridColumns, pageSize, currentPage, activeSearch, showConnections } = this.state;
+    if (columns === gridColumns) { return; }
+
+    const isFirstMeasurement = gridColumns === null;
+    const newPageSize = columns * Math.ceil(TARGET_PAGE_SIZE / columns);
+
+    if (newPageSize === pageSize && !isFirstMeasurement) {
+      this.setState({ gridColumns: columns });
+      return;
+    }
+
+    // Keep the first card of the current page visible after repaginating
+    const newPage = Math.floor(((currentPage - 1) * pageSize) / newPageSize) + 1;
+    this.setState({ gridColumns: columns, pageSize: newPageSize, currentPage: newPage, lastSelectedIndex: null });
+
+    if (this._repaginateTimeoutId) {
+      clearTimeout(this._repaginateTimeoutId);
+    }
+    if (isFirstMeasurement) {
+      this.fetchThings(newPage, activeSearch, showConnections);
+      return;
+    }
+    // Debounced so dragging the window edge does not fire a request per column change
+    this._repaginateTimeoutId = setTimeout(() => {
+      this.fetchThings(this.state.currentPage, this.state.activeSearch, this.state.showConnections);
+    }, REPAGINATE_DEBOUNCE_MS);
+  };
 
   // --- DATA FETCHING ---
   public fetchThings = (pageToFetch: number, searchQuery: string, showConnections: boolean) => {
@@ -66,7 +113,7 @@ export class ThingListScene extends SceneObjectBase<ThingListSceneState> {
 
     this._abortController = new AbortController();
 
-    thingService.getThings({ page: pageToFetch, pageSize: PAGE_SIZE, search: searchQuery, showConnections: showConnections }, this._abortController.signal)
+    thingService.getThings({ page: pageToFetch, pageSize: this.state.pageSize, search: searchQuery, showConnections: showConnections }, this._abortController.signal)
       .then((data) => {
         if (!this.isActive) { return; }
         this.setState({
@@ -113,7 +160,7 @@ export class ThingListScene extends SceneObjectBase<ThingListSceneState> {
   public setShowConnectionInput = (input: boolean) => {
      const { currentPage, activeSearch, showConnections } = this.state;
      if(showConnections === input)
-        return;
+        {return;}
     this.setState({showConnections : input });
     this.fetchThings(currentPage, activeSearch, input)
   }

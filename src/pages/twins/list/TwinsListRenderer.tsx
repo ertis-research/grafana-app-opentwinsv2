@@ -5,7 +5,7 @@ import { ListSplitRenderer } from "pages/listsplitview/ListSplitRenderer";
 import { ListSplitScene } from "pages/listsplitview/ListSplitScene";
 import React from "react";
 
-const TwinInput = (onClickFunc: (e:React.MouseEvent<HTMLButtonElement>)=>void) =>(<Button
+const TwinInput = (onClickFunc: (e: React.MouseEvent<HTMLButtonElement>) => void) =>(<Button
         onClick={(e) => {onClickFunc(e)}}
         variant="primary"
         style={{height:'100%', width:'100%'}}

@@ -1,11 +1,11 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { useStyles2, Button, Input, Modal, Icon, Checkbox } from '@grafana/ui';
 import { SceneComponentProps } from '@grafana/scenes';
 import { ThingListScene } from './ThingsListScene';
 import { getThingListStyles } from './thingsList.styles';
 
-export const ThingListSceneRenderer = (entityName: string = "Thing", selectionAllowed: boolean = false) => {
-return ({ model }: SceneComponentProps<ThingListScene>) => {
+export const ThingListSceneRenderer = (entityName = "Thing", selectionAllowed = false) => {
+const ThingListRenderer = ({ model }: SceneComponentProps<ThingListScene>) => {
   const styles = useStyles2(getThingListStyles);
 
   // Extraemos todo el estado desde el modelo
@@ -23,6 +23,19 @@ return ({ model }: SceneComponentProps<ThingListScene>) => {
   } = model.useState();
 
   const isAllSelected = things.length > 0 && selectedThings.size === things.length;
+
+  const gridRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const grid = gridRef.current;
+    if (!grid) { return; }
+    // Columns come from the CSS auto-fill layout, so read them back instead of duplicating card widths in JS
+    const observer = new ResizeObserver(() => {
+      const columns = getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length;
+      if (columns > 0) { model.setGridColumns(columns); }
+    });
+    observer.observe(grid);
+    return () => observer.disconnect();
+  }, [model]);
 
   return (
     <div className={styles.container}>
@@ -91,7 +104,7 @@ return ({ model }: SceneComponentProps<ThingListScene>) => {
       </div>
 
       {/* CARDS GRID */}
-      <div className={styles.grid}>
+      <div ref={gridRef} className={styles.grid}>
         {things.map((thing, index) => {
           const isSelected = selectedThings.has(thing.id);
 
@@ -182,5 +195,6 @@ return ({ model }: SceneComponentProps<ThingListScene>) => {
         </Modal.ButtonRow>
       </Modal>
     </div>
-  );}
+  );};
+return ThingListRenderer;
 };

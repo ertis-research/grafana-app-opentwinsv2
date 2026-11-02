@@ -4,8 +4,6 @@ import { AppEvents } from '@grafana/data';
 import { ThingListScene } from "pages/things/list/ThingsListScene";
 import { ConnectionsListSceneRenderer } from "./ConnectionsListRenderer";
 
-const PAGE_SIZE = 48;
-
 export class ConnectionsListScene extends ThingListScene {
 
     public static override Component = ConnectionsListSceneRenderer;
@@ -19,7 +17,7 @@ export class ConnectionsListScene extends ThingListScene {
         
         connectionService.getConnections({
             page: pageToFetch,
-            pageSize: PAGE_SIZE,
+            pageSize: this.state.pageSize,
             search: searchQuery
         }).then((data) => {
             if(!this.isActive) { return; }

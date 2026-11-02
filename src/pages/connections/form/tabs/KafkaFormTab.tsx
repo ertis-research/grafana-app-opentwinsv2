@@ -21,7 +21,7 @@ export const KafkaFormTab: React.FC<{model: any}> = ({model}: SceneComponentProp
         "consumer_group": consumerGroup
     };
 
-    const updateAddress = (val: {address: string, port:number}, newAddress: string) => {
+    const updateAddress = (val: {address: string, port: number}, newAddress: string) => {
         setAddresses((prevAddress) => 
             prevAddress.map((item) => 
                 item === val 
@@ -31,7 +31,7 @@ export const KafkaFormTab: React.FC<{model: any}> = ({model}: SceneComponentProp
         );
     }
 
-    const updatePort = (val: {address: string, port:number}, newPort: number) => {
+    const updatePort = (val: {address: string, port: number}, newPort: number) => {
         setAddresses((prevAddress) => 
             prevAddress.map((item) => 
                 item === val 
@@ -45,9 +45,8 @@ export const KafkaFormTab: React.FC<{model: any}> = ({model}: SceneComponentProp
         "Kafka specific fields": <> 
             <Field
                 label="Addresses"
-                description="The list of addresses of input Kafka brokers"
-                children={
-                    <IncrementableListInputComponent 
+                description="The list of addresses of input Kafka brokers">
+                    <IncrementableListInputComponent
                         value={addresses} 
                         setFunction={setAddresses} 
                         inputComponent={(val, func) => (
@@ -78,13 +77,11 @@ export const KafkaFormTab: React.FC<{model: any}> = ({model}: SceneComponentProp
                             )} 
                         defaultNewElement={{address: "", port: 9092}}
                         notEmpty={true}/>
-                }
-            />
+            </Field>
             <Field
                 label="Topics"
-                description="The list of Kafka topics to get the messages from"
-                children={
-                    <IncrementableListInputComponent 
+                description="The list of Kafka topics to get the messages from">
+                    <IncrementableListInputComponent
                         value={topics} 
                         setFunction={setTopics}
                         inputComponent={(val, func) => (
@@ -96,15 +93,13 @@ export const KafkaFormTab: React.FC<{model: any}> = ({model}: SceneComponentProp
                                 onInvalid={(e) => e.currentTarget.setCustomValidity("This field cannot be empty or just spaces.")}
                                 onInput={(e) => e.currentTarget.setCustomValidity("")}
                                 required/>)} 
-                            defaultNewElement="" 
+                            defaultNewElement=""
                             notEmpty={true}/>
-                }
-            />
+            </Field>
             <Field
                 label="Consumer group"
-                description="The consumer group identifier"
-                children={
-                    <Input 
+                description="The consumer group identifier">
+                    <Input
                         value={consumerGroup} 
                         onChange={(e) => setConsumerGroup(e.currentTarget.value)} 
                         maxLength={249}
@@ -112,8 +107,7 @@ export const KafkaFormTab: React.FC<{model: any}> = ({model}: SceneComponentProp
                         onInvalid={(e) => e.currentTarget.setCustomValidity("This field cannot be empty or just spaces.")}
                         onInput={(e) => e.currentTarget.setCustomValidity("")}
                         required/>
-                }
-            />
+            </Field>
         </>}
     }/>)
 }
