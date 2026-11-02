@@ -281,6 +281,7 @@ export async function parseOntologyGraph(jsonldDoc: any, maxInitialRoots = 30) {
   const rawNodes: JsonLdNode[] = (flattenedDoc as unknown) as JsonLdNode[];
   const allNodeIds = new Set(rawNodes.map((n) => n['@id']));
   const allEdges: Edge[] = [];
+  const edgeIds = new Set<string>();
   const childTargets = new Map<string, Set<string>>();            // NUEVO (sustituye a hasChildrenMap)
   const hasParent = new Set<string>();
 
@@ -292,7 +293,11 @@ export async function parseOntologyGraph(jsonldDoc: any, maxInitialRoots = 30) {
     if (!n['@id']) { continue; }
     for (const { predicate, target } of edgesFromNode(n)) {
       if (allNodeIds.has(target)) {
-        const edgeId = `${n['@id']}-${target}-${predicate}`;
+        // React Flow usa el id como key: si se repite, React deja aristas huérfanas en el DOM al quitarlas.
+        // Los IRIs llevan guiones (un separador '-' sería ambiguo) y expand no elimina valores repetidos.
+        const edgeId = JSON.stringify([n['@id'], predicate, target]);
+        if (edgeIds.has(edgeId)) { continue; }
+        edgeIds.add(edgeId);
 
         // carriles y aristas bidireccionales se resuelven al pintar (toDisplayEdges)
         allEdges.push({
