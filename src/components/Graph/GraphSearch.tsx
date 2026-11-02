@@ -1,4 +1,4 @@
-import React, { useCallback } from 'react';
+import React, { useCallback, useState } from 'react';
 import { useReactFlow } from 'reactflow';
 import { SelectableValue } from '@grafana/data';
 import { AsyncSelect } from '@grafana/ui';
@@ -8,6 +8,15 @@ import { searchNodes } from './utils/graphIndex';
 
 export const GraphSearch = ({ model }: { model: GraphScene }) => {
   const { getNode, setCenter, getZoom } = useReactFlow();
+  const { selectedNodeId } = model.useState();
+  const [inputValue, setInputValue] = useState('');
+  const [prevSelected, setPrevSelected] = useState(selectedNodeId);
+
+  // el texto se mantiene mientras el panel de detalles esté abierto y se borra al cerrarlo
+  if (prevSelected !== selectedNodeId) {
+    setPrevSelected(selectedNodeId);
+    if (!selectedNodeId) { setInputValue(''); }
+  }
 
   const loadOptions = useCallback(async (query: string): Promise<Array<SelectableValue<string>>> => {
     const index = model.getIndex();
@@ -34,6 +43,8 @@ export const GraphSearch = ({ model }: { model: GraphScene }) => {
     <AsyncSelect
       width={32}
       value={null}                       // se comporta como buscador: tras elegir, se vacía
+      inputValue={inputValue}
+      onInputChange={(value, { action }) => { if (action === 'input-change') { setInputValue(value); } }}
       defaultOptions
       loadOptions={loadOptions}
       onChange={onSelect}

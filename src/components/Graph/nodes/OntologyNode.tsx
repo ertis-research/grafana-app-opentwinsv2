@@ -1,5 +1,5 @@
-import { useStyles2 } from "@grafana/ui";
-import React, { useContext } from "react";
+import { ClickOutsideWrapper, Menu, useStyles2 } from "@grafana/ui";
+import React, { useContext, useState } from "react";
 import { Handle, NodeProps, Position } from "reactflow";
 import { getNodesStyles } from "./nodes.styles";
 import { GraphActionsContext } from "../graph.context";
@@ -21,8 +21,19 @@ export interface OntologyNodeData {
 export const OntologyNode: React.FC<NodeProps<OntologyNodeData>> = ({ id, data, selected }) => {
   const styles = useStyles2(getNodesStyles);
   const nodeColor = data.color || '#999';
-  const { onExpand, onCollapse, onHide, collapsible } = useContext(GraphActionsContext);
+  const { onExpand, onCollapse, onHide, collapsible, getHiddenByPredicate, hiddenPredicates } = useContext(GraphActionsContext);
   const canCollapse = collapsible.has(id);
+  const [expandMenu, setExpandMenu] = useState<Array<{ predicate: string; count: number }> | null>(null);
+
+  // Con un solo predicado se expande directamente; con varios se elige en un menú
+  const onExpandClick = () => {
+    const groups = getHiddenByPredicate(id);
+    if (groups.length <= 1) { onExpand(id); } else { setExpandMenu(groups); }
+  };
+  const expandWith = (predicate?: string) => {
+    setExpandMenu(null);
+    onExpand(id, predicate);
+  };
 
   // Función para formatear valores en caso de que las propiedades contengan valores por defecto
   const formatValue = (value: any) => {
@@ -96,10 +107,29 @@ export const OntologyNode: React.FC<NodeProps<OntologyNodeData>> = ({ id, data, 
             <button
               className={styles.actionButton}
               title={`Show children (${data.hiddenChildren} hidden)`}
-              onClick={(e) => { e.stopPropagation(); onExpand(id); }}
+              onClick={(e) => { e.stopPropagation(); onExpandClick(); }}
             >
               + {data.hiddenChildren}
             </button>
+          )}
+          {expandMenu && (
+            <ClickOutsideWrapper onClick={() => setExpandMenu(null)}>
+              <div className={`nowheel ${styles.expandMenu}`} onClick={(e) => e.stopPropagation()}>
+                <Menu header="Show children">
+                  <Menu.Item label={`All (${data.hiddenChildren})`} icon="plus" onClick={() => expandWith()} />
+                  <Menu.Divider />
+                  {expandMenu.map(({ predicate, count }) => (
+                    <Menu.Item
+                      key={predicate}
+                      label={`${predicate} (${count})`}
+                      icon={hiddenPredicates.has(predicate) ? 'eye-slash' : 'arrow-right'}
+                      description={hiddenPredicates.has(predicate) ? 'Relation hidden by filter' : undefined}
+                      onClick={() => expandWith(predicate)}
+                    />
+                  ))}
+                </Menu>
+              </div>
+            </ClickOutsideWrapper>
           )}
         </div>
       )}

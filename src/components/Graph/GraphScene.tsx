@@ -5,6 +5,7 @@ import { GraphManager } from "./GraphManager";
 import { GraphIndex } from "./utils/graphIndex";
 import { routeEdges } from "./utils/edgeRouting";
 import { Bend } from "./edges/edgeGeometry";
+import { applyViewFilters, typesOf } from "./utils/viewFilters";
 
 export interface GraphState extends SceneObjectState {
     selectedNodeId: string | null;
@@ -12,6 +13,8 @@ export interface GraphState extends SceneObjectState {
     allEdges: Edge[];
     nodes: Node[];
     edges: Edge[];
+    hiddenTypes: string[];        // filtros de visualización (no alteran nodes/edges)
+    hiddenPredicates: string[];
 }
 
 export const SHOW_ALL_MAX_NODES = 300;
@@ -32,7 +35,9 @@ export class GraphScene extends SceneObjectBase<GraphState> {
             allNodes: [],
             allEdges: [],
             nodes: [],
-            edges: []
+            edges: [],
+            hiddenTypes: [],
+            hiddenPredicates: []
         });
     }
 
@@ -108,7 +113,9 @@ export class GraphScene extends SceneObjectBase<GraphState> {
 
     // Recalcula las curvaturas automáticas para que las aristas no atraviesen nodos
     private reroute() {
-        const edges = routeEdges(this.state.nodes, this.state.edges);
+        // los nodos ocultos por filtro no cuentan como obstáculos
+        const { nodes } = applyViewFilters(this.state.nodes, [], this.state.hiddenTypes, []);
+        const edges = routeEdges(nodes, this.state.edges);
         if (edges !== this.state.edges) { this.setState({ edges }); }
     }
 
@@ -118,6 +125,27 @@ export class GraphScene extends SceneObjectBase<GraphState> {
         });
         if (!bend) { this.reroute(); }
     };
+
+    private setFilters(hiddenTypes: string[], hiddenPredicates: string[]) {
+        this.setState({ hiddenTypes, hiddenPredicates });
+        const selected = this.state.selectedNodeId;
+        if (selected) {
+            const node = this.state.nodes.find(n => n.id === selected);
+            const shown = node && applyViewFilters([node], [], hiddenTypes, []).nodes.length > 0;
+            if (!shown) { this.selectNode(null); }
+        }
+        this.reroute();
+    }
+
+    private static toggled = (list: string[], item: string) =>
+        (list.includes(item) ? list.filter(i => i !== item) : [...list, item]);
+
+    public toggleType = (type: string) =>
+        this.setFilters(GraphScene.toggled(this.state.hiddenTypes, type), this.state.hiddenPredicates);
+    public togglePredicate = (predicate: string) =>
+        this.setFilters(this.state.hiddenTypes, GraphScene.toggled(this.state.hiddenPredicates, predicate));
+    public setTypesHidden = (types: string[]) => this.setFilters(types, this.state.hiddenPredicates);
+    public setPredicatesHidden = (predicates: string[]) => this.setFilters(this.state.hiddenTypes, predicates);
 
     // Handle React Flow node changes
     onNodesChange = (changes: NodeChange[]) => {
@@ -138,19 +166,19 @@ export class GraphScene extends SceneObjectBase<GraphState> {
         this.setState({ selectedNodeId: nodeId, edges: highlightedEdges, nodes: highlightedNodes });
     };
 
-    private async expandStep(nodeId: string, revealId?: string) {
+    private async expandStep(nodeId: string, revealId?: string, predicate?: string) {
         const { nodes, edges } = this.state;
-        const result = await getExpandedGraph(nodeId, nodes, edges, this.index!, revealId);
+        const result = await getExpandedGraph(nodeId, nodes, edges, this.index!, revealId, predicate);
         if (!result.hasChanges) { return; }
         this.setState({ nodes: result.nodes, edges: result.edges }); // los nuevos nacen sobre el padre
         await this.animateTo(result.positions!);
     }
 
-    async expandNode(nodeId: string) {
+    async expandNode(nodeId: string, predicate?: string) {
         if (this.busy) { return; }          // evita pisarse con clics rápidos durante el layout
         this.busy = true;
         try {
-            await this.expandStep(nodeId);
+            await this.expandStep(nodeId, undefined, predicate);
             this.selectNode(this.state.selectedNodeId);
         } finally {
             this.busy = false;
@@ -233,6 +261,12 @@ export class GraphScene extends SceneObjectBase<GraphState> {
                 } else {
                     await this.addDetachedNode(target.id);        // ver d)
                 }
+            }
+            // si el destino está oculto por el filtro de tipos, se vuelven a mostrar sus tipos
+            const { hiddenTypes } = this.state;
+            if (hiddenTypes.length && !applyViewFilters([target], [], hiddenTypes, []).nodes.length) {
+                const types = new Set(typesOf(target));
+                this.setFilters(hiddenTypes.filter(t => !types.has(t)), this.state.hiddenPredicates);
             }
             this.selectNode(target.id);
         } finally {

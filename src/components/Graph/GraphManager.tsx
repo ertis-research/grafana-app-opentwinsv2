@@ -21,7 +21,7 @@ export class GraphManager {
 
     public emptyGraphElements = () => {
         this.graphModel.setIndex(undefined);
-        this.graphModel.setState({ nodes: [], edges: [], allNodes: [], allEdges: [] });
+        this.graphModel.setState({ nodes: [], edges: [], allNodes: [], allEdges: [], hiddenTypes: [], hiddenPredicates: [] });
     };
 
     public initializeGraphElementsFromJsonLd = async (jsonld: any) => {
@@ -29,6 +29,8 @@ export class GraphManager {
         const { allNodes, allEdges, initialNodes, initialEdges, index } = await parseOntologyGraph(jsonld);
         console.log('Parsed graph elements:', { allNodes, allEdges, initialNodes, initialEdges, index });
         this.graphModel.setIndex(index);                                  // el índice sale del parser
-        this.graphModel.setState({ allNodes, allEdges, nodes: initialNodes, edges: initialEdges });
+        this.graphModel.setState({
+            allNodes, allEdges, nodes: initialNodes, edges: initialEdges, hiddenTypes: [], hiddenPredicates: [],
+        });
     };
 }

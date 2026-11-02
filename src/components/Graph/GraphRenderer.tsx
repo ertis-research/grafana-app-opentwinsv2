@@ -1,6 +1,6 @@
 import { SceneComponentProps } from "@grafana/scenes"
 import React, { useCallback, useMemo } from "react"
-import ReactFlow, { Background, ControlButton, Controls, Node, Panel } from "reactflow";
+import ReactFlow, { Background, ControlButton, Controls, Edge, Node, Panel } from "reactflow";
 import { GraphScene, SHOW_ALL_MAX_NODES } from "./GraphScene";
 import { nodeTypes } from "./nodes/nodeTypes";
 import { Icon, IconButton, useStyles2 } from "@grafana/ui";
@@ -8,14 +8,29 @@ import { getStyles } from "./graph.styles";
 import { GraphActionsContext } from "./graph.context";
 import { edgeTypes } from "./edges/edgeTypes";
 import { GraphSearch } from "./GraphSearch";
-import { computeRemoval } from "./utils/ontologyParser";
+import { computeRemoval, hiddenByPredicate } from "./utils/ontologyParser";
 import { toDisplayEdges } from "./utils/edgeRouting";
 import { Bend } from "./edges/edgeGeometry";
+import { applyViewFilters } from "./utils/viewFilters";
+import { RelationGroup, RelationGroups } from "./RelationGroups";
+import { GraphLegend } from "./GraphLegend";
+import { GraphIndex } from "./utils/graphIndex";
+
+// Agrupa aristas por predicado (grupos más grandes primero)
+function groupRelations(edges: Edge[], otherEnd: (e: Edge) => string, idx: GraphIndex): RelationGroup[] {
+  const groups = new Map<string, RelationGroup>();
+  for (const e of edges) {
+    const predicate = String(e.label ?? '');
+    if (!groups.has(predicate)) { groups.set(predicate, { predicate, items: [] }); }
+    const otherId = otherEnd(e);
+    groups.get(predicate)!.items.push({ id: e.id, otherId, otherLabel: idx.nodesById.get(otherId)?.data.label ?? otherId });
+  }
+  return [...groups.values()].sort((a, b) => b.items.length - a.items.length || a.predicate.localeCompare(b.predicate));
+}
 
 export const GraphRenderer = ({ model }: SceneComponentProps<GraphScene>) => {
   const styles = useStyles2(getStyles)
   const state = model.useState();
-  const MAX_RELATIONS = 100;
 
   const tooLarge = state.allNodes.length > SHOW_ALL_MAX_NODES;
   const everythingShown = state.nodes.length >= state.allNodes.length;
@@ -37,15 +52,28 @@ export const GraphRenderer = ({ model }: SceneComponentProps<GraphScene>) => {
     return set;
   }, [model, visibleKey]);
 
+  const hiddenPredicateSet = useMemo(() => new Set(state.hiddenPredicates), [state.hiddenPredicates]);
+
   const actions = useMemo(() => ({
-    onExpand: (id: string) => model.expandNode(id),
+    onExpand: (id: string, predicate?: string) => model.expandNode(id, predicate),
     onCollapse: (id: string) => model.collapseNode(id),
     onHide: (id: string) => model.hideNode(id),
     onEdgeBend: (id: string, bend: Bend | null) => model.setEdgeBend(id, bend),
     collapsible,
-  }), [model, collapsible]);
+    getHiddenByPredicate: (id: string) => {
+      const idx = model.getIndex();
+      return idx ? hiddenByPredicate(id, new Set(model.state.nodes.map(n => n.id)), idx) : [];
+    },
+    hiddenPredicates: hiddenPredicateSet,
+  }), [model, collapsible, hiddenPredicateSet]);
 
-  const displayEdges = useMemo(() => toDisplayEdges(state.edges), [state.edges]);
+  // filtros de visualización (leyenda): solo afectan a lo que se pinta
+  const shown = useMemo(
+    () => applyViewFilters(state.nodes, state.edges, state.hiddenTypes, state.hiddenPredicates),
+    [state.nodes, state.edges, state.hiddenTypes, state.hiddenPredicates]
+  );
+  const displayEdges = useMemo(() => toDisplayEdges(shown.edges), [shown.edges]);
+  const filtered = state.hiddenTypes.length > 0 || state.hiddenPredicates.length > 0;
 
   const onPaneClick = useCallback(() => { model.selectNode(null); }, [model]);
   const selectedNodeData = useMemo(() => {
@@ -53,17 +81,23 @@ export const GraphRenderer = ({ model }: SceneComponentProps<GraphScene>) => {
     return state.selectedNodeId ? idx?.nodesById.get(state.selectedNodeId)?.data ?? null : null;
   }, [model, state.selectedNodeId]);
 
-  const { relations, totalRelations } = useMemo(() => {
+  const { outGroups, inGroups, outCount, inCount, instanceGroups, instanceCount } = useMemo(() => {
     const idx = model.getIndex();
-    const edges = state.selectedNodeId ? idx?.outgoing.get(state.selectedNodeId) ?? [] : [];
+    const id = state.selectedNodeId;
+    if (!idx || !id) { return { outGroups: [], inGroups: [], outCount: 0, inCount: 0, instanceGroups: [], instanceCount: 0 }; }
+    const outgoing = idx.outgoing.get(id) ?? [];
+    const incoming = idx.incoming.get(id) ?? [];
+    // nodos que tienen a este como @type (no son aristas del grafo: salen del índice)
+    const instances = (idx.instancesByType.get(id) ?? []).map(otherId => ({
+      id: otherId, otherId, otherLabel: idx.nodesById.get(otherId)?.data.label ?? otherId,
+    }));
     return {
-      totalRelations: edges.length,
-      relations: edges.slice(0, MAX_RELATIONS).map(e => ({
-        id: e.id,
-        label: e.label,
-        target: e.target,
-        targetLabel: idx?.nodesById.get(e.target)?.data.label ?? e.target,
-      })),
+      outGroups: groupRelations(outgoing, e => e.target, idx),
+      inGroups: groupRelations(incoming, e => e.source, idx),
+      outCount: outgoing.length,
+      inCount: incoming.length,
+      instanceGroups: instances.length ? [{ predicate: 'instances', items: instances }] : [],
+      instanceCount: instances.length,
     };
   }, [model, state.selectedNodeId]);
 
@@ -71,7 +105,7 @@ export const GraphRenderer = ({ model }: SceneComponentProps<GraphScene>) => {
     <GraphActionsContext.Provider value={actions}>
       <div className={styles.container}>
         <ReactFlow
-          nodes={state.nodes}
+          nodes={shown.nodes}
           edges={displayEdges}
           nodeTypes={nodeTypes}
           edgeTypes={edgeTypes}
@@ -101,8 +135,19 @@ export const GraphRenderer = ({ model }: SceneComponentProps<GraphScene>) => {
               <Icon name="eye" />
             </ControlButton>
           </Controls>
-          <Panel position="top-right">
+          <Panel position="top-right" className={styles.topRightPanel}>
             <GraphSearch key={state.allNodes.length} model={model} />
+            {state.allNodes.length > 0 && (
+              <GraphLegend
+                model={model}
+                allNodes={state.allNodes}
+                allEdges={state.allEdges}
+                shownNodes={shown.nodes}
+                shownEdges={shown.edges}
+                hiddenTypes={state.hiddenTypes}
+                hiddenPredicates={state.hiddenPredicates}
+              />
+            )}
           </Panel>
         </ReactFlow>
         {selectedNodeData && (
@@ -145,25 +190,35 @@ export const GraphRenderer = ({ model }: SceneComponentProps<GraphScene>) => {
                 : <div className={styles.emptyText}>No literal properties</div>
               }
 
-              <div className={styles.sectionTitle}>Relations (Out)</div>
-              {relations.length > 0 ? (
-                <div className={styles.relationsList}>
-                  {relations.map(r => (
-                    <div key={r.id} className={styles.relationItem} onClick={() => model.navigateToNode(r.target)}>
-                      <span className={styles.relationLabel}>{r.label}</span>
-                      <span className={styles.relationTarget}>➔ {r.targetLabel}</span>
-                    </div>
-                  ))}
-                  {totalRelations > relations.length && (
-                    <div className={styles.emptyText}>… and {totalRelations - relations.length} more</div>
-                  )}
-                </div>
-              ) : <div className={styles.emptyText}>No outgoing relations</div>}
+              {instanceCount > 0 && (
+                <>
+                  <div className={styles.sectionTitle}>Instances · {instanceCount}</div>
+                  <RelationGroups key={`inst-${state.selectedNodeId}`} groups={instanceGroups}
+                    flat onNavigate={id => model.navigateToNode(id)} />
+                </>
+              )}
+
+              <div className={styles.sectionTitle}>Relations (Out) · {outCount}</div>
+              {outGroups.length > 0
+                ? <RelationGroups key={`out-${state.selectedNodeId}`} groups={outGroups} direction="out"
+                    onNavigate={id => model.navigateToNode(id)} />
+                : <div className={styles.emptyText}>No outgoing relations</div>}
+
+              <div className={styles.sectionTitle}>Relations (In) · {inCount}</div>
+              {inGroups.length > 0
+                ? <RelationGroups key={`in-${state.selectedNodeId}`} groups={inGroups} direction="in"
+                    onNavigate={id => model.navigateToNode(id)} />
+                : <div className={styles.emptyText}>No incoming relations</div>}
             </div>
           </div>
         )}
         <div className={styles.controls}>
-          <span className={styles.nodeCount}>{state.nodes.length} nodes · {state.edges.length} edges</span>
+          <span className={styles.nodeCount}>
+            {filtered
+              ? `${shown.nodes.length} shown · ${state.nodes.length} of ${state.allNodes.length} nodes · `
+                + `${shown.edges.length} shown · ${state.edges.length} of ${state.allEdges.length} edges`
+              : `${state.nodes.length} of ${state.allNodes.length} nodes · ${state.edges.length} of ${state.allEdges.length} edges`}
+          </span>
         </div>
       </div>
     </GraphActionsContext.Provider>

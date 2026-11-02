@@ -156,6 +156,15 @@ export function getNodesStyles(theme: GrafanaTheme2) {
             cursor: 'pointer',
             '&:hover': { background: theme.colors.background.secondary, borderColor: theme.colors.primary.border },
         }),
+        expandMenu: css({
+            position: 'absolute',
+            top: 'calc(100% + 4px)',
+            right: 0,
+            maxHeight: 320,
+            overflowY: 'auto',
+            zIndex: 20,
+            cursor: 'default',
+        }),
         nodeRoot: css({
             position: 'relative',
             '&:hover .hide-node-btn': { opacity: 1 },

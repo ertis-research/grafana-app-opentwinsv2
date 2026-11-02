@@ -313,14 +313,15 @@ export async function parseOntologyGraph(jsonldDoc: any, maxInitialRoots = 30) {
 
   // Build nodes
   const allNodes: Node[] = rawNodes.map((n) => {
-    const types = Array.isArray(n['@type'])
-      ? (n['@type'] as string[]).map(labelFromId)
-      : n['@type'] ? [labelFromId(n['@type'] as string)] : [];
+    const typeIds: string[] = Array.isArray(n['@type'])
+      ? (n['@type'] as string[])
+      : n['@type'] ? [n['@type'] as string] : [];
+    const types = typeIds.map(labelFromId);
 
     return {
       id: n['@id'], type: NodeType.ONTOLOGY, position: { x: 0, y: 0 },
       data: {
-        label: getBestLabel(n), types, expanded: false, color: typeColor(types),
+        label: getBestLabel(n), types, typeIds, expanded: false, color: typeColor(types),
         hasChildren: childTargets.has(n['@id']),
         childCount: childTargets.get(n['@id'])?.size ?? 0,
         hiddenChildren: childTargets.get(n['@id'])?.size ?? 0,                     // NUEVO
@@ -400,14 +401,33 @@ const uniqueTargets = (index: GraphIndex, id: string) =>
 export const countHidden = (id: string, visible: Set<string>, index: GraphIndex) =>
   uniqueTargets(index, id).filter(t => !visible.has(t)).length;
 
+// Hijos ocultos agrupados por predicado (destinos únicos por predicado, sin auto-bucles)
+export function hiddenByPredicate(id: string, visible: Set<string>, index: GraphIndex) {
+  const byPredicate = new Map<string, Set<string>>();
+  for (const e of index.outgoing.get(id) ?? []) {
+    if (e.target === id || visible.has(e.target)) { continue; }
+    const p = String(e.label ?? '');
+    if (!byPredicate.has(p)) { byPredicate.set(p, new Set()); }
+    byPredicate.get(p)!.add(e.target);
+  }
+  return [...byPredicate]
+    .map(([predicate, targets]) => ({ predicate, count: targets.size }))
+    .sort((a, b) => b.count - a.count);
+}
+
 export async function getExpandedGraph(
-  nodeId: string, nodes: Node[], edges: Edge[], index: GraphIndex, revealId?: string
+  nodeId: string, nodes: Node[], edges: Edge[], index: GraphIndex, revealId?: string, predicate?: string
 ) {
   const parent = nodes.find(n => n.id === nodeId);
   if (!parent) { return { nodes, edges, positions: null, hasChanges: false }; }
 
   const visible = new Set(nodes.map(n => n.id));
-  const pending = uniqueTargets(index, nodeId).filter(id => !visible.has(id));
+  const targets = predicate === undefined
+    ? uniqueTargets(index, nodeId)
+    : [...new Set((index.outgoing.get(nodeId) ?? [])
+      .filter(e => String(e.label ?? '') === predicate)
+      .map(e => e.target))].filter(t => t !== nodeId);
+  const pending = targets.filter(id => !visible.has(id));
   const batch = pending.slice(0, CHILDREN_PAGE_SIZE);
   if (revealId && pending.includes(revealId) && !batch.includes(revealId)) { batch.push(revealId); }
   if (batch.length === 0) { return { nodes, edges, positions: null, hasChanges: false }; }
