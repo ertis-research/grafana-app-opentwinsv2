@@ -21,8 +21,8 @@ export interface OntologyNodeData {
 export const OntologyNode: React.FC<NodeProps<OntologyNodeData>> = ({ id, data, selected }) => {
   const styles = useStyles2(getNodesStyles);
   const nodeColor = data.color || '#999';
-  const { onExpand, onCollapse, onHide } = useContext(GraphActionsContext);
-  const visibleChildren = data.childCount - data.hiddenChildren;
+  const { onExpand, onCollapse, onHide, collapsible } = useContext(GraphActionsContext);
+  const canCollapse = collapsible.has(id);
 
   // Función para formatear valores en caso de que las propiedades contengan valores por defecto
   const formatValue = (value: any) => {
@@ -81,9 +81,9 @@ export const OntologyNode: React.FC<NodeProps<OntologyNodeData>> = ({ id, data, 
           ×
         </button>
       )}
-      {(data.hiddenChildren > 0 || visibleChildren > 0) && (
+      {(data.hiddenChildren > 0 || canCollapse) && (
         <div className={`nodrag nopan ${styles.nodeActions}`}>
-          {visibleChildren > 0 && (
+          {canCollapse && (
             <button
               className={styles.actionButton}
               title="Hide children"

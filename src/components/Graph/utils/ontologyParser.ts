@@ -125,7 +125,7 @@ export function edgesFromNode(node: JsonLdNode): Array<{ predicate: string; targ
 }
 
 export function computeRemoval(
-  nodeId: string, nodes: Node[], index: GraphIndex, mode: 'children' | 'node'   // NUEVO
+  nodeId: string, nodes: ReadonlyArray<{ id: string }>, index: GraphIndex, mode: 'children' | 'node'
 ) {
   const visible = new Set(nodes.map(n => n.id));
 
@@ -283,7 +283,6 @@ export async function parseOntologyGraph(jsonldDoc: any, maxInitialRoots = 30) {
   const allEdges: Edge[] = [];
   const childTargets = new Map<string, Set<string>>();            // NUEVO (sustituye a hasChildrenMap)
   const hasParent = new Set<string>();
-  const pairLanes = new Map<string, number>();
 
   const edgeStyle = { stroke: config.theme2.colors.text.maxContrast };
   const edgeMarker = { type: MarkerType.ArrowClosed, color: '#000000', width: 25, height: 25 };
@@ -294,14 +293,12 @@ export async function parseOntologyGraph(jsonldDoc: any, maxInitialRoots = 30) {
     for (const { predicate, target } of edgesFromNode(n)) {
       if (allNodeIds.has(target)) {
         const edgeId = `${n['@id']}-${target}-${predicate}`;
-        const pairKey = n['@id'] < target ? `${n['@id']}|${target}` : `${target}|${n['@id']}`;
-        const lane = pairLanes.get(pairKey) ?? 0;
-        pairLanes.set(pairKey, lane + 1);
 
+        // carriles y aristas bidireccionales se resuelven al pintar (toDisplayEdges)
         allEdges.push({
           id: edgeId, source: n['@id'], target, label: labelFromId(predicate),
-          type: EdgeType.FLOATING,                    // NUEVO (importa FLOATING_EDGE)
-          data: { lane },                         // NUEVO
+          type: EdgeType.FLOATING,
+          data: {},
           markerEnd: edgeMarker,
           style: edgeStyle,
         });

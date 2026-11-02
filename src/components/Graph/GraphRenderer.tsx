@@ -8,6 +8,9 @@ import { getStyles } from "./graph.styles";
 import { GraphActionsContext } from "./graph.context";
 import { edgeTypes } from "./edges/edgeTypes";
 import { GraphSearch } from "./GraphSearch";
+import { computeRemoval } from "./utils/ontologyParser";
+import { toDisplayEdges } from "./utils/edgeRouting";
+import { Bend } from "./edges/edgeGeometry";
 
 export const GraphRenderer = ({ model }: SceneComponentProps<GraphScene>) => {
   const styles = useStyles2(getStyles)
@@ -21,11 +24,28 @@ export const GraphRenderer = ({ model }: SceneComponentProps<GraphScene>) => {
     model.selectNode(node.id);            // ya no expande
   }, [model]);
 
+  // Solo cambia cuando cambia el conjunto de nodos visibles (no al moverlos)
+  const visibleKey = state.nodes.map(n => n.id).join('\n');
+  const collapsible = useMemo(() => {
+    const idx = model.getIndex();
+    const set = new Set<string>();
+    if (!idx || !visibleKey) { return set; }
+    const visible = visibleKey.split('\n').map(id => ({ id }));
+    for (const { id } of visible) {
+      if (computeRemoval(id, visible, idx, 'children').removed.size > 0) { set.add(id); }
+    }
+    return set;
+  }, [model, visibleKey]);
+
   const actions = useMemo(() => ({
     onExpand: (id: string) => model.expandNode(id),
     onCollapse: (id: string) => model.collapseNode(id),
     onHide: (id: string) => model.hideNode(id),
-  }), [model]);
+    onEdgeBend: (id: string, bend: Bend | null) => model.setEdgeBend(id, bend),
+    collapsible,
+  }), [model, collapsible]);
+
+  const displayEdges = useMemo(() => toDisplayEdges(state.edges), [state.edges]);
 
   const onPaneClick = useCallback(() => { model.selectNode(null); }, [model]);
   const selectedNodeData = useMemo(() => {
@@ -52,7 +72,7 @@ export const GraphRenderer = ({ model }: SceneComponentProps<GraphScene>) => {
       <div className={styles.container}>
         <ReactFlow
           nodes={state.nodes}
-          edges={state.edges}
+          edges={displayEdges}
           nodeTypes={nodeTypes}
           edgeTypes={edgeTypes}
           onNodesChange={model.onNodesChange}

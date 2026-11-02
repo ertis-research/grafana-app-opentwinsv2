@@ -3,6 +3,8 @@ import { NodeChange, applyNodeChanges, Edge, Node } from 'reactflow'; import { a
 import { GraphRenderer } from "./GraphRenderer";
 import { GraphManager } from "./GraphManager";
 import { GraphIndex } from "./utils/graphIndex";
+import { routeEdges } from "./utils/edgeRouting";
+import { Bend } from "./edges/edgeGeometry";
 
 export interface GraphState extends SceneObjectState {
     selectedNodeId: string | null;
@@ -80,6 +82,7 @@ export class GraphScene extends SceneObjectBase<GraphState> {
         // En grafos grandes, 60 renders por segundo son demasiados: salta directamente
         if (this.state.nodes.length > 400) {
             this.setState({ nodes: this.state.nodes.map(n => ({ ...n, position: targets.get(n.id) ?? n.position })) });
+            this.reroute();
             return Promise.resolve();
         }
         const from = new Map(this.state.nodes.map(n => [n.id, n.position]));
@@ -97,15 +100,32 @@ export class GraphScene extends SceneObjectBase<GraphState> {
                         return { ...n, position: { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k } };
                     }),
                 });
-                if (t < 1) { requestAnimationFrame(step); } else { resolve(); }
+                if (t < 1) { requestAnimationFrame(step); } else { this.reroute(); resolve(); }
             };
             requestAnimationFrame(step);
         });
     }
 
+    // Recalcula las curvaturas automáticas para que las aristas no atraviesen nodos
+    private reroute() {
+        const edges = routeEdges(this.state.nodes, this.state.edges);
+        if (edges !== this.state.edges) { this.setState({ edges }); }
+    }
+
+    public setEdgeBend = (edgeId: string, bend: Bend | null) => {
+        this.setState({
+            edges: this.state.edges.map(e => (e.id === edgeId ? { ...e, data: { ...e.data, bend: bend ?? undefined } } : e)),
+        });
+        if (!bend) { this.reroute(); }
+    };
+
     // Handle React Flow node changes
     onNodesChange = (changes: NodeChange[]) => {
         this.setState({ nodes: applyNodeChanges(changes, this.state.nodes) });
+        // al soltar un nodo o al medirse por primera vez
+        if (changes.some(c => (c.type === 'position' && c.dragging === false) || c.type === 'dimensions')) {
+            this.reroute();
+        }
     };
 
     /**
@@ -142,6 +162,8 @@ export class GraphScene extends SceneObjectBase<GraphState> {
         this.busy = true;
         try {
             const laid = await applyElkLayout(this.state.nodes, this.state.edges);
+            // las curvaturas hechas a mano no tienen sentido con el nuevo layout
+            this.setState({ edges: this.state.edges.map(e => (e.data?.bend ? { ...e, data: { ...e.data, bend: undefined } } : e)) });
             await this.animateTo(new Map(laid.map(n => [n.id, n.position])));
         } finally {
             this.busy = false;
@@ -161,6 +183,7 @@ export class GraphScene extends SceneObjectBase<GraphState> {
 
         const edges = [...this.state.edges, ...extra];
         this.setState({ nodes: await applyElkLayout(nodes, edges), edges });
+        this.reroute();
     }
 
     private async removeFromGraph(nodeId: string, mode: 'children' | 'node') {
@@ -180,6 +203,7 @@ export class GraphScene extends SceneObjectBase<GraphState> {
             const edges = this.state.edges.filter(e => !removed.has(e.source) && !removed.has(e.target));
             const selected = this.state.selectedNodeId;
             this.setState({ nodes, edges });
+            this.reroute();
             this.selectNode(selected && removed.has(selected) ? null : selected);
         } finally {
             this.busy = false;
