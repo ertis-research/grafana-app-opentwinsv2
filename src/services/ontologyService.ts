@@ -40,8 +40,8 @@ class OntologyService extends BaseApiClient {
     return this.get<any>(`${SERVICE_ID}/ontologies/${encodeURIComponent(id)}`);
   }
 
-  getOntologyByIdJsonLd(id: string) {
-    return this.get<any>(`${SERVICE_ID}/ontologies/${encodeURIComponent(id)}/export/jsonld`);
+  getOntologyByIdJsonLd(id: string, signal?: AbortSignal) {
+    return this.get<any>(`${SERVICE_ID}/ontologies/${encodeURIComponent(id)}/export/jsonld`, undefined, undefined, signal);
   }
 
   postOntology(id: string, file: File) {
@@ -54,7 +54,7 @@ class OntologyService extends BaseApiClient {
     return this.delete(`${SERVICE_ID}/ontologies/${encodeURIComponent(id)}`);
   }
 
-  postQueryOntology(id: string, query:string) {
+  postQueryOntology(id: string, query: string) {
     const formData = new FormData();
     formData.append('stringQuery', query);
     return this.requestWithNativeFetch<any[] | undefined>('POST', `${SERVICE_ID}/ontologies/${encodeURIComponent(id)}/query`, formData)

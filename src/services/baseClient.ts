@@ -1,7 +1,7 @@
 // src/services/BaseApiClient.ts
 import { getBackendSrv } from '@grafana/runtime';
 import pluginJson from '../plugin.json';
-import { lastValueFrom } from 'rxjs';
+import { fromEvent, lastValueFrom, takeUntil } from 'rxjs';
 
 export class BaseApiClient {
     protected readonly proxyBaseUrl: string;
@@ -28,14 +28,24 @@ export class BaseApiClient {
                 method,
                 data,
                 params,
-                signal,
             };
             if (headers) {
                 options.headers = headers;
             }
             console.log('Request options:', options); // Debug
+            if (signal?.aborted) {
+                throw new DOMException('Request aborted', 'AbortError');
+            }
             const responseObservable = getBackendSrv().fetch(options);
-            const result = await lastValueFrom(responseObservable);
+            // Cancel by unsubscribing instead of passing `abortSignal` to BackendSrv: the latter
+            // treats the abort as a failed request and shows its error message to the user.
+            const result = await lastValueFrom(
+                signal ? responseObservable.pipe(takeUntil(fromEvent(signal, 'abort'))) : responseObservable,
+                { defaultValue: undefined }
+            );
+            if (!result) {
+                throw new DOMException('Request aborted', 'AbortError');
+            }
             return result.data as T
 
         } catch (error: any) {

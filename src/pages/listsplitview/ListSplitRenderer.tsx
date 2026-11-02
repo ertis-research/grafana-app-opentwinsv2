@@ -3,6 +3,8 @@ import { ListItem, ListSplitScene } from "./ListSplitScene";
 import { Button, Icon, IconButton, Input, Spinner, useStyles2 } from "@grafana/ui";
 import React, { useEffect, useRef, useState } from "react";
 import { getStyles } from "./listSplit.styles";
+import { useParams } from "react-router-dom";
+import { LIST_SPLIT_ITEM_ROUTE_PARAM } from "./listSplitPage";
 
 export const ListSplitRenderer = ( {model, inputComponent, viewComponent, headerComponent, entityName, showUnselectedMessage = true, loadingMessage = "Building Graph"}:  SceneComponentProps<ListSplitScene> & {inputComponent: React.JSX.Element} & {viewComponent: React.JSX.Element} & {entityName: string} & {headerComponent?: React.JSX.Element} & {showUnselectedMessage?: boolean} & {loadingMessage?: string}) => {
     const state = model.useState();
@@ -13,7 +15,13 @@ export const ListSplitRenderer = ( {model, inputComponent, viewComponent, header
     const [isScrollable, setIsScrollable] = useState(false);
     
     const scrollRef = useRef<HTMLDivElement>(null);
-    
+
+    // The URL is the source of truth for the selected item (direct links, back/forward navigation)
+    const routeItemId = useParams()[LIST_SPLIT_ITEM_ROUTE_PARAM];
+    useEffect(() => {
+        model.syncSelectionWithRoute(routeItemId);
+    }, [model, routeItemId]);
+
     // --- Handlers ---
     const handleScroll = () => {
         if (!scrollRef.current) { return; }
@@ -109,7 +117,7 @@ export const ListSplitRenderer = ( {model, inputComponent, viewComponent, header
               <div
                 key={item.id}
                 className={`${styles.listItem} ${state.selected === item.id ? styles.listItemSelected : ''}`}
-                onClick={() => model.load(item.id)}
+                onClick={() => model.select(item.id)}
               >
                 {item.id}
               </div>

@@ -1,7 +1,7 @@
 import { SceneComponentProps, SceneObjectBase, SceneObjectState } from "@grafana/scenes";
 import { ListSplitRenderer } from "./ListSplitRenderer";
 import { JsonLdGraph } from "types/jsonLd.types";
-import { getAppEvents } from "@grafana/runtime";
+import { getAppEvents, locationService } from "@grafana/runtime";
 import { AppEvents } from "@grafana/data";
 import React from "react";
 
@@ -38,20 +38,32 @@ export class ListSplitScene extends SceneObjectBase<ListSplitSceneState> {
     // protected entityName:string;
     static Component = ({ model }: SceneComponentProps<any>) =>
         <ListSplitRenderer model={model} inputComponent={(<div>input</div>)} viewComponent={(<div>view</div>)} entityName={model.entityName}/>
-    fetchItems = async (params?: {page?: number, pageSize?: number, search?: string}):Promise<PaginatedList> => {return {items: [],
+    fetchItems = async (params?: {page?: number, pageSize?: number, search?: string}): Promise<PaginatedList> => {return {items: [],
         totalCount: 0,
         currentPage: 1,
         pageSize: 1,
         totalPages: 1,
     }}
 
-    loadItem = async (id: string) => {};
+    /**
+     * Loads the item view. Implementations must forward `signal` to their requests and
+     * must not mutate shared state once it is aborted.
+     */
+    loadItem = async (id: string, signal: AbortSignal): Promise<any> => {};
 
     deleteSelected = async () => {};
 
     protected readonly entityName: string;
-    
-    constructor(name:string, initialState: Partial<ListSplitSceneState> = {}) {
+
+    /**
+     * Base URL of the page (e.g. `/a/<plugin>/twins`). When set, the selected item is
+     * reflected in the URL as `<routeBasePath>/<id>` and the URL drives which item is loaded.
+     */
+    readonly routeBasePath?: string;
+
+    private loadAbortController: AbortController | null = null;
+
+    constructor(name: string, initialState: Partial<ListSplitSceneState> = {}, routeBasePath?: string) {
         super({
             ...initialState,
             list: [],
@@ -69,10 +81,12 @@ export class ListSplitScene extends SceneObjectBase<ListSplitSceneState> {
             deleting: false
         });
 
-        this.entityName = name; 
+        this.entityName = name;
+        this.routeBasePath = routeBasePath;
 
         this.addActivationHandler(() => {
             this.fetch(true);
+            return () => this.cancelPendingLoad();
         })
     }
 
@@ -115,15 +129,52 @@ export class ListSplitScene extends SceneObjectBase<ListSplitSceneState> {
         this.fetch(true);
     }
 
-    async upload(id:string){
+    async upload(id: string){
         //TODO: ?????????
     }
 
     async delete(){
         await this.deleteSelected();
+        if (this.routeBasePath && !this.state.selected) {
+            locationService.push(this.routeBasePath);
+        }
     }
 
-    async load(id:string){
+    /**
+     * Handles a click on a list item. Routed scenes only change the URL;
+     * the actual load is triggered by `syncSelectionWithRoute`.
+     */
+    select(id: string) {
+        if (this.routeBasePath) {
+            locationService.push(`${this.routeBasePath}/${encodeURIComponent(id)}`);
+        } else {
+            this.load(id);
+        }
+    }
+
+    /**
+     * Aligns the selection with the item id found in the current route.
+     */
+    syncSelectionWithRoute(routeItemId: string | undefined) {
+        if (!this.routeBasePath) { return; }
+
+        if (!routeItemId) {
+            this.cancelPendingLoad();
+            this.setState({ selected: null, rawJsonLd: null, loadingView: false, error: null });
+            return;
+        }
+
+        if (routeItemId !== this.state.selected) {
+            this.load(routeItemId);
+        }
+    }
+
+    async load(id: string){
+        // Only the latest selection may update the view; abort any previous load still in flight
+        this.loadAbortController?.abort();
+        const abortController = new AbortController();
+        this.loadAbortController = abortController;
+
         this.setState({
             loadingView: true,
             error: null,
@@ -132,13 +183,25 @@ export class ListSplitScene extends SceneObjectBase<ListSplitSceneState> {
         });
 
         try{
-            const jsonLd: any = await this.loadItem(id);
+            const jsonLd: any = await this.loadItem(id, abortController.signal);
+            if (abortController.signal.aborted) { return; }
             this.setState({
                 loadingView: false,
                 rawJsonLd: jsonLd
             })
         }catch(err){
+            if (abortController.signal.aborted) { return; }
             this.setState({ loadingView: false, error: String(err) });
+        }
+    }
+
+    private cancelPendingLoad() {
+        if (!this.loadAbortController) { return; }
+        this.loadAbortController.abort();
+        this.loadAbortController = null;
+        // Clear a half-loaded selection so returning to the same URL triggers a fresh load
+        if (this.state.loadingView) {
+            this.setState({ loadingView: false, selected: null });
         }
     }
 }

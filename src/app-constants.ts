@@ -3,13 +3,13 @@ import pluginJson from './plugin.json';
 export const PLUGIN_BASE_URL = `/a/${pluginJson.id}`;
 
 export enum ROUTES {
-  Overview = 'Overview',
-  Ontologies = 'Ontologies',
-  Things = 'Things',
-  Twins = 'Twins',
-  MachineLearning = 'Machine-Learning',
-  Connections = 'Connections',
-  SPARQL = "SPARQL"
+  Overview = 'overview',
+  Ontologies = 'ontologies',
+  Things = 'things',
+  Twins = 'twins',
+  MachineLearning = 'machine-learning',
+  Connections = 'connections',
+  SPARQL = 'sparql'
 }
 
 export const DATASOURCE_REF = {

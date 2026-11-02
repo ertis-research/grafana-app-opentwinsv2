@@ -24,9 +24,14 @@ export class GraphManager {
         this.graphModel.setState({ nodes: [], edges: [], allNodes: [], allEdges: [], hiddenTypes: [], hiddenPredicates: [] });
     };
 
-    public initializeGraphElementsFromJsonLd = async (jsonld: any) => {
+    /**
+     * Parses the JSON-LD and replaces the graph contents.
+     * @param signal When aborted during parsing, the result is discarded so a newer load is not overwritten.
+     */
+    public initializeGraphElementsFromJsonLd = async (jsonld: any, signal?: AbortSignal) => {
         console.log('Initializing graph elements from JSON-LD');
         const { allNodes, allEdges, initialNodes, initialEdges, index } = await parseOntologyGraph(jsonld);
+        if (signal?.aborted) { return; }
         console.log('Parsed graph elements:', { allNodes, allEdges, initialNodes, initialEdges, index });
         this.graphModel.setIndex(index);                                  // el índice sale del parser
         this.graphModel.setState({

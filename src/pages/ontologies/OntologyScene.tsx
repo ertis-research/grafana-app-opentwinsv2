@@ -8,21 +8,21 @@ import React from "react";
 import { ontologyService } from "services/ontologyService";
 import { OntologyRenderer } from "./OntologyRenderer";
 
-export interface OntologySceneState extends ListSplitSceneState{
+export interface OntologySceneState extends ListSplitSceneState {
 
 }
 
 export class OntologyScene extends ListSplitScene {
   private readonly GraphView: GraphScene;
-  private readonly GraphManager: GraphManager; 
+  private readonly GraphManager: GraphManager;
 
-  static override Component = ({model}: SceneComponentProps<any>) => {
+  static override Component = ({ model }: SceneComponentProps<any>) => {
     const typedModel = model as OntologyScene;
-    return <OntologyRenderer model={typedModel} entity={'ontology'} graphScene={typedModel.GraphView}/>
+    return <OntologyRenderer model={typedModel} entity={'ontology'} graphScene={typedModel.GraphView} />
   };
 
-  constructor(initialState: Partial<OntologySceneState>){
-    super('ontology', initialState);
+  constructor(initialState: Partial<OntologySceneState>, routeBasePath?: string) {
+    super('ontology', initialState, routeBasePath);
     this.GraphView = new GraphScene({});
     this.GraphManager = new GraphManager(this.GraphView, this as unknown as ListSplitScene);
     this.GraphView.setManager(this.GraphManager);
@@ -32,22 +32,23 @@ export class OntologyScene extends ListSplitScene {
     return await ontologyService.getOntologies(params);
   }
 
-  override loadItem = async (id: string) => await this.loadOntology(id);
+  override loadItem = async (id: string, signal: AbortSignal) => await this.loadOntology(id, signal);
 
   override deleteSelected = async () => await this.deleteOntology();
 
-  override upload = async(id: string) => {
-    
+  override upload = async (id: string) => {
+
   }
 
   /**
   * Loads a specific ontology and parses it into a graph layout using the external parser.
   */
-  async loadOntology(ontologyId: string) {
+  async loadOntology(ontologyId: string, signal: AbortSignal) {
     this.GraphManager.emptyGraphElements();
-    const jsonld: any = await ontologyService.getOntologyByIdJsonLd(ontologyId);
-      
-    await this.GraphManager.initializeGraphElementsFromJsonLd(jsonld);
+    const jsonld: any = await ontologyService.getOntologyByIdJsonLd(ontologyId, signal);
+    if (signal.aborted) { return; }
+
+    await this.GraphManager.initializeGraphElementsFromJsonLd(jsonld, signal);
     return jsonld;
   }
 
@@ -62,8 +63,8 @@ export class OntologyScene extends ListSplitScene {
     const appEvents = getAppEvents();
     try {
       await ontologyService.deleteOntology(selected);
-      this.setState({ 
-        deleting: false, 
+      this.setState({
+        deleting: false,
         selected: null,
         list: this.state.list.filter(o => o.id !== selected),
         rawJsonLd: null

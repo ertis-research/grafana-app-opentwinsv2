@@ -25,8 +25,8 @@ export class TwinsListScene extends ListSplitScene {
 
   private readonly GraphManager: GraphManager; 
 
-  constructor(initialState: Partial<TwinsListSceneState>){
-    super('twin', initialState);
+  constructor(initialState: Partial<TwinsListSceneState>, routeBasePath?: string){
+    super('twin', initialState, routeBasePath);
     this.GraphView = new GraphScene({});
     this.GraphManager = new GraphManager(this.GraphView, this as unknown as ListSplitScene);
     this.GraphView.setManager(this.GraphManager);
@@ -36,7 +36,7 @@ export class TwinsListScene extends ListSplitScene {
     return await twinsService.getTwins(params);
   }
 
-  override loadItem = async (id: string) => await this.loadTwin(id);
+  override loadItem = async (id: string, signal: AbortSignal) => await this.loadTwin(id, signal);
 
   override deleteSelected = async () => await this.deleteTwin();
 
@@ -75,14 +75,15 @@ export class TwinsListScene extends ListSplitScene {
   /**
    * Loads a specific twin and parses it into a graph layout using the external parser.
    */
-  async loadTwin(twinId: string) {
+  async loadTwin(twinId: string, signal: AbortSignal) {
     this.GraphManager.emptyGraphElements();
 
     console.log('Loading twin with ID:', twinId);
-    const jsonld: any = await twinsService.getTwinByIdJsonLd(twinId);
+    const jsonld: any = await twinsService.getTwinByIdJsonLd(twinId, signal);
+    if (signal.aborted) { return; }
     console.log('Loaded twin JSON-LD:', jsonld);
 
-    await this.GraphManager.initializeGraphElementsFromJsonLd(jsonld);
+    await this.GraphManager.initializeGraphElementsFromJsonLd(jsonld, signal);
     return jsonld;
   }
 

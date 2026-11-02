@@ -41,8 +41,8 @@ class TwinsService extends BaseApiClient {
     return this.get<any>(`${SERVICE_ID}/twins/${encodeURIComponent(id)}`);
   }
 
-  getTwinByIdJsonLd(id: string) {
-    return this.get<any>(`${SERVICE_ID}/twins/${encodeURIComponent(id)}/export/jsonld`);
+  getTwinByIdJsonLd(id: string, signal?: AbortSignal) {
+    return this.get<any>(`${SERVICE_ID}/twins/${encodeURIComponent(id)}/export/jsonld`, undefined, undefined, signal);
   }
   
   getTwinStateById(id: string) {
@@ -57,7 +57,7 @@ class TwinsService extends BaseApiClient {
     return this.delete(`${SERVICE_ID}/twins/${encodeURIComponent(id)}`);
   }
 
-  postQueryTwin(id: string, query:string) {
+  postQueryTwin(id: string, query: string) {
     const formData = new FormData();
     formData.append('stringQuery', query);
     return this.requestWithNativeFetch("POST", `${SERVICE_ID}/twins/${encodeURIComponent(id)}/query`, formData)
