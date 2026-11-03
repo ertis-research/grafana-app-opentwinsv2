@@ -45,6 +45,12 @@ class OntologyService extends BaseApiClient {
     return this.get<any>(`${SERVICE_ID}/ontologies/${encodeURIComponent(id)}/export/jsonld`, undefined, undefined, signal);
   }
 
+  /** Downloads the ontology serialized in the given RDF format as raw text (the API has no N-Quads export for ontologies). */
+  exportOntology(id: string, format: 'ttl' | 'jsonld', signal?: AbortSignal) {
+    const endpointByFormat = { ttl: 'TTL', jsonld: 'JsonLd' };
+    return this.getText(`${SERVICE_ID}/ontologies/${encodeURIComponent(id)}/export/${endpointByFormat[format]}`, signal);
+  }
+
   postOntology(id: string, file: File) {
     const formData = new FormData();
     formData.append('ontologyFile', file);

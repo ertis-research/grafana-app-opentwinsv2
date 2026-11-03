@@ -1,9 +1,10 @@
 import { SceneComponentProps } from "@grafana/scenes";
 import { Button } from "@grafana/ui";
+import { ExportButton } from "components/ExportButton/ExportButton";
 import { GraphScene } from "components/Graph/GraphScene";
 import { ListSplitRenderer } from "pages/listsplitview/ListSplitRenderer";
-import { ListSplitScene } from "pages/listsplitview/ListSplitScene";
 import React from "react";
+import type { TwinsListScene } from "./TwinsListScene";
 
 const TwinInput = (onClickFunc: (e: React.MouseEvent<HTMLButtonElement>) => void) =>(<Button
         onClick={(e) => {onClickFunc(e)}}
@@ -14,6 +15,8 @@ const TwinInput = (onClickFunc: (e: React.MouseEvent<HTMLButtonElement>) => void
     >Add twin</Button>)
 
 export const TwinsListRenderer = ({model, entity, graphScene}: SceneComponentProps<any> & {entity: string} & {graphScene: GraphScene}) => {
-      const typedModel = model as ListSplitScene;
-      return <ListSplitRenderer model={typedModel} inputComponent={TwinInput(model.navigateToNew)} viewComponent={<graphScene.Component model={graphScene}/>} entityName={entity}/>
+      const typedModel = model as TwinsListScene;
+      const { selected } = typedModel.useState();
+      const exportButton = <ExportButton itemId={selected} formats={['ttl', 'jsonld', 'nquads']} fetchExport={typedModel.exportTwin}/>;
+      return <ListSplitRenderer model={model} inputComponent={TwinInput(model.navigateToNew)} viewComponent={<graphScene.Component model={graphScene}/>} headerActions={exportButton} entityName={entity}/>
   };

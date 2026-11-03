@@ -72,6 +72,19 @@ export class BaseApiClient {
         return this.request<T>('DELETE', endpoint, data, undefined, headers, signal);
     }
 
+    /**
+     * GETs a non-JSON body (e.g. Turtle or N-Quads exports) as raw text.
+     * Uses native fetch because BackendSrv always tries to parse the response as JSON.
+     */
+    protected async getText(endpoint: string, signal?: AbortSignal): Promise<string> {
+        const response = await fetch(`${this.proxyBaseUrl}${endpoint}`, { method: 'GET', signal });
+        if (!response.ok) {
+            const errorText = await response.text();
+            throw new Error(`Error ${response.status}: ${errorText}`);
+        }
+        return response.text();
+    }
+
     protected async requestWithNativeFetch<T>(
         method: string,
         endpoint: string,

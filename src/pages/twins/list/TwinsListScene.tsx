@@ -9,6 +9,7 @@ import React from 'react';
 import { TwinsListRenderer } from './TwinsListRenderer';
 import { GraphManager } from 'components/Graph/GraphManager';
 import { GraphScene } from 'components/Graph/GraphScene';
+import { ExportFormat } from 'components/ExportButton/ExportButton';
 
 export interface TwinsListSceneState extends ListSplitSceneState {
 
@@ -39,6 +40,8 @@ export class TwinsListScene extends ListSplitScene {
   override loadItem = async (id: string, signal: AbortSignal) => await this.loadTwin(id, signal);
 
   override deleteSelected = async () => await this.deleteTwin();
+
+  exportTwin = (twinId: string, format: ExportFormat) => twinsService.exportTwin(twinId, format);
 
   /**
    * Deletes the currently selected twin.

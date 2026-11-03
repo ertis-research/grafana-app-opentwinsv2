@@ -45,6 +45,12 @@ class TwinsService extends BaseApiClient {
     return this.get<any>(`${SERVICE_ID}/twins/${encodeURIComponent(id)}/export/jsonld`, undefined, undefined, signal);
   }
   
+  /** Downloads the twin serialized in the given RDF format as raw text. */
+  exportTwin(id: string, format: 'ttl' | 'jsonld' | 'nquads', signal?: AbortSignal) {
+    const endpointByFormat = { ttl: 'TTL', jsonld: 'JsonLd', nquads: 'NQUADs' };
+    return this.getText(`${SERVICE_ID}/twins/${encodeURIComponent(id)}/export/${endpointByFormat[format]}`, signal);
+  }
+
   getTwinStateById(id: string) {
     return this.get<any>(`${SERVICE_ID}/twins/${encodeURIComponent(id)}/state`);
   }

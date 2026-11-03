@@ -2,12 +2,13 @@ import { SceneComponentProps } from "@grafana/scenes";
 import { GraphScene } from "components/Graph/GraphScene";
 import { ListSplitRenderer } from "pages/listsplitview/ListSplitRenderer";
 import React, { useRef, useState } from "react";
-import { ListSplitScene } from "pages/listsplitview/ListSplitScene";
+import { ExportButton } from "components/ExportButton/ExportButton";
+import type { OntologyScene } from "./OntologyScene";
 import { getStyles } from "./ontology.styles";
 import { Button, Input, useStyles2 } from "@grafana/ui";
 
 export const OntologyRenderer = ({model, entity, graphScene}: SceneComponentProps<any> & {entity: string} & {graphScene: GraphScene}) => {
-  const typedModel = model as ListSplitScene;
+  const typedModel = model as OntologyScene;
   const styles = useStyles2(getStyles)
   const state = typedModel.useState();
   const [uploadId, setUploadId] = useState('');
@@ -55,5 +56,7 @@ export const OntologyRenderer = ({model, entity, graphScene}: SceneComponentProp
           </div>
         </div>)
   
-  return <ListSplitRenderer model={typedModel} inputComponent={ontologyInput} viewComponent={<graphScene.Component model={graphScene}/>} entityName={entity}/>
+  const exportButton = <ExportButton itemId={state.selected} formats={['ttl', 'jsonld']} fetchExport={typedModel.exportOntology}/>;
+
+  return <ListSplitRenderer model={model} inputComponent={ontologyInput} viewComponent={<graphScene.Component model={graphScene}/>} headerActions={exportButton} entityName={entity}/>
 }

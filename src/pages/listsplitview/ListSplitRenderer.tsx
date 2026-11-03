@@ -6,7 +6,7 @@ import { getStyles } from "./listSplit.styles";
 import { useParams } from "react-router-dom";
 import { LIST_SPLIT_ITEM_ROUTE_PARAM } from "./listSplitPage";
 
-export const ListSplitRenderer = ( {model, inputComponent, viewComponent, headerComponent, entityName, showUnselectedMessage = true, loadingMessage = "Building Graph"}:  SceneComponentProps<ListSplitScene> & {inputComponent: React.JSX.Element} & {viewComponent: React.JSX.Element} & {entityName: string} & {headerComponent?: React.JSX.Element} & {showUnselectedMessage?: boolean} & {loadingMessage?: string}) => {
+export const ListSplitRenderer = ( {model, inputComponent, viewComponent, headerComponent, headerActions, entityName, showUnselectedMessage = true, loadingMessage = "Building Graph"}:  SceneComponentProps<ListSplitScene> & {inputComponent: React.JSX.Element} & {viewComponent: React.JSX.Element} & {entityName: string} & {headerComponent?: React.JSX.Element} & {headerActions?: React.JSX.Element} & {showUnselectedMessage?: boolean} & {loadingMessage?: string}) => {
     const state = model.useState();
     const styles = useStyles2(getStyles);
 
@@ -71,6 +71,7 @@ export const ListSplitRenderer = ( {model, inputComponent, viewComponent, header
             >
               {showJsonLd ? 'Hide JSON-LD' : 'View JSON-LD'}
             </Button>
+            {headerActions}
             <Button
               variant="destructive"
               icon={state.deleting ? "spinner" : "trash-alt"}

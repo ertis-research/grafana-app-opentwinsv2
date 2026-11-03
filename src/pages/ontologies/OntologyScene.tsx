@@ -3,6 +3,7 @@ import { getAppEvents } from "@grafana/runtime";
 import { SceneComponentProps } from "@grafana/scenes";
 import { GraphManager } from "components/Graph/GraphManager";
 import { GraphScene } from "components/Graph/GraphScene";
+import { ExportFormat } from "components/ExportButton/ExportButton";
 import { ListSplitScene, ListSplitSceneState, PaginatedList } from "pages/listsplitview/ListSplitScene";
 import React from "react";
 import { ontologyService } from "services/ontologyService";
@@ -35,6 +36,13 @@ export class OntologyScene extends ListSplitScene {
   override loadItem = async (id: string, signal: AbortSignal) => await this.loadOntology(id, signal);
 
   override deleteSelected = async () => await this.deleteOntology();
+
+  exportOntology = async (ontologyId: string, format: ExportFormat) => {
+    if (format === 'nquads') {
+      throw new Error('N-Quads export is not available for ontologies');
+    }
+    return ontologyService.exportOntology(ontologyId, format);
+  };
 
   override upload = async (id: string) => {
 
