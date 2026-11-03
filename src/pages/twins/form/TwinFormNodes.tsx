@@ -15,9 +15,9 @@ import {
   TwinNodeKind,
 } from './twinForm.types';
 
-const EXISTING_THING_COLOR = '#3274d9';
-const NEW_THING_COLOR = '#1a7f4b';
-const CONTEXT_COLOR = '#6e5aa8';
+export const EXISTING_THING_COLOR = '#3274d9';
+export const NEW_THING_COLOR = '#1a7f4b';
+export const CONTEXT_COLOR = '#6e5aa8';
 const MAX_VISIBLE_ROWS = 6;
 
 /** React Flow needs the target handle mounted to accept connections; while idle it takes no space. */

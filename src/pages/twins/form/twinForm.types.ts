@@ -203,3 +203,14 @@ export interface OntologyRelationOption {
   /** JSON-LD key used for instances: `<ontologyId>:<name>`. */
   predicate: string;
 }
+
+/** Sections of the "How to build a twin" help panel, so contextual hints can open the right one. */
+export enum HelpTopic {
+  WHAT_IS_A_TWIN = 'whatIsATwin',
+  BUILDING_BLOCKS = 'buildingBlocks',
+  RELATIONSHIPS = 'relationships',
+  MODES = 'modes',
+  STEP_BY_STEP = 'stepByStep',
+  ON_CREATE = 'onCreate',
+  GLOSSARY = 'glossary',
+}

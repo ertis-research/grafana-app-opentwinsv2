@@ -101,6 +101,25 @@ export const getStyles = (theme: GrafanaTheme2) => {
       pointer-events: none;
       z-index: 5;
     `,
+    canvasHintLink: css`
+      display: block;
+      margin: ${theme.spacing(0.5)} auto 0;
+      padding: 0;
+      border: none;
+      background: none;
+      color: ${theme.colors.text.link};
+      font-size: inherit;
+      cursor: pointer;
+      /* The hint ignores the pointer so it never blocks the canvas; only this link is clickable */
+      pointer-events: auto;
+      &:hover {
+        text-decoration: underline;
+      }
+    `,
+    modeSelector: css`
+      display: inline-flex;
+      align-items: center;
+    `,
     sidebar: css`
       display: flex;
       flex-direction: column;

@@ -5,6 +5,7 @@ import { ThingPreview, TwinFormScene } from './TwinFormScene';
 import { getStyles } from './twinForm.styles';
 import { hasValidIdPrefix } from './twinJsonLd';
 import { UrnInput } from './UrnInput';
+import { HelpHint } from './TwinFormHelp';
 import {
   ContextNodeData,
   ContextPropertyDefinition,
@@ -12,6 +13,7 @@ import {
   DATA_SCHEMA_TYPES,
   DataSchemaType,
   ExistingThingNodeData,
+  HelpTopic,
   NewThingNodeData,
   OntologyInstanceNodeData,
   OntologyTemplateNodeData,
@@ -85,6 +87,8 @@ const InspectorSection = (props: {
   defaultOpen?: boolean;
   addLabel?: string;
   onAdd?: () => void;
+  /** Optional help icon shown next to the title. */
+  hint?: React.ReactNode;
   children: React.ReactNode;
 }) => {
   const styles = useStyles2(getStyles);
@@ -98,6 +102,7 @@ const InspectorSection = (props: {
           <span>{props.title}</span>
           {props.count !== undefined && <span className={styles.sectionCount}>{props.count}</span>}
         </button>
+        {props.hint}
         {props.onAdd && (
           <IconButton
             name="plus"
@@ -173,7 +178,17 @@ const NodeTypesSection = ({ model, nodeId }: { model: TwinFormScene; nodeId: str
     .map((n) => ({ label: n.data.label || n.data.entityId, value: n.id, description: n.data.entityId }));
 
   return (
-    <InspectorSection title="Types" count={typeNodes.length}>
+    <InspectorSection
+      title="Types"
+      count={typeNodes.length}
+      hint={
+        <HelpHint
+          model={model}
+          topic={HelpTopic.BUILDING_BLOCKS}
+          text="Says what kind of element this node is by pointing to another node of the twin, e.g. Alice «Person». Shown as «Type» in the node header."
+        />
+      }
+    >
       {typeNodes.length > 0 ? (
         <ul className={styles.readOnlyList}>
           {typeNodes.map((typeNode) => (

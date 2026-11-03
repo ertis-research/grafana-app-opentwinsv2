@@ -22,9 +22,10 @@ import { SceneComponentProps } from '@grafana/scenes';
 import { TwinFormScene } from './TwinFormScene';
 import { TwinFormCanvas } from './TwinFormCanvas';
 import { UrnInput } from './UrnInput';
+import { HelpHint, TwinFormHelpDrawer } from './TwinFormHelp';
 import { ThingPreviewPanel, TwinNodeInspector } from './TwinNodeInspector';
 import { getStyles } from './twinForm.styles';
-import { RelationType, TwinFormMode, TwinNodeKind } from './twinForm.types';
+import { HelpTopic, RelationType, TwinFormMode, TwinNodeKind } from './twinForm.types';
 import { buildTwinGraph, hasValidIdPrefix, isIdEmpty } from './twinJsonLd';
 import { getStyles as getListSplitStyles } from 'pages/listsplitview/listSplit.styles';
 import { ontologyService } from 'services/ontologyService';
@@ -62,7 +63,14 @@ const ScratchPalette = ({ model }: SceneComponentProps<TwinFormScene>) => {
   return (
     <>
       <div className={styles.paletteSection}>
-        <h6 className={styles.sectionTitle}>Add to twin</h6>
+        <h6 className={styles.sectionTitle}>
+          Add to twin
+          <HelpHint
+            model={model}
+            topic={HelpTopic.BUILDING_BLOCKS}
+            text="Existing Things are already registered and shared between twins. New Things are registered when the twin is created. Context nodes only exist in this twin."
+          />
+        </h6>
         <div className={styles.paletteButtons}>
           <Button size="sm" icon="plus" variant="secondary" onClick={() => model.addNewThing()} tooltip="Define a new Thing with its properties, actions and events">
             New Thing
@@ -375,7 +383,18 @@ const LinkOption = ({ model }: SceneComponentProps<TwinFormScene>) => {
 
   return (
     <>
-      <Field label="Save as WoT link" description={description}>
+      <Field
+        label={
+          <span>
+            Save as WoT link
+            <HelpHint
+              model={model}
+              text="A WoT link is a real domain relationship stored in the Thing itself, so it appears in every twin that contains both Things. A plain relationship only exists in this twin."
+            />
+          </span>
+        }
+        description={description}
+      >
         <Switch
           value={relationDraft.isLink && canBeLink}
           disabled={!canBeLink || missingIds}
@@ -575,7 +594,14 @@ export const TwinFormRenderer = ({ model }: SceneComponentProps<TwinFormScene>) 
             aria-label="Twin ID"
             disabled={isSaving}
           />
-          <RadioButtonGroup options={MODE_OPTIONS} value={mode} onChange={changeMode} disabled={isSaving} />
+          <span className={styles.modeSelector}>
+            <RadioButtonGroup options={MODE_OPTIONS} value={mode} onChange={changeMode} disabled={isSaving} />
+            <HelpHint
+              model={model}
+              topic={HelpTopic.MODES}
+              text="From scratch: combine existing Things, new Things and context nodes freely. From ontology: create instances of the classes of an ontology, following its rules."
+            />
+          </span>
           {mode === TwinFormMode.ONTOLOGY && (
             <div className={styles.ontologySelect}>
               <Combobox
@@ -591,6 +617,9 @@ export const TwinFormRenderer = ({ model }: SceneComponentProps<TwinFormScene>) 
           )}
         </div>
         <div className={listStyles.graphActions}>
+          <Button variant="secondary" fill="outline" icon="question-circle" onClick={() => model.openHelp()}>
+            Help
+          </Button>
           <Button variant="destructive" fill="outline" icon="trash-alt" onClick={confirmClear} disabled={!hasDraft || isSaving}>
             Clear all
           </Button>
@@ -645,6 +674,9 @@ export const TwinFormRenderer = ({ model }: SceneComponentProps<TwinFormScene>) 
                 : ontologyId
                   ? 'Create instances from the sidebar or by right-clicking an ontology node. Drag the link grip of an instance onto another one, or use "Add relationship" in its menu.'
                   : 'Select an ontology to instantiate.'}
+              <button type="button" className={styles.canvasHintLink} onClick={() => model.openHelp(HelpTopic.STEP_BY_STEP)}>
+                New here? Learn how twins work
+              </button>
             </div>
           )}
 
@@ -667,6 +699,7 @@ export const TwinFormRenderer = ({ model }: SceneComponentProps<TwinFormScene>) 
       <RelationshipModal model={model} />
       <InstanceModal model={model} />
       <ThingImportModal model={model} />
+      <TwinFormHelpDrawer model={model} />
       <ConfirmModal
         isOpen={!!pendingConfirmation}
         title={pendingConfirmation?.title ?? ''}

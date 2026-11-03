@@ -25,6 +25,7 @@ import {
 } from './thingLinks';
 import {
   ExistingThingNodeData,
+  HelpTopic,
   LinkOrigin,
   OntologyRelationOption,
   RelationType,
@@ -180,6 +181,10 @@ export interface TwinFormSceneState extends SceneObjectState {
 
   isJsonLdOpen: boolean;
   isSaving: boolean;
+
+  /** Whether the "How to build a twin" help panel is open, and the section to show expanded. */
+  isHelpOpen: boolean;
+  helpTopic?: HelpTopic;
 }
 
 const createInitialState = (): TwinFormSceneState => ({
@@ -200,6 +205,7 @@ const createInitialState = (): TwinFormSceneState => ({
   templateSearch: '',
   isJsonLdOpen: false,
   isSaving: false,
+  isHelpOpen: false,
 });
 
 /** Extracts the most useful message from a BackendSrv / fetch error. */
@@ -410,6 +416,15 @@ export class TwinFormScene extends SceneObjectBase<TwinFormSceneState> {
     }
     this.appEvents.publish({ type: AppEvents.alertError.name, payload: ['Something went wrong', message] });
   }
+
+  /** Opens the help panel, optionally at the section that explains `topic`. */
+  public openHelp = (topic?: HelpTopic) => {
+    this.setState({ isHelpOpen: true, helpTopic: topic });
+  };
+
+  public closeHelp = () => {
+    this.setState({ isHelpOpen: false, helpTopic: undefined });
+  };
 
   public toggleJsonLd = () => {
     this.setState({ isJsonLdOpen: !this.state.isJsonLdOpen });
