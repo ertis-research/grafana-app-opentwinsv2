@@ -85,14 +85,6 @@ export const getStyles = (theme: GrafanaTheme2) => {
       z-index: 50;
       cursor: progress;
     `,
-    canvasAlert: css`
-      position: absolute;
-      top: ${theme.spacing(1.5)};
-      left: 50%;
-      transform: translateX(-50%);
-      width: min(560px, 90%);
-      z-index: 20;
-    `,
     canvasHint: css`
       position: absolute;
       bottom: ${theme.spacing(2)};

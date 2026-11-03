@@ -214,9 +214,11 @@ export const TwinFormCanvas = ({ model }: Props) => {
 
   const renderEdgeMenu = (edge: TwinFlowEdge) => {
     const data = edge.data;
+    // Links stored in registered Things can only be excluded from this twin, never changed here
+    const isEditable = model.isEditableEdge(edge);
     return (
       <>
-        {!data?.isAuto && (
+        {isEditable && (
           <Menu.Item label="Edit relationship" icon="pen" onClick={runAndClose(() => model.openEditRelation(edge.id))} />
         )}
         {!data?.isAuto && !data?.isBidirectional && (
@@ -228,8 +230,13 @@ export const TwinFormCanvas = ({ model }: Props) => {
           description={data?.disabled ? undefined : 'Kept on the canvas but excluded from the JSON-LD'}
           onClick={runAndClose(() => model.toggleEdgeDisabled(edge.id))}
         />
-        {!data?.isAuto && (
-          <Menu.Item label="Delete relationship" icon="trash-alt" destructive onClick={runAndClose(() => model.deleteEdge(edge.id))} />
+        {isEditable && (
+          <Menu.Item
+            label={data?.isAuto ? 'Delete link' : 'Delete relationship'}
+            icon="trash-alt"
+            destructive
+            onClick={runAndClose(() => model.deleteEdge(edge.id))}
+          />
         )}
       </>
     );

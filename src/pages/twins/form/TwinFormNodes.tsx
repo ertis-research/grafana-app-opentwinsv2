@@ -62,7 +62,12 @@ const getFormNodeStyles = (theme: GrafanaTheme2) => ({
       transition: 'opacity 0.15s',
       zIndex: 2,
     },
-    '&&:hover': { background: theme.colors.primary.main, color: theme.colors.primary.contrastText },
+    // Inverted colors on hover, neutral in both themes
+    '&&:hover': {
+      background: theme.colors.text.primary,
+      borderColor: theme.colors.text.primary,
+      color: theme.colors.background.primary,
+    },
     // The icon must not swallow the pointer events React Flow listens to on the handle
     '& > *': { pointerEvents: 'none' },
   }),
@@ -238,11 +243,19 @@ const FormNodeCard = (props: {
 
 const formatLiteral = (value: unknown): string => (typeof value === 'object' ? JSON.stringify(value) : String(value ?? '-'));
 
-const AffordanceCounts = ({ properties, actions, events }: { properties: number; actions: number; events: number }) => (
+interface AffordanceCountsProps {
+  properties: number;
+  actions: number;
+  events: number;
+  links: number;
+}
+
+const AffordanceCounts = ({ properties, actions, events, links }: AffordanceCountsProps) => (
   <>
     <span title="Properties">{properties} prop.</span>
     <span title="Actions">{actions} act.</span>
     <span title="Events">{events} evt.</span>
+    <span title="Links">{links} lnk.</span>
   </>
 );
 
@@ -260,6 +273,8 @@ const ExistingThingFormNode = ({ data, selected }: NodeProps<TwinNodeDisplayData
         properties={Object.keys(data.properties).length}
         actions={Object.keys(data.actions).length}
         events={Object.keys(data.events).length}
+        // Links added in this form are counted too: they are stored when the twin is created
+        links={data.links.length + data.pendingLinks.length}
       />
     }
     selected={selected}
@@ -276,7 +291,14 @@ const NewThingFormNode = ({ data, selected }: NodeProps<TwinNodeDisplayData<NewT
     subtitle={data.entityId || 'No ID'}
     rows={data.properties.map((p) => ({ name: p.name || '(unnamed)', detail: p.type }))}
     emptyText="No properties"
-    footer={<AffordanceCounts properties={data.properties.length} actions={data.actions.length} events={data.events.length} />}
+    footer={
+      <AffordanceCounts
+        properties={data.properties.length}
+        actions={data.actions.length}
+        events={data.events.length}
+        links={data.links.length}
+      />
+    }
     selected={selected}
     connectable
   />

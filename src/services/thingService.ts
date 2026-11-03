@@ -66,6 +66,11 @@ class ThingService extends BaseApiClient {
   deleteThing(id: string) {
     return this.delete(`${SERVICE_ID}/things/${encodeURIComponent(id)}`);
   }
+
+  /** Adds links to a registered Thing. The service rejects a link whose `href` and `rel` already exist. */
+  addThingLinks(id: string, links: Array<{ href: string; rel?: string }>) {
+    return this.post(`${SERVICE_ID}/things/${encodeURIComponent(id)}/links`, links);
+  }
 }
 
 export const thingService = new ThingService();

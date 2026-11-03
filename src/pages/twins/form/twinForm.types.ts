@@ -111,7 +111,10 @@ export interface ExistingThingNodeData extends BaseTwinNodeData {
   properties: Record<string, { type?: string; [key: string]: unknown }>;
   actions: Record<string, unknown>;
   events: Record<string, unknown>;
+  /** Links already stored in its Thing Description. */
   links: WoTLink[];
+  /** Links added in the form, posted to the Thing when the twin is created. */
+  pendingLinks: WoTLink[];
 }
 
 export interface NewThingNodeData extends BaseTwinNodeData {
@@ -172,8 +175,23 @@ export interface TwinEdgeData {
   isBidirectional: boolean;
   /** Disabled edges stay on the canvas but are not exported. */
   disabled: boolean;
-  /** Created automatically from the `links` of an existing Thing Description. */
+  /**
+   * Derived from a WoT link of a Thing (a real domain relationship stored in its Thing Description)
+   * instead of being a relationship of the twin only. The link is the source of truth.
+   */
   isAuto: boolean;
+  /** Link edges only: where the link lives, which decides whether it can still be edited. */
+  linkOrigin?: LinkOrigin;
+}
+
+/** Where the WoT link behind a link edge is stored. */
+export enum LinkOrigin {
+  /** Already in the Thing Description of a registered Thing. Read-only in the form. */
+  SAVED = 'saved',
+  /** To be added to a registered Thing when the twin is created (the Thing is shared with other twins). */
+  PENDING = 'pending',
+  /** Part of a new Thing, registered together with it. */
+  NEW_THING = 'newThing',
 }
 
 export type TwinFlowEdge = Edge<TwinEdgeData>;

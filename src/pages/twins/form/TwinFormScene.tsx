@@ -15,7 +15,17 @@ import {
 
 import { TwinFormRenderer } from './TwinFormRenderer';
 import {
+  addLinkToThing,
+  canHoldLinks,
+  dropLinksTo,
+  getPendingThingLinkUpdates,
+  PendingThingLinkUpdate,
+  removeLinkFromThing,
+  retargetLinks,
+} from './thingLinks';
+import {
   ExistingThingNodeData,
+  LinkOrigin,
   OntologyRelationOption,
   RelationType,
   STRUCTURAL_RELATION_PREDICATES,
@@ -85,6 +95,7 @@ function toExistingThingData(td: WoTThing, thingId: string): ExistingThingNodeDa
     actions: td.actions ?? {},
     events: td.events ?? {},
     links: (td.links ?? []).filter((link: WoTLink) => !!link?.href),
+    pendingLinks: [],
   };
 }
 
@@ -108,6 +119,8 @@ export interface RelationDraft {
   relationType: RelationType;
   predicate: string;
   isBidirectional: boolean;
+  /** Store the relationship as a WoT link of the Things (a real domain relationship). */
+  isLink: boolean;
   /** Ontology mode only: predicates the ontology defines between both templates. */
   ontologyOptions?: OntologyRelationOption[];
 }
@@ -167,7 +180,6 @@ export interface TwinFormSceneState extends SceneObjectState {
 
   isJsonLdOpen: boolean;
   isSaving: boolean;
-  error?: string;
 }
 
 const createInitialState = (): TwinFormSceneState => ({
@@ -198,25 +210,49 @@ function describeApiError(error: any, fallback: string): string {
   return error?.data?.message || error?.data?.title || error?.message || fallback;
 }
 
+/** Relationship type implied by the `rel` of a link (structural predicates keep their semantics). */
+function relationTypeOfPredicate(predicate: string): RelationType {
+  if (predicate === STRUCTURAL_RELATION_PREDICATES[RelationType.AGGREGATION]) {
+    return RelationType.AGGREGATION;
+  }
+  if (predicate === STRUCTURAL_RELATION_PREDICATES[RelationType.COMPOSITION]) {
+    return RelationType.COMPOSITION;
+  }
+  return RelationType.ASSOCIATIVE;
+}
+
+/**
+ * BackendSrv already shows a Grafana alert for failed non-GET requests to local URLs (such as the
+ * plugin proxy), so publishing another one for them would show the same error twice.
+ */
+function isAlreadyAlertedByGrafana(error: any): boolean {
+  const method = error?.config?.method;
+  return typeof error?.status === 'number' && typeof method === 'string' && method.toUpperCase() !== 'GET';
+}
+
 function isAbortError(error: any): boolean {
   return error?.name === 'AbortError' || error?.name === 'CanceledError';
 }
 
-/** Visual appearance of a relationship edge, derived from its data. */
+/**
+ * Visual appearance of a relationship edge, derived from its data. WoT links (real domain
+ * relationships stored in the Things) use the accent color and a link mark; links that are not
+ * stored yet are dashed.
+ */
 function relationEdgeAppearance(data: TwinEdgeData): Partial<TwinFlowEdge> {
-  const color = data.disabled ? config.theme2.colors.text.disabled : config.theme2.colors.text.maxContrast;
+  const colors = config.theme2.colors;
+  const color = data.disabled ? colors.text.disabled : data.isAuto ? colors.primary.text : colors.text.maxContrast;
   const marker = { type: MarkerType.ArrowClosed, color, width: 20, height: 20 };
   return {
     type: EdgeType.FLOATING,
-    label: data.predicate,
-    animated: data.isAuto && !data.disabled,
+    label: data.isAuto ? `\u{1F517} ${data.predicate}` : data.predicate,
     style: {
       stroke: color,
       strokeWidth: data.relationType === RelationType.COMPOSITION ? 2.5 : 1.5,
-      strokeDasharray: data.isAuto ? '5,5' : undefined,
+      strokeDasharray: data.isAuto && data.linkOrigin !== LinkOrigin.SAVED ? '6,4' : undefined,
       opacity: data.disabled ? 0.45 : 1,
     },
-    labelStyle: { opacity: data.disabled ? 0.45 : 1 },
+    labelStyle: { opacity: data.disabled ? 0.45 : 1, ...(data.isAuto && !data.disabled ? { fill: color } : {}) },
     markerEnd: marker,
     markerStart: data.isBidirectional ? marker : undefined,
   };
@@ -330,7 +366,6 @@ export class TwinFormScene extends SceneObjectBase<TwinFormSceneState> {
       ontologyTemplates: [],
       templateEdges: [],
       isLoadingOntology: false,
-      error: undefined,
     });
     if (mode === TwinFormMode.SCRATCH && this.state.thingSummaries.length === 0) {
       this.loadThings(1);
@@ -351,7 +386,6 @@ export class TwinFormScene extends SceneObjectBase<TwinFormSceneState> {
       relationDraft: undefined,
       instanceDraft: undefined,
       thingImport: undefined,
-      error: undefined,
     });
   };
 
@@ -369,9 +403,13 @@ export class TwinFormScene extends SceneObjectBase<TwinFormSceneState> {
     this.setState(createInitialState());
   }
 
-  public clearError = () => {
-    this.setState({ error: undefined });
-  };
+  /** Errors are shown as Grafana alerts, like the ones BackendSrv shows for failed requests. */
+  private showError(message: string, cause?: unknown) {
+    if (cause !== undefined && isAlreadyAlertedByGrafana(cause)) {
+      return;
+    }
+    this.appEvents.publish({ type: AppEvents.alertError.name, payload: ['Something went wrong', message] });
+  }
 
   public toggleJsonLd = () => {
     this.setState({ isJsonLdOpen: !this.state.isJsonLdOpen });
@@ -414,7 +452,8 @@ export class TwinFormScene extends SceneObjectBase<TwinFormSceneState> {
       if (isAbortError(error)) {
         return;
       }
-      this.setState({ isLoadingThings: false, error: describeApiError(error, 'Could not load the available Things.') });
+      this.setState({ isLoadingThings: false });
+      this.showError(describeApiError(error, 'Could not load the available Things.'), error);
     }
   }
 
@@ -444,7 +483,7 @@ export class TwinFormScene extends SceneObjectBase<TwinFormSceneState> {
       const data = preloaded ?? toExistingThingData(await thingService.getThingById(thingId), thingId);
       this.addNodes([{ id: this.nextElementId('thing'), type: data.kind, position: this.nextNodePosition(), data }]);
     } catch (error) {
-      this.setState({ error: describeApiError(error, `Could not load the Thing "${thingId}".`) });
+      this.showError(describeApiError(error, `Could not load the Thing "${thingId}".`), error);
     } finally {
       this.setState({ addingThingIds: this.state.addingThingIds.filter((id) => id !== thingId) });
     }
@@ -531,16 +570,17 @@ export class TwinFormScene extends SceneObjectBase<TwinFormSceneState> {
       this.addNodes(unique);
     }
     if (failed > 0) {
-      this.setState({
-        error: `${failed} related link(s) could not be added. They may point to external resources or to Things that are not registered.`,
-      });
+      this.showError(
+        `${failed} related link(s) could not be added. They may point to external resources or to Things that are not registered.`
+      );
     }
   };
 
   /**
-   * Keeps the dashed "auto" edges in sync with the WoT links of the Things on the canvas, so the
-   * relationships declared in their Thing Descriptions are visible. Edges that still match a link
-   * are kept as they are (disabled state, bend); edges whose link disappeared are removed.
+   * Keeps the link edges in sync with the WoT links of the Things on the canvas: links stored in
+   * registered Things, links added to them in the form and links of new Things. Edges that still
+   * match a link are kept as they are (disabled state, bend); edges whose link disappeared are
+   * removed. Two links with the same `rel` in opposite directions are drawn as one bidirectional edge.
    */
   private syncLinkEdges(nodes: TwinFlowNode[], edges: TwinFlowEdge[]): TwinFlowEdge[] {
     const nodeIdByEntity = new Map<string, string>();
@@ -555,42 +595,110 @@ export class TwinFormScene extends SceneObjectBase<TwinFormSceneState> {
     }
 
     const result = edges.filter((e) => !e.data?.isAuto);
-    const previousAutoEdges = new Map(
+    const previousLinkEdges = new Map(
       edges.filter((e) => e.data?.isAuto).map((e) => [`${e.source}->${e.target}|${e.data?.predicate}`, e])
     );
-    // A pair of nodes already related by hand does not get an extra auto edge
-    const relatedPairs = new Set(result.map((e) => `${e.source}->${e.target}`));
+    // A relationship drawn by hand with the same name already represents the link
+    const drawn = new Set(result.map((e) => `${e.source}->${e.target}|${e.data?.predicate}`));
+    const linkEdgeByKey = new Map<string, TwinFlowEdge>();
 
     for (const node of nodes) {
-      if (node.data.kind !== TwinNodeKind.EXISTING_THING && node.data.kind !== TwinNodeKind.NEW_THING) {
-        continue;
-      }
-      for (const link of node.data.links) {
+      const data = node.data;
+      const links: Array<{ href: string; rel?: string; origin: LinkOrigin }> =
+        data.kind === TwinNodeKind.EXISTING_THING
+          ? [
+              ...data.links.map((l) => ({ ...l, origin: LinkOrigin.SAVED })),
+              ...data.pendingLinks.map((l) => ({ ...l, origin: LinkOrigin.PENDING })),
+            ]
+          : data.kind === TwinNodeKind.NEW_THING
+            ? data.links.map((l) => ({ ...l, origin: LinkOrigin.NEW_THING }))
+            : [];
+
+      for (const link of links) {
         const href = link.href.trim();
         const targetId = nodeIdByEntity.get(href) ?? nodeIdByEntity.get(href.split('/').pop() ?? href);
-        const pair = `${node.id}->${targetId}`;
-        if (!href || !targetId || targetId === node.id || relatedPairs.has(pair)) {
-          continue;
-        }
-        relatedPairs.add(pair);
         const predicate = link.rel?.trim() || 'related';
-        const previous = previousAutoEdges.get(`${pair}|${predicate}`);
-        if (previous) {
-          result.push(previous);
+        const key = `${node.id}->${targetId}|${predicate}`;
+        if (!href || !targetId || targetId === node.id || drawn.has(key) || linkEdgeByKey.has(key)) {
           continue;
         }
+        const reverse = linkEdgeByKey.get(`${targetId}->${node.id}|${predicate}`);
+        if (reverse?.data) {
+          const merged = { ...reverse.data, isBidirectional: true };
+          Object.assign(reverse, { data: merged, ...relationEdgeAppearance(merged) });
+          linkEdgeByKey.set(key, reverse);
+          continue;
+        }
+        const previous = previousLinkEdges.get(key);
         const data: TwinEdgeData = {
           predicate,
-          relationType: RelationType.ASSOCIATIVE,
+          relationType: relationTypeOfPredicate(predicate),
           isBidirectional: false,
-          disabled: false,
+          disabled: previous?.data?.disabled ?? false,
           isAuto: true,
+          linkOrigin: link.origin,
         };
-        result.push({ id: this.nextElementId('link'), source: node.id, target: targetId, data, ...relationEdgeAppearance(data) });
+        const edge: TwinFlowEdge = {
+          ...(previous ?? { id: this.nextElementId('link'), source: node.id, target: targetId }),
+          data: { ...previous?.data, ...data },
+          ...relationEdgeAppearance(data),
+        };
+        linkEdgeByKey.set(key, edge);
+        result.push(edge);
       }
     }
     return result;
   }
+
+  /** WoT link written in `source` for a relationship towards `target`. */
+  private linkBetween(sourceNodeId: string, targetNodeId: string, rel: string): WoTLink | undefined {
+    const target = this.state.nodes.find((n) => n.id === targetNodeId);
+    const href = target?.data.entityId.trim();
+    return href && this.state.nodes.some((n) => n.id === sourceNodeId) ? { href, rel } : undefined;
+  }
+
+  /** Applies `update` to the links of the source Thing and, for bidirectional links, of the target. */
+  private updateLinks(
+    nodes: TwinFlowNode[],
+    source: string,
+    target: string,
+    rel: string,
+    isBidirectional: boolean,
+    update: (data: TwinNodeData, link: WoTLink) => TwinNodeData
+  ): TwinFlowNode[] {
+    const forward = this.linkBetween(source, target, rel);
+    const backward = isBidirectional ? this.linkBetween(target, source, rel) : undefined;
+    return nodes.map((n) => {
+      if (n.id === source && forward) {
+        return { ...n, data: update(n.data, forward) };
+      }
+      if (n.id === target && backward) {
+        return { ...n, data: update(n.data, backward) };
+      }
+      return n;
+    });
+  }
+
+  /** Whether a relationship between both nodes can be stored as a WoT link (scratch mode, Things only). */
+  public canRelateAsLink = (source: string, target: string): boolean => {
+    const sourceNode = this.state.nodes.find((n) => n.id === source);
+    const targetNode = this.state.nodes.find((n) => n.id === target);
+    return (
+      this.state.mode === TwinFormMode.SCRATCH &&
+      !!sourceNode &&
+      !!targetNode &&
+      canHoldLinks(sourceNode.data) &&
+      canHoldLinks(targetNode.data)
+    );
+  };
+
+  /** Removes a link added in the form (its edge disappears with it). */
+  public removeLink = (nodeId: string, link: WoTLink) => {
+    this.updateNodeData(nodeId, (data) => removeLinkFromThing(data, link));
+  };
+
+  /** Registered Things that will be updated with new links when the twin is created. */
+  public getPendingThingLinkUpdates = (): PendingThingLinkUpdate[] => getPendingThingLinkUpdates(this.state.nodes);
 
   /** Adds a Thing that will be created together with the twin, and opens it in the inspector. */
   public addNewThing = (position?: XYPosition) => {
@@ -687,7 +795,6 @@ export class TwinFormScene extends SceneObjectBase<TwinFormSceneState> {
       templateEdges: [],
       templateSearch: '',
       isLoadingOntology: !!ontologyId,
-      error: undefined,
     });
     if (ontologyId) {
       this.loadOntology(ontologyId);
@@ -748,7 +855,8 @@ export class TwinFormScene extends SceneObjectBase<TwinFormSceneState> {
       if (isAbortError(error) || abortController.signal.aborted) {
         return;
       }
-      this.setState({ isLoadingOntology: false, error: describeApiError(error, `Could not load the ontology "${ontologyId}".`) });
+      this.setState({ isLoadingOntology: false });
+      this.showError(describeApiError(error, `Could not load the ontology "${ontologyId}".`), error);
     }
   }
 
@@ -915,7 +1023,13 @@ export class TwinFormScene extends SceneObjectBase<TwinFormSceneState> {
 
   /** Applies an immutable update to the data of one node (used by the inspector). */
   public updateNodeData = (nodeId: string, update: (data: TwinNodeData) => TwinNodeData) => {
-    const nodes = this.state.nodes.map((n) => (n.id === nodeId ? { ...n, data: update(n.data) } : n));
+    const previousId = this.state.nodes.find((n) => n.id === nodeId)?.data.entityId.trim();
+    let nodes = this.state.nodes.map((n) => (n.id === nodeId ? { ...n, data: update(n.data) } : n));
+    const nextId = nodes.find((n) => n.id === nodeId)?.data.entityId.trim();
+    // Links added in the form point to the node by its ID, so they follow the change
+    if (previousId && nextId && previousId !== nextId) {
+      nodes = nodes.map((n) => (n.id === nodeId ? n : { ...n, data: retargetLinks(n.data, previousId, nextId) }));
+    }
     // Editing links or IDs can create or break the link edges between Things
     this.setState({ nodes, edges: this.syncLinkEdges(nodes, this.state.edges) });
   };
@@ -953,10 +1067,14 @@ export class TwinFormScene extends SceneObjectBase<TwinFormSceneState> {
       return;
     }
     this.setState({
-      // A removed node can no longer be the type of another node
+      // A removed node can no longer be the type of another node nor the target of new links
       nodes: this.state.nodes
         .filter((n) => n.id !== nodeId)
-        .map((n) => (n.data.typeNodeIds?.includes(nodeId) ? { ...n, data: { ...n.data, typeNodeIds: n.data.typeNodeIds.filter((id) => id !== nodeId) } } : n)),
+        .map((n) => (n.data.typeNodeIds?.includes(nodeId) ? { ...n, data: { ...n.data, typeNodeIds: n.data.typeNodeIds.filter((id) => id !== nodeId) } } : n))
+        .map((n) => {
+          const data = dropLinksTo(n.data, node.data.entityId.trim());
+          return data === n.data ? n : { ...n, data };
+        }),
       edges: this.state.edges.filter((e) => e.source !== nodeId && e.target !== nodeId),
       selectedNodeId: this.state.selectedNodeId === nodeId ? undefined : this.state.selectedNodeId,
     });
@@ -1016,7 +1134,7 @@ export class TwinFormScene extends SceneObjectBase<TwinFormSceneState> {
   /** Opens the relationship modal between two nodes, with the predicates allowed in the current mode. */
   private openConnection(source: string, target: string) {
     if (source === target) {
-      this.setState({ error: 'A node cannot be related to itself.' });
+      this.showError('A node cannot be related to itself.');
       return;
     }
 
@@ -1038,6 +1156,7 @@ export class TwinFormScene extends SceneObjectBase<TwinFormSceneState> {
           relationType: RelationType.ASSOCIATIVE,
           predicate: ontologyOptions[0]?.predicate ?? '',
           isBidirectional: false,
+          isLink: false,
           ontologyOptions,
         },
       });
@@ -1045,7 +1164,7 @@ export class TwinFormScene extends SceneObjectBase<TwinFormSceneState> {
     }
 
     this.setState({
-      relationDraft: { source, target, relationType: RelationType.ASSOCIATIVE, predicate: '', isBidirectional: false },
+      relationDraft: { source, target, relationType: RelationType.ASSOCIATIVE, predicate: '', isBidirectional: false, isLink: false },
     });
   }
 
@@ -1076,6 +1195,7 @@ export class TwinFormScene extends SceneObjectBase<TwinFormSceneState> {
         relationType: RelationType.ASSOCIATIVE,
         predicate: '',
         isBidirectional: false,
+        isLink: false,
         ontologyOptions: this.state.mode === TwinFormMode.ONTOLOGY ? [] : undefined,
       },
     });
@@ -1094,12 +1214,16 @@ export class TwinFormScene extends SceneObjectBase<TwinFormSceneState> {
       this.setState({ relationDraft: { ...draft, target, ontologyOptions, predicate: ontologyOptions[0]?.predicate ?? '' } });
       return;
     }
-    this.setState({ relationDraft: { ...draft, target } });
+    // A link is only possible between Things
+    this.setState({ relationDraft: { ...draft, target, isLink: draft.isLink && this.canRelateAsLink(draft.source, target) } });
   };
+
+  /** Links already stored in a registered Thing cannot be changed from the form. */
+  public isEditableEdge = (edge: TwinFlowEdge): boolean => !edge.data?.isAuto || edge.data.linkOrigin !== LinkOrigin.SAVED;
 
   public openEditRelation = (edgeId: string) => {
     const edge = this.state.edges.find((e) => e.id === edgeId);
-    if (!edge?.data || edge.data.isAuto) {
+    if (!edge?.data || !this.isEditableEdge(edge)) {
       return;
     }
     const sourceNode = this.state.nodes.find((n) => n.id === edge.source);
@@ -1117,6 +1241,7 @@ export class TwinFormScene extends SceneObjectBase<TwinFormSceneState> {
         relationType: edge.data.relationType,
         predicate: edge.data.predicate,
         isBidirectional: edge.data.isBidirectional,
+        isLink: edge.data.isAuto,
         ontologyOptions,
       },
     });
@@ -1145,12 +1270,34 @@ export class TwinFormScene extends SceneObjectBase<TwinFormSceneState> {
     this.setState({ relationDraft: undefined });
   };
 
+  /**
+   * Creates or updates the relationship of the modal. A link is written into the Things (the edge is
+   * then derived from it); a plain relationship is an edge of the twin only. Editing can turn one
+   * into the other, so the previous form is removed first.
+   */
   public confirmRelationDraft = () => {
     const draft = this.state.relationDraft;
     const predicate = draft?.predicate.trim();
     if (!draft || !predicate || !draft.target) {
       return;
     }
+    const editedEdge = this.state.edges.find((e) => e.id === draft.editingEdgeId);
+    const isLink = draft.isLink && this.canRelateAsLink(draft.source, draft.target);
+    let nodes = this.state.nodes;
+    let edges = this.state.edges;
+
+    if (editedEdge?.data?.isAuto) {
+      nodes = this.updateLinks(nodes, editedEdge.source, editedEdge.target, editedEdge.data.predicate, editedEdge.data.isBidirectional, removeLinkFromThing);
+    } else if (editedEdge && isLink) {
+      edges = edges.filter((e) => e.id !== editedEdge.id);
+    }
+
+    if (isLink) {
+      nodes = this.updateLinks(nodes, draft.source, draft.target, predicate, draft.isBidirectional, addLinkToThing);
+      this.setState({ nodes, edges: this.syncLinkEdges(nodes, edges), relationDraft: undefined });
+      return;
+    }
+
     const data: TwinEdgeData = {
       predicate,
       relationType: draft.relationType,
@@ -1158,25 +1305,12 @@ export class TwinFormScene extends SceneObjectBase<TwinFormSceneState> {
       disabled: false,
       isAuto: false,
     };
-
-    if (draft.editingEdgeId) {
-      this.setState({
-        edges: this.state.edges.map((e) =>
-          e.id === draft.editingEdgeId ? { ...e, ...relationEdgeAppearance(data), data: { ...e.data, ...data } } : e
-        ),
-        relationDraft: undefined,
-      });
-      return;
+    if (editedEdge && !editedEdge.data?.isAuto) {
+      edges = edges.map((e) => (e.id === editedEdge.id ? { ...e, ...relationEdgeAppearance(data), data: { ...e.data, ...data } } : e));
+    } else {
+      edges = [...edges, { id: this.nextElementId('relation'), source: draft.source, target: draft.target, data, ...relationEdgeAppearance(data) }];
     }
-
-    const edge: TwinFlowEdge = {
-      id: this.nextElementId('relation'),
-      source: draft.source,
-      target: draft.target,
-      data,
-      ...relationEdgeAppearance(data),
-    };
-    this.setState({ edges: [...this.state.edges, edge], relationDraft: undefined });
+    this.setState({ nodes, edges: this.syncLinkEdges(nodes, edges), relationDraft: undefined });
   };
 
   public reverseEdge = (edgeId: string) => {
@@ -1202,7 +1336,17 @@ export class TwinFormScene extends SceneObjectBase<TwinFormSceneState> {
     });
   };
 
+  /** Deletes a relationship; for a link added in the form, the link is removed from the Things. */
   public deleteEdge = (edgeId: string) => {
+    const edge = this.state.edges.find((e) => e.id === edgeId);
+    if (!edge || !this.isEditableEdge(edge)) {
+      return;
+    }
+    if (edge.data?.isAuto) {
+      const nodes = this.updateLinks(this.state.nodes, edge.source, edge.target, edge.data.predicate, edge.data.isBidirectional, removeLinkFromThing);
+      this.setState({ nodes, edges: this.syncLinkEdges(nodes, this.state.edges) });
+      return;
+    }
     this.setState({ edges: this.state.edges.filter((e) => e.id !== edgeId) });
   };
 
@@ -1227,27 +1371,50 @@ export class TwinFormScene extends SceneObjectBase<TwinFormSceneState> {
   public saveTwin = async () => {
     const problems = this.getDraftProblems();
     if (problems.length > 0) {
-      this.setState({ error: problems.join(' ') });
+      this.showError(problems.join(' '));
       return;
     }
     const { mode, nodes, ontologyId } = this.state;
     const twinId = this.state.twinId.trim();
     const graph = this.buildJsonLd();
-    this.setState({ isSaving: true, error: undefined });
+    this.setState({ isSaving: true });
 
     try {
+      let failedLinkUpdates: string[] = [];
       if (mode === TwinFormMode.ONTOLOGY && ontologyId) {
         await ontologyService.instantiateTwin(ontologyId, twinId, graph);
       } else {
         await this.createThingsAndTwin(twinId, graph, nodes);
+        failedLinkUpdates = await this.addPendingLinksToThings(nodes);
       }
       this.appEvents.publish({ type: AppEvents.alertSuccess.name, payload: [`Twin "${twinId}" created.`] });
+      if (failedLinkUpdates.length > 0) {
+        this.appEvents.publish({
+          type: AppEvents.alertWarning.name,
+          payload: ['Some links could not be added to their Things', failedLinkUpdates.join(' ')],
+        });
+      }
       this.resetForm();
       locationService.push(prefixRoute(`${ROUTES.Twins}/${encodeURIComponent(twinId)}`));
     } catch (error) {
-      this.setState({ isSaving: false, error: describeApiError(error, 'The twin could not be created.') });
+      this.setState({ isSaving: false });
+      this.showError(describeApiError(error, 'The twin could not be created.'), error);
     }
   };
+
+  /**
+   * Adds the links created in the form to the registered Things. Runs after the twin is created, so
+   * shared Things are only modified once the twin exists; a failure here does not undo the twin and
+   * is reported per Thing instead.
+   */
+  private async addPendingLinksToThings(nodes: TwinFlowNode[]): Promise<string[]> {
+    const updates = getPendingThingLinkUpdates(nodes);
+    const results = await Promise.allSettled(updates.map((update) => thingService.addThingLinks(update.thingId, update.links)));
+    return updates.flatMap((update, index) => {
+      const result = results[index];
+      return result.status === 'rejected' ? [`${update.thingId}: ${describeApiError(result.reason, 'request failed')}.`] : [];
+    });
+  }
 
   private async createThingsAndTwin(twinId: string, graph: JsonLdGraph, nodes: TwinFlowNode[]) {
     const createdThingIds: string[] = [];

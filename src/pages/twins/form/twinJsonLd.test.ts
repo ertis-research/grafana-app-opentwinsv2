@@ -42,6 +42,7 @@ const existingThing = (entityId: string): TwinNodeData => ({
   actions: {},
   events: {},
   links: [],
+  pendingLinks: [],
 });
 
 const newThing = (overrides: Partial<NewThingNodeData> = {}): NewThingNodeData => ({

@@ -299,6 +299,9 @@ export function thingDescriptionToDraft(text: string): NewThingNodeData {
 /** Prefix required for the IDs of twins and Things (they are URNs in OpenTwins). */
 export const REQUIRED_ID_PREFIX = 'urn:';
 
+/** True when nothing has been typed after the fixed `urn:` prefix, so `urn:` alone counts as empty. */
+export const isIdEmpty = (id: string): boolean => !id.trim().replace(/^urn:/i, '').trim();
+
 /** True when the ID is empty (reported separately) or a URN. */
 export const hasValidIdPrefix = (id: string): boolean => !id.trim() || id.trim().startsWith(REQUIRED_ID_PREFIX);
 
@@ -328,7 +331,7 @@ export function findTwinDraftProblems(params: {
   const problems: string[] = [];
   const exportable = nodes.filter((n) => n.data.kind !== TwinNodeKind.ONTOLOGY_TEMPLATE);
 
-  if (!twinId.trim()) {
+  if (isIdEmpty(twinId)) {
     problems.push('Enter a Twin ID.');
   } else if (!hasValidIdPrefix(twinId)) {
     problems.push(`The Twin ID must start with "${REQUIRED_ID_PREFIX}".`);

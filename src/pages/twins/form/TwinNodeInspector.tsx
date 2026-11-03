@@ -295,6 +295,26 @@ const ExistingThingInspector = ({ model, nodeId, data }: InspectorProps<Existing
           )
         }
       />
+
+      {data.pendingLinks.length > 0 && (
+        <InspectorSection title="Links to add" count={data.pendingLinks.length} defaultOpen>
+          <div className={styles.mutedNote}>
+            <Icon name="exclamation-triangle" />
+            <span>This Thing is shared with other twins. These links are added to it when the twin is created.</span>
+          </div>
+          <ul className={styles.readOnlyList}>
+            {data.pendingLinks.map((link) => (
+              <li key={`${link.rel}|${link.href}`}>
+                <span className={styles.entryName}>{link.rel || 'link'}</span>
+                <span className={styles.entryDetail} title={link.href}>
+                  {link.href}
+                </span>
+                <IconButton name="times" size="sm" tooltip="Do not add this link" onClick={() => model.removeLink(nodeId, link)} />
+              </li>
+            ))}
+          </ul>
+        </InspectorSection>
+      )}
     </>
   );
 };

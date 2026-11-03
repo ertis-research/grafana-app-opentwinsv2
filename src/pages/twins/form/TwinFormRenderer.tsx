@@ -25,7 +25,7 @@ import { UrnInput } from './UrnInput';
 import { ThingPreviewPanel, TwinNodeInspector } from './TwinNodeInspector';
 import { getStyles } from './twinForm.styles';
 import { RelationType, TwinFormMode, TwinNodeKind } from './twinForm.types';
-import { buildTwinGraph, hasValidIdPrefix } from './twinJsonLd';
+import { buildTwinGraph, hasValidIdPrefix, isIdEmpty } from './twinJsonLd';
 import { getStyles as getListSplitStyles } from 'pages/listsplitview/listSplit.styles';
 import { ontologyService } from 'services/ontologyService';
 
@@ -49,7 +49,7 @@ const RELATION_NAME_DESCRIPTIONS: Record<RelationType, string> = {
 /** Action waiting for the user to confirm it in the confirmation modal. */
 interface PendingConfirmation {
   title: string;
-  body: string;
+  body: React.ReactNode;
   confirmText: string;
   onConfirm: () => void;
 }
@@ -205,7 +205,11 @@ const RelationshipModal = ({ model }: SceneComponentProps<TwinFormScene>) => {
   const ontologyOptions = relationDraft.ontologyOptions;
   const isAssociative = relationDraft.relationType === RelationType.ASSOCIATIVE;
   const hasTarget = !!relationDraft.target;
-  const canConfirm = hasTarget && !!relationDraft.predicate.trim();
+  // A link points to the ID of the target (and of the source too when it is mirrored)
+  const idOf = (id: string) => nodes.find((n) => n.id === id)?.data.entityId.trim();
+  const isLinkIncomplete =
+    relationDraft.isLink && (!idOf(relationDraft.target) || (relationDraft.isBidirectional && !idOf(relationDraft.source)));
+  const canConfirm = hasTarget && !!relationDraft.predicate.trim() && !isLinkIncomplete;
   const targetOptions: Array<ComboboxOption<string>> = relationDraft.canChooseTarget
     ? model.getRelationTargetCandidates(relationDraft.source).map((n) => ({
         label: n.data.label || n.data.entityId || 'Untitled node',
@@ -281,6 +285,7 @@ const RelationshipModal = ({ model }: SceneComponentProps<TwinFormScene>) => {
                 onChange={(e) => model.updateRelationDraft({ isBidirectional: e.currentTarget.checked })}
               />
             </Field>
+            {hasTarget && <LinkOption model={model} />}
           </>
         )}
       </div>
@@ -340,6 +345,54 @@ const InstanceModal = ({ model }: SceneComponentProps<TwinFormScene>) => {
         </Button>
       </Modal.ButtonRow>
     </Modal>
+  );
+};
+
+/**
+ * "Save as WoT link" option of the relationship modal. Links are real domain relationships stored
+ * in the Things, unlike plain relationships, which only belong to this twin.
+ */
+const LinkOption = ({ model }: SceneComponentProps<TwinFormScene>) => {
+  const styles = useStyles2(getStyles);
+  const { relationDraft, nodes } = model.useState();
+  if (!relationDraft) {
+    return null;
+  }
+  const source = nodes.find((n) => n.id === relationDraft.source);
+  const target = nodes.find((n) => n.id === relationDraft.target);
+  const canBeLink = model.canRelateAsLink(relationDraft.source, relationDraft.target);
+  // The link stores the target ID (and the source ID too when it is mirrored)
+  const missingIds = !target?.data.entityId.trim() || (relationDraft.isBidirectional && !source?.data.entityId.trim());
+  const sharedThings = [source, relationDraft.isBidirectional ? target : undefined].filter(
+    (n): n is NonNullable<typeof n> => n?.data.kind === TwinNodeKind.EXISTING_THING
+  );
+  const description = !canBeLink
+    ? 'Only relationships between two Things can be stored as WoT links.'
+    : missingIds
+      ? 'Set the ID of the Things first: the link points to it.'
+      : 'Stores the relationship in the Thing Description as a real domain link' +
+        (relationDraft.isBidirectional ? ', in both Things.' : '.');
+
+  return (
+    <>
+      <Field label="Save as WoT link" description={description}>
+        <Switch
+          value={relationDraft.isLink && canBeLink}
+          disabled={!canBeLink || missingIds}
+          onChange={(e) => model.updateRelationDraft({ isLink: e.currentTarget.checked })}
+        />
+      </Field>
+      {relationDraft.isLink && canBeLink && sharedThings.length > 0 && (
+        <div className={styles.mutedNote}>
+          <Icon name="exclamation-triangle" />
+          <span>
+            {sharedThings.map((n) => n.data.label || n.data.entityId).join(' and ')}{' '}
+            {sharedThings.length > 1 ? 'are registered Things' : 'is a registered Thing'} shared with other twins. The
+            link will be added when the twin is created.
+          </span>
+        </div>
+      )}
+    </>
   );
 };
 
@@ -414,7 +467,7 @@ export const TwinFormRenderer = ({ model }: SceneComponentProps<TwinFormScene>) 
   const styles = useStyles2(getStyles);
   const listStyles = useStyles2(getListSplitStyles);
   const state = model.useState();
-  const { mode, twinId, ontologyId, nodes, selectedNodeId, thingPreview, isSaving, isJsonLdOpen, error, isLoadingOntology } = state;
+  const { mode, twinId, ontologyId, nodes, selectedNodeId, thingPreview, isSaving, isJsonLdOpen, isLoadingOntology } = state;
 
   const selectedNode = nodes.find((n) => n.id === selectedNodeId);
   const draftNodes = nodes.filter((n) => n.data.kind !== TwinNodeKind.ONTOLOGY_TEMPLATE);
@@ -434,7 +487,8 @@ export const TwinFormRenderer = ({ model }: SceneComponentProps<TwinFormScene>) 
   useEffect(() => {
     bodyRef.current?.toggleAttribute('inert', isSaving);
   }, [isSaving]);
-  const hasDraft = draftNodes.length > 0 || !!twinId.trim();
+  const hasTwinId = !isIdEmpty(twinId);
+  const hasDraft = draftNodes.length > 0 || hasTwinId;
 
   const changeMode = (nextMode: TwinFormMode) => {
     if (draftNodes.length === 0) {
@@ -462,6 +516,40 @@ export const TwinFormRenderer = ({ model }: SceneComponentProps<TwinFormScene>) 
       body: 'Changing the ontology removes the current instances and their relationships.',
       confirmText: 'Change ontology',
       onConfirm: () => model.selectOntology(nextOntologyId),
+    });
+  };
+
+  /** Registered Things are shared between twins, so adding links to them is confirmed first. */
+  const createTwin = () => {
+    const updates = model.getPendingThingLinkUpdates();
+    if (updates.length === 0) {
+      model.saveTwin();
+      return;
+    }
+    setPendingConfirmation({
+      title: 'Update shared Things',
+      body: (
+        <div className={styles.modalForm}>
+          <span>
+            These Things are shared with other twins and will be updated. The links are added to their Thing Descriptions,
+            and the relationships will appear in every twin that contains both Things.
+          </span>
+          <ul className={styles.readOnlyList}>
+            {updates.flatMap((update) =>
+              update.links.map((link) => (
+                <li key={`${update.thingId}|${link.rel}|${link.href}`}>
+                  <span className={styles.entryName}>{update.label}</span>
+                  <span className={styles.entryDetail} title={`${link.rel ?? ''} → ${link.href}`}>
+                    {link.rel || 'link'} → {link.href}
+                  </span>
+                </li>
+              ))
+            )}
+          </ul>
+        </div>
+      ),
+      confirmText: 'Update Things and create twin',
+      onConfirm: model.saveTwin,
     });
   };
 
@@ -516,14 +604,16 @@ export const TwinFormRenderer = ({ model }: SceneComponentProps<TwinFormScene>) 
           </Button>
           <Button
             icon={isSaving ? 'spinner' : 'save'}
-            onClick={model.saveTwin}
-            disabled={isSaving || isGraphEmpty}
+            onClick={createTwin}
+            disabled={isSaving || isGraphEmpty || !hasTwinId}
             tooltip={
-              isGraphEmpty
-                ? mode === TwinFormMode.ONTOLOGY
-                  ? 'Create at least one ontology instance first'
-                  : 'Add at least one node to the twin first'
-                : undefined
+              !hasTwinId
+                ? 'Enter the Twin ID first'
+                : isGraphEmpty
+                  ? mode === TwinFormMode.ONTOLOGY
+                    ? 'Create at least one ontology instance first'
+                    : 'Add at least one node to the twin first'
+                  : undefined
             }
           >
             {isSaving ? 'Creating...' : 'Create twin'}
@@ -545,14 +635,6 @@ export const TwinFormRenderer = ({ model }: SceneComponentProps<TwinFormScene>) 
             <div className={styles.canvasOverlay}>
               <Spinner size={32} />
               <span>Loading ontology</span>
-            </div>
-          )}
-
-          {error && (
-            <div className={styles.canvasAlert}>
-              <Alert title="Something went wrong" severity="error" onRemove={model.clearError}>
-                {error}
-              </Alert>
             </div>
           )}
 
