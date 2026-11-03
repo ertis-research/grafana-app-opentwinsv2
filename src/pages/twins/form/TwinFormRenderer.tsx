@@ -1,542 +1,601 @@
-import React, { useCallback, useRef, useState } from 'react';
-import ReactFlow, { Background, Controls, ReactFlowInstance, Node as FlowNode, Edge as FlowEdge } from 'reactflow';
-import { Button, Alert, Spinner, Input, useStyles2, IconButton, Menu, Modal, Field, Switch, RadioButtonGroup } from '@grafana/ui';
-//@ts-ignore
-import 'reactflow/dist/style.css';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Alert,
+  Button,
+  Combobox,
+  ComboboxOption,
+  ConfirmModal,
+  Field,
+  Icon,
+  IconButton,
+  Input,
+  InlineSwitch,
+  Modal,
+  RadioButtonGroup,
+  Spinner,
+  Switch,
+  TextArea,
+  useStyles2,
+} from '@grafana/ui';
+import { SceneComponentProps } from '@grafana/scenes';
 
-import { RelationType, TwinFormScene } from './TwinFormScene';
+import { TwinFormScene } from './TwinFormScene';
+import { TwinFormCanvas } from './TwinFormCanvas';
+import { UrnInput } from './UrnInput';
+import { ThingPreviewPanel, TwinNodeInspector } from './TwinNodeInspector';
 import { getStyles } from './twinForm.styles';
-import { nodeTypes } from 'components/Graph/nodes/nodeTypes';
+import { RelationType, TwinFormMode, TwinNodeKind } from './twinForm.types';
+import { buildTwinGraph, hasValidIdPrefix } from './twinJsonLd';
+import { getStyles as getListSplitStyles } from 'pages/listsplitview/listSplit.styles';
+import { ontologyService } from 'services/ontologyService';
 
-interface Props {
-  model: TwinFormScene;
+const MODE_OPTIONS = [
+  { label: 'From scratch', value: TwinFormMode.SCRATCH, icon: 'pen' },
+  { label: 'From ontology', value: TwinFormMode.ONTOLOGY, icon: 'sitemap' },
+];
+
+const RELATION_TYPE_OPTIONS = [
+  { label: 'Associative', value: RelationType.ASSOCIATIVE },
+  { label: 'Aggregation', value: RelationType.AGGREGATION, description: 'otv2:hasPart' },
+  { label: 'Composition', value: RelationType.COMPOSITION, description: 'otv2:hasChild' },
+];
+
+const RELATION_NAME_DESCRIPTIONS: Record<RelationType, string> = {
+  [RelationType.ASSOCIATIVE]: 'Predicate written in the JSON-LD (e.g. connectedTo, isLocationOf).',
+  [RelationType.AGGREGATION]: 'Predefined by the relationship type.',
+  [RelationType.COMPOSITION]: 'Predefined by the relationship type.',
+};
+
+/** Action waiting for the user to confirm it in the confirmation modal. */
+interface PendingConfirmation {
+  title: string;
+  body: string;
+  confirmText: string;
+  onConfirm: () => void;
 }
 
-export const TwinFormRenderer = ({ model }: Props) => {
+const ScratchPalette = ({ model }: SceneComponentProps<TwinFormScene>) => {
   const styles = useStyles2(getStyles);
-  const state = model.useState();
+  const { thingSummaries, thingSearch, isLoadingThings, hasMoreThings, addingThingIds, nodes } = model.useState();
+  const onCanvas = useMemo(() => new Set(nodes.map((n) => n.data.entityId)), [nodes]);
 
-  const [rfInstance, setRfInstance] = useState<ReactFlowInstance | null>(null);
-  const reactFlowWrapper = useRef<HTMLDivElement>(null);
-  const [menu, setMenu] = useState<{ visible: boolean; x: number; y: number; type: 'node' | 'pane' | 'edge'; elementId?: string; isAuto?: boolean; isBidirectional?: boolean; }>({
-    visible: false, x: 0, y: 0, type: 'pane'
-  });
+  return (
+    <>
+      <div className={styles.paletteSection}>
+        <h6 className={styles.sectionTitle}>Add to twin</h6>
+        <div className={styles.paletteButtons}>
+          <Button size="sm" icon="plus" variant="secondary" onClick={() => model.addNewThing()} tooltip="Define a new Thing with its properties, actions and events">
+            New Thing
+          </Button>
+          <Button size="sm" icon="plus-circle" variant="secondary" onClick={() => model.addContextNode()} tooltip="Add a non-Thing node with literal properties">
+            Context node
+          </Button>
+        </div>
+      </div>
 
-  const availableThings = state.things.filter(
-    (thing) => !state.nodes.some((node) => node.data.thingId === thing.id)
+      <div className={styles.paletteListSection}>
+        <h6 className={styles.sectionTitle}>Existing Things</h6>
+        <Input
+          prefix={<Icon name="search" />}
+          placeholder="Search by ID or title..."
+          value={thingSearch}
+          onChange={(e) => model.onThingSearchChange(e.currentTarget.value)}
+        />
+        <div className={styles.scrollList}>
+          {thingSummaries.map((thing) => {
+            const isOnCanvas = onCanvas.has(thing.id);
+            const isAdding = addingThingIds.includes(thing.id);
+            return (
+              <div key={thing.id} className={styles.listItem} title={thing.id}>
+                <div className={styles.listItemText}>
+                  <span className={styles.listItemTitle}>{thing.title || thing.id}</span>
+                  <span className={styles.listItemSubtitle}>{thing.id}</span>
+                </div>
+                <IconButton name="info-circle" tooltip="View details" onClick={() => model.previewThing(thing.id)} />
+                {isAdding ? (
+                  <Spinner inline />
+                ) : isOnCanvas ? (
+                  <Icon name="check" className={styles.onCanvasIcon} title="Already in the twin" />
+                ) : (
+                  <IconButton name="plus" tooltip="Add to twin" onClick={() => model.addExistingThing(thing.id)} />
+                )}
+              </div>
+            );
+          })}
+
+          {isLoadingThings && (
+            <div className={styles.listStatus}>
+              <Spinner inline /> Loading Things...
+            </div>
+          )}
+          {!isLoadingThings && thingSummaries.length === 0 && (
+            <div className={styles.listStatus}>{thingSearch ? 'No Things match your search.' : 'No Things registered yet.'}</div>
+          )}
+          {!isLoadingThings && hasMoreThings && thingSummaries.length > 0 && (
+            <Button size="sm" variant="secondary" fill="outline" className={styles.loadMore} onClick={model.loadMoreThings}>
+              Load more
+            </Button>
+          )}
+        </div>
+      </div>
+    </>
   );
+};
 
-  // 2. Comprobamos si el Thing seleccionado actualmente ya está en el canvas
-  const isSelectedThingOnCanvas = state.selectedThing
-    ? state.nodes.some((node) => node.data.thingId === state.selectedThing!.id)
-    : false;
+const OntologyPalette = ({ model }: SceneComponentProps<TwinFormScene>) => {
+  const styles = useStyles2(getStyles);
+  const { ontologyId, isLoadingOntology, ontologyTemplates, templateSearch, showOntologyLayer, nodes } = model.useState();
 
-  // Handlers for Context Menu
-  const onNodeContextMenu = useCallback((event: React.MouseEvent, node: FlowNode) => {
-    event.preventDefault();
-    setMenu({ visible: true, x: event.clientX, y: event.clientY, type: 'node', elementId: node.id });
-  }, []);
-
-  // NEW: Edge Right-Click Handler
-  const onEdgeContextMenu = useCallback((event: React.MouseEvent, edge: FlowEdge) => {
-    event.preventDefault();
-    setMenu({ visible: true, x: event.clientX, y: event.clientY, type: 'edge', elementId: edge.id, isAuto: edge.data?.isAuto, isBidirectional: edge.data?.isBidirectional });
-  }, []);
-
-  const onPaneContextMenu = useCallback((event: React.MouseEvent) => {
-    event.preventDefault();
-    setMenu({ visible: true, x: event.clientX, y: event.clientY, type: 'pane' });
-  }, []);
-
-  const closeMenu = useCallback(() => {
-    setMenu((prev) => ({ ...prev, visible: false }));
-  }, []);
-
-  const handleViewNodeDetails = () => {
-    if (menu.elementId) {
-      model.selectNodeDetails(menu.elementId);
-      closeMenu();
-    }
-  };
-
-  // Action: Add Node at mouse position
-  const handleAddNodeHere = () => {
-    if (rfInstance && reactFlowWrapper.current) {
-      const bounds = reactFlowWrapper.current.getBoundingClientRect();
-      // Translate screen pixels to React Flow canvas coordinates
-      const position = rfInstance.project({
-        x: menu.x - bounds.left,
-        y: menu.y - bounds.top,
-      });
-      model.addDraftNodeToCanvas(position);
-    } else {
-      model.addDraftNodeToCanvas();
-    }
-    closeMenu();
-  };
-
-  // Action: Delete Node
-  const handleDeleteNode = () => {
-    if (menu.elementId) {
-      model.removeNode(menu.elementId);
-      closeMenu();
-    }
-  };
-
-  const handleSwapDirection = () => {
-    if (menu.elementId) {
-      model.swapEdgeDirection(menu.elementId);
-      closeMenu();
-    }
-  };
-
-  const handleDeleteEdge = () => {
-    if (menu.elementId) {
-      model.deleteEdge(menu.elementId);
-      closeMenu();
-    }
-  };
-
-  const handleEditEdgeLabel = () => {
-    if (menu.elementId) {
-      model.openEditEdgeModal(menu.elementId);
-      closeMenu();
-    }
-  };
-
-  const handleToggleEdge = () => {
-    if (menu.elementId) {
-      model.toggleEdgeStatus(menu.elementId);
-      closeMenu();
-    }
-  };
-
-  // Action: Add all related available things directly from the node
-  const handleAddAllRelated = () => {
-    if (menu.elementId) {
-      const node = state.nodes.find(n => n.id === menu.elementId);
-      if (node && node.data.thingId) {
-        model.addAllRelatedThings(node.data.thingId);
+  const filtered = useMemo(() => {
+    const query = templateSearch.trim().toLowerCase();
+    return query
+      ? ontologyTemplates.filter((t) => t.label.toLowerCase().includes(query) || t.typeId.toLowerCase().includes(query))
+      : ontologyTemplates;
+  }, [ontologyTemplates, templateSearch]);
+  const instanceCount = useMemo(() => {
+    const counts = new Map<string, number>();
+    nodes.forEach((n) => {
+      if (n.data.kind === TwinNodeKind.ONTOLOGY_INSTANCE) {
+        counts.set(n.data.templateNodeId, (counts.get(n.data.templateNodeId) ?? 0) + 1);
       }
-      closeMenu();
-    }
+    });
+    return counts;
+  }, [nodes]);
+
+  if (!ontologyId) {
+    return <div className={styles.paletteHint}>Select an ontology in the toolbar to start instantiating its nodes.</div>;
+  }
+  if (isLoadingOntology) {
+    return (
+      <div className={styles.paletteHint}>
+        <Spinner inline /> Loading ontology...
+      </div>
+    );
+  }
+
+  return (
+    <div className={styles.paletteListSection}>
+      <div className={styles.sectionHeaderRow}>
+        <h6 className={styles.sectionTitle}>Ontology nodes ({ontologyTemplates.length})</h6>
+        <InlineSwitch label="Show ontology" showLabel transparent value={showOntologyLayer} onChange={model.toggleOntologyLayer} />
+      </div>
+      <Input
+        prefix={<Icon name="search" />}
+        placeholder="Search ontology nodes..."
+        value={templateSearch}
+        onChange={(e) => model.onTemplateSearchChange(e.currentTarget.value)}
+      />
+      <div className={styles.scrollList}>
+        {filtered.map((template) => (
+          <div key={template.nodeId} className={styles.listItem} title={template.nodeId}>
+            <span className={styles.colorDot} style={{ background: template.color }} />
+            <div className={styles.listItemText}>
+              <span className={styles.listItemTitle}>
+                {template.label}
+                {instanceCount.get(template.nodeId) ? (
+                  <span className={styles.instanceCount}> · {instanceCount.get(template.nodeId)} instance(s)</span>
+                ) : null}
+              </span>
+              <span className={styles.listItemSubtitle}>{template.typeId}</span>
+            </div>
+            <IconButton name="eye" tooltip="Show on canvas" onClick={() => model.focusTemplate(template.nodeId)} />
+            <IconButton name="plus" tooltip="Create instance" onClick={() => model.openInstanceDraft(template.nodeId)} />
+          </div>
+        ))}
+        {filtered.length === 0 && <div className={styles.listStatus}>No ontology nodes match your search.</div>}
+      </div>
+      <div className={styles.mutedNote}>
+        <Icon name="info-circle" /> Existing Things and context nodes are only available when creating a twin from scratch.
+      </div>
+    </div>
+  );
+};
+
+const RelationshipModal = ({ model }: SceneComponentProps<TwinFormScene>) => {
+  const styles = useStyles2(getStyles);
+  const { relationDraft, nodes } = model.useState();
+  if (!relationDraft) {
+    return null;
+  }
+  const nameOf = (id: string) => {
+    const data = nodes.find((n) => n.id === id)?.data;
+    return data ? data.label || data.entityId : id;
+  };
+  const isEditing = !!relationDraft.editingEdgeId;
+  const ontologyOptions = relationDraft.ontologyOptions;
+  const isAssociative = relationDraft.relationType === RelationType.ASSOCIATIVE;
+  const hasTarget = !!relationDraft.target;
+  const canConfirm = hasTarget && !!relationDraft.predicate.trim();
+  const targetOptions: Array<ComboboxOption<string>> = relationDraft.canChooseTarget
+    ? model.getRelationTargetCandidates(relationDraft.source).map((n) => ({
+        label: n.data.label || n.data.entityId || 'Untitled node',
+        value: n.id,
+        description: n.data.label ? n.data.entityId : undefined,
+      }))
+    : [];
+
+  return (
+    <Modal title={isEditing ? 'Edit relationship' : 'New relationship'} isOpen onDismiss={model.cancelRelationDraft}>
+      <div className={styles.modalForm}>
+        <div className={styles.relationEnds}>
+          <strong>{nameOf(relationDraft.source)}</strong>
+          <Icon name={relationDraft.isBidirectional ? 'exchange-alt' : 'arrow-right'} />
+          <strong>{hasTarget ? nameOf(relationDraft.target) : '…'}</strong>
+        </div>
+
+        {relationDraft.canChooseTarget && (
+          <Field label="Target node" description="Node the relationship points to.">
+            <Combobox
+              placeholder={targetOptions.length ? 'Select a node...' : 'No other nodes available'}
+              disabled={targetOptions.length === 0}
+              options={targetOptions}
+              value={relationDraft.target || null}
+              onChange={(option) => option && model.setRelationTarget(option.value)}
+            />
+          </Field>
+        )}
+
+        {/* The ontology predicates depend on the target, so they are listed once it is picked */}
+        {ontologyOptions && !hasTarget ? null : ontologyOptions ? (
+          ontologyOptions.length > 0 ? (
+            <Field label="Relationship" description="Only the relationships defined by the ontology between these nodes are allowed.">
+              <Combobox
+                options={ontologyOptions.map((o) => ({ label: o.name, value: o.predicate, description: o.predicate }))}
+                value={relationDraft.predicate}
+                onChange={(option) => model.updateRelationDraft({ predicate: option.value })}
+              />
+            </Field>
+          ) : (
+            <Alert severity="warning" title="No relationship available">
+              The ontology does not define any relationship from {nameOf(relationDraft.source)} to {nameOf(relationDraft.target)}.
+            </Alert>
+          )
+        ) : (
+          <>
+            <Field label="Relationship type">
+              <RadioButtonGroup
+                options={RELATION_TYPE_OPTIONS}
+                value={relationDraft.relationType}
+                onChange={(relationType) => model.updateRelationDraft({ relationType })}
+                fullWidth
+              />
+            </Field>
+            <Field label="Relationship name" description={RELATION_NAME_DESCRIPTIONS[relationDraft.relationType]}>
+              <Input
+                placeholder="e.g. connectedTo"
+                value={relationDraft.predicate}
+                disabled={!isAssociative}
+                autoFocus={isAssociative}
+                onChange={(e) => model.updateRelationDraft({ predicate: e.currentTarget.value })}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && canConfirm) {
+                    model.confirmRelationDraft();
+                  }
+                }}
+              />
+            </Field>
+            <Field label="Bidirectional" description="Only associative relationships can be bidirectional. Both nodes reference each other in the JSON-LD.">
+              <Switch
+                value={relationDraft.isBidirectional}
+                disabled={!isAssociative}
+                onChange={(e) => model.updateRelationDraft({ isBidirectional: e.currentTarget.checked })}
+              />
+            </Field>
+          </>
+        )}
+      </div>
+      <Modal.ButtonRow>
+        <Button variant="secondary" fill="outline" onClick={model.cancelRelationDraft}>
+          Cancel
+        </Button>
+        <Button onClick={model.confirmRelationDraft} disabled={!canConfirm}>
+          {isEditing ? 'Save changes' : 'Create relationship'}
+        </Button>
+      </Modal.ButtonRow>
+    </Modal>
+  );
+};
+
+const InstanceModal = ({ model }: SceneComponentProps<TwinFormScene>) => {
+  const styles = useStyles2(getStyles);
+  const { instanceDraft, ontologyTemplates, nodes } = model.useState();
+  if (!instanceDraft) {
+    return null;
+  }
+  const template = ontologyTemplates.find((t) => t.nodeId === instanceDraft.templateNodeId);
+  const entityId = instanceDraft.entityId.trim();
+  const isDuplicated = !!entityId && nodes.some((n) => n.data.entityId === entityId);
+  const idError = isDuplicated
+    ? 'This ID is already used in the twin.'
+    : hasValidIdPrefix(entityId)
+      ? undefined
+      : 'The ID must start with "urn:".';
+
+  return (
+    <Modal title={`New instance of ${template?.label ?? 'ontology node'}`} isOpen onDismiss={model.cancelInstanceDraft}>
+      <div className={styles.modalForm}>
+        <Field
+          label="Instance ID"
+          description="Identifier of the new Thing. It must not be registered yet."
+          invalid={!!idError}
+          error={idError}
+        >
+          <UrnInput autoFocus placeholder="dev:ops:pump-1" value={instanceDraft.entityId} onChange={(entityId) => model.updateInstanceDraft({ entityId })} />
+        </Field>
+        <Field label="Title" description="Optional. The ID is used when empty.">
+          <Input value={instanceDraft.label} onChange={(e) => model.updateInstanceDraft({ label: e.currentTarget.value })} />
+        </Field>
+        {template && (
+          <div className={styles.mutedText}>
+            Type: <code>{template.typeId}</code>
+          </div>
+        )}
+      </div>
+      <Modal.ButtonRow>
+        <Button variant="secondary" fill="outline" onClick={model.cancelInstanceDraft}>
+          Cancel
+        </Button>
+        <Button onClick={model.confirmInstanceDraft} disabled={!entityId || !!idError}>
+          Create instance
+        </Button>
+      </Modal.ButtonRow>
+    </Modal>
+  );
+};
+
+const ThingImportModal = ({ model }: SceneComponentProps<TwinFormScene>) => {
+  const styles = useStyles2(getStyles);
+  const { thingImport } = model.useState();
+  if (!thingImport) {
+    return null;
+  }
+
+  return (
+    <Modal title="Import Thing Description" isOpen onDismiss={model.cancelThingImport}>
+      <div className={styles.modalForm}>
+        <div className={styles.mutedText}>
+          Paste a WoT Thing Description (JSON). It replaces the current definition of this new Thing, which can still be
+          edited afterwards and is registered when the twin is created. Fields the form does not edit (forms, security,
+          schemas...) are kept as they are.
+        </div>
+        <Field invalid={!!thingImport.error} error={thingImport.error} className={styles.compactField}>
+          <TextArea
+            autoFocus
+            rows={16}
+            className={styles.codeTextArea}
+            placeholder={'{\n  "@context": "https://www.w3.org/2019/wot/td/v1",\n  "id": "urn:dev:ops:lamp-1",\n  "title": "Lamp",\n  "properties": { ... }\n}'}
+            value={thingImport.text}
+            onChange={(e) => model.updateThingImport(e.currentTarget.value)}
+          />
+        </Field>
+      </div>
+      <Modal.ButtonRow>
+        <Button variant="secondary" fill="outline" onClick={model.cancelThingImport}>
+          Cancel
+        </Button>
+        <Button onClick={model.confirmThingImport} disabled={!thingImport.text.trim()}>
+          Apply
+        </Button>
+      </Modal.ButtonRow>
+    </Modal>
+  );
+};
+
+const JsonLdDrawer = ({ model }: SceneComponentProps<TwinFormScene>) => {
+  const listStyles = useStyles2(getListSplitStyles);
+  const { nodes, edges, mode } = model.useState();
+  const [copied, setCopied] = useState(false);
+  const content = useMemo(() => JSON.stringify(buildTwinGraph(mode, nodes, edges), null, 2), [mode, nodes, edges]);
+
+  const copy = () => {
+    navigator.clipboard.writeText(content).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    });
   };
 
   return (
-    <div className={styles.pageWrapper} onClick={closeMenu}>
-
-      {/* NUEVO: Top Header */}
-      <div className={styles.topHeader}>
-        <div className={styles.headerLeft}>
-          <h5 style={{ margin: 0, whiteSpace: 'nowrap' }}>Twin ID</h5>
-          <div style={{ width: '300px' }}>
-            <Input
-              placeholder="e.g. urn:dev:ops:my-twin"
-              value={state.twinId}
-              onChange={(e) => model.onTwinIdChange(e.currentTarget.value)}
-              required
-            />
-          </div>
-        </div>
-        <div className={styles.headerRight}>
-          <Button
-            variant="secondary"
-            onClick={model.openPreview}
-            icon="brackets-curly"
-            disabled={state.nodes.length === 0}
-          >
-            View JSON-LD
+    <div className={listStyles.jsonLdPanel}>
+      <div className={listStyles.jsonLdPanelHeader}>
+        <div className={listStyles.graphTitle}>JSON-LD preview</div>
+        <div className={listStyles.graphActions}>
+          <Button variant="secondary" size="sm" icon={copied ? 'check' : 'copy'} onClick={copy}>
+            {copied ? 'Copied!' : 'Copy'}
           </Button>
-          <Button
-            variant="primary"
-            onClick={model.saveTwin}
-            disabled={state.isSaving || state.nodes.length === 0 || !state.twinId.trim()}
-            icon={state.isSaving ? 'fa fa-spinner' : 'save'}
-          >
-            {state.isSaving ? 'Saving...' : 'Save'}
-          </Button>
+          <IconButton name="times" onClick={model.toggleJsonLd} tooltip="Close JSON-LD" />
         </div>
       </div>
+      <pre className={listStyles.jsonLdPre}>{content}</pre>
+    </div>
+  );
+};
 
-      {/* El Container clásico ahora flexiona debajo del Header */}
-      <div className={styles.container}>
+export const TwinFormRenderer = ({ model }: SceneComponentProps<TwinFormScene>) => {
+  const styles = useStyles2(getStyles);
+  const listStyles = useStyles2(getListSplitStyles);
+  const state = model.useState();
+  const { mode, twinId, ontologyId, nodes, selectedNodeId, thingPreview, isSaving, isJsonLdOpen, error, isLoadingOntology } = state;
 
+  const selectedNode = nodes.find((n) => n.id === selectedNodeId);
+  const draftNodes = nodes.filter((n) => n.data.kind !== TwinNodeKind.ONTOLOGY_TEMPLATE);
 
+  const loadOntologyOptions = useCallback(async (search: string): Promise<Array<ComboboxOption<string>>> => {
+    const response = await ontologyService.getOntologies({ page: 1, pageSize: 50, search: search || undefined });
+    return response.items.map((item: { id: string }) => ({ label: item.id, value: item.id }));
+  }, []);
 
-        {/* Left Column: ReactFlow Editor */}
-        <div className={styles.editorColumn} ref={reactFlowWrapper}>
-          <ReactFlow
-            nodes={state.nodes}
-            edges={state.edges}
-            nodeTypes={nodeTypes}
-            onNodesChange={model.onNodesChange}
-            onEdgesChange={model.onEdgesChange}
-            onConnect={model.onConnect}
-            onConnectStart={model.onConnectStart}
-            onInit={setRfInstance} // Save the instance for coordinate projection
-            onNodeContextMenu={onNodeContextMenu} // Node Right-Click
-            onEdgeContextMenu={onEdgeContextMenu} // Edge Right-Click
-            onPaneContextMenu={onPaneContextMenu} // Background Right-Click
-            onPaneClick={closeMenu}
-            fitView
-          >
-            <Background color="#ccc" gap={16} />
-            <Controls />
-          </ReactFlow>
+  const [pendingConfirmation, setPendingConfirmation] = useState<PendingConfirmation | null>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const isGraphEmpty = draftNodes.length === 0;
 
-          {/* --- Custom Context Menu overlay --- */}
-          {menu.visible && (
-            <div style={{ position: 'fixed', top: menu.y, left: menu.x, zIndex: 1000, boxShadow: '0 4px 8px rgba(0,0,0,0.2)' }}>
-              <Menu>
-                {menu.type === 'node' && (
-                  <>
-                    <Menu.Item label="View Details" icon="info-circle" onClick={handleViewNodeDetails} />
-                    <Menu.Item label="Add All Related Things" icon="sitemap" onClick={handleAddAllRelated} />
-                    <Menu.Item label="Delete Thing" icon="trash-alt" onClick={handleDeleteNode} destructive />
-                  </>
-                )}
-                {menu.type === 'edge' && (
-                  <>
-                    <Menu.Item
-                      label="Enable/Disable relationship"
-                      icon="exchange-alt"
-                      onClick={handleToggleEdge}
-                    />
-                    {!menu.isBidirectional && (
-                    <Menu.Item 
-                      label="Reverse direction" 
-                      icon="arrow" 
-                      onClick={handleSwapDirection} 
-                    />
-                  )}
-                    {!menu.isAuto && (
-                      <>
-                        <Menu.Item
-                          label="Edit relationship"
-                          icon="pen"
-                          onClick={handleEditEdgeLabel}
-                        />
-                        <Menu.Item
-                          label="Delete relationship"
-                          icon="trash-alt"
-                          onClick={handleDeleteEdge}
-                          destructive
-                        />
-                      </>
-                    )}
-                  </>
-                )}
-                {menu.type === 'pane' && (
-                  <Menu.Item label="Create thing" icon="plus" onClick={handleAddNodeHere} />
-                )}
-              </Menu>
-            </div>
-          )}
-        </div>
+  // While the twin is being created the draft must not change: `inert` blocks clicks, dragging and
+  // keyboard focus in the canvas and the sidebar at once (an overlay alone would still let a
+  // focused field be typed into)
+  useEffect(() => {
+    bodyRef.current?.toggleAttribute('inert', isSaving);
+  }, [isSaving]);
+  const hasDraft = draftNodes.length > 0 || !!twinId.trim();
 
-        {/* Right Wrapper: Includes Floating Panel and Sidebar */}
-        <div className={styles.sidebarWrapper}>
+  const changeMode = (nextMode: TwinFormMode) => {
+    if (draftNodes.length === 0) {
+      model.setMode(nextMode);
+      return;
+    }
+    setPendingConfirmation({
+      title: 'Switch creation mode',
+      body: 'Switching the creation mode clears the canvas. All nodes and relationships will be removed.',
+      confirmText: 'Switch mode',
+      onConfirm: () => model.setMode(nextMode),
+    });
+  };
 
-          {/* Floating Details Panel (Appears conditionally on the left of the sidebar) */}
-          {state.selectedThing && (
-            <div className={styles.floatingDetailsPanel}>
-              <div className={styles.panelHeader}>
-                <h4>Thing Details</h4>
-                <IconButton
-                  name="times"
-                  tooltip="Close details"
-                  onClick={() => model.selectThing(undefined)}
-                />
-              </div>
+  const changeOntology = (nextOntologyId?: string) => {
+    if (nextOntologyId === ontologyId) {
+      return;
+    }
+    if (draftNodes.length === 0) {
+      model.selectOntology(nextOntologyId);
+      return;
+    }
+    setPendingConfirmation({
+      title: 'Change ontology',
+      body: 'Changing the ontology removes the current instances and their relationships.',
+      confirmText: 'Change ontology',
+      onConfirm: () => model.selectOntology(nextOntologyId),
+    });
+  };
 
-              <div className={styles.detailSection}>
-                <strong>ID</strong>
-                {state.selectedThing.id}
-              </div>
+  const confirmClear = () =>
+    setPendingConfirmation({
+      title: 'Clear twin',
+      body: 'This removes the Twin ID and every node and relationship you added. This cannot be undone.',
+      confirmText: 'Clear all',
+      onConfirm: model.clearDraft,
+    });
 
-              <div className={styles.detailSection}>
-                <strong>Title</strong>
-                {state.selectedThing.title || 'N/A'}
-              </div>
-
-              <div className={styles.detailSection}>
-                <strong>Description</strong>
-                {state.selectedThing.description || 'No description available.'}
-              </div>
-
-              {/* Properties List */}
-              <div className={styles.detailSection}>
-                <strong>Properties</strong>
-                {state.selectedThing.properties && Object.keys(state.selectedThing.properties).length > 0 ? (
-                  <ul style={{ paddingLeft: '20px', margin: '4px 0 0 0' }}>
-                    {Object.entries(state.selectedThing.properties).map(([key, prop]: [string, any]) => (
-                      <li key={key}>
-                        {key} <span style={{ color: '#888', fontSize: '12px' }}>{prop.type ? `(${prop.type})` : ''}</span>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <div style={{ color: '#888' }}>No properties available.</div>
-                )}
-              </div>
-
-              {/* Links / Relationships */}
-              <div className={styles.detailSection}>
-                <strong>Relationships (Links)</strong>
-                {(() => {
-                  const checkIsAddable = (href: string) => {
-                    const hrefKey = href.split('/').pop();
-                    const isOnCanvas = state.nodes.some(
-                      n => n.data.thingId === href || n.data.thingId === hrefKey
-                    );
-                    return { canAdd: !isOnCanvas };
-                  };
-
-                  // Count how many links are actually addable
-                  let addableLinksCount = 0;
-                  if (state.selectedThing.links) {
-                    state.selectedThing.links.forEach((link: any) => {
-                      if (link.href && checkIsAddable(link.href).canAdd) { addableLinksCount++; }
-                    });
-                  }
-
-                  return (
-                    <>
-                      {state.selectedThing.links && state.selectedThing.links.length > 0 ? (
-                        <ul style={{ paddingLeft: '0', margin: '8px 0 0 0', listStyleType: 'none' }}>
-                          {state.selectedThing.links.map((link: any, idx: number) => {
-                            const { canAdd } = checkIsAddable(link.href || '');
-                            return (
-                              <li key={idx} style={{ marginBottom: '8px' }}>
-                                <div style={{ fontWeight: 500 }}>{link.rel || 'link'}</div>
-                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-                                  <span style={{ wordBreak: 'break-all', color: '#888' }}>
-                                    {link.href}
-                                  </span>
-                                  {canAdd && (
-                                    <IconButton
-                                      name="plus"
-                                      tooltip="Add related Thing to canvas"
-                                      size="sm"
-                                      variant="secondary"
-                                      onClick={() => model.addRelatedThing(link.href)}
-                                    />
-                                  )}
-                                </div>
-                              </li>
-                            );
-                          })}
-                        </ul>
-                      ) : (
-                        <div style={{ color: '#888', marginTop: '4px' }}>No relationships defined.</div>
-                      )}
-
-                      {/* Bulk Add Button (Only visible if there is at least 1 addable relation) */}
-                      {addableLinksCount > 0 && (
-                        <div style={{ marginTop: '16px' }}>
-                          <Button
-                            variant="secondary"
-                            icon="sitemap"
-                            size="sm"
-                            fill="outline"
-                            fullWidth
-                            onClick={() => model.addAllRelatedThings(state.selectedThing!.id)}
-                          >
-                            Add available related Things ({addableLinksCount})
-                          </Button>
-                        </div>
-                      )}
-                    </>
-                  );
-                })()}
-              </div>
-
-              {/* Pushes the button to the bottom if content is short */}
-              <div style={{ flexGrow: 1 }} />
-
-              {!isSelectedThingOnCanvas && (
-                <Button
-                  variant="primary"
-                  onClick={model.addSelectedThingToTwin}
-                  icon="plus"
-                >
-                  Add to Canvas
-                </Button>
-              )}
-            </div>
-          )}
-
-          {/* Right Column: Persistent Sidebar */}
-          <div className={styles.sidebarColumn}>
-
-            <div className={styles.sidebarHeader}>
-              <h4 style={{ margin: 0 }}>Available things</h4>
-            </div>
-
-            {state.error && (
-              <Alert title="Error" severity="error" onRemove={model.clearError}>
-                {state.error}
-              </Alert>
-            )}
-
-            {/* Search Bar */}
-            <div className={styles.searchContainer}>
-              <Input
-                prefix={<IconButton name="search" tooltip="Search Things" />}
-                placeholder="Search by ID or title..."
-                value={state.searchQuery}
-                onChange={(e) => model.onSearchChange(e.currentTarget.value)}
+  return (
+    <div className={styles.pageWrapper}>
+      {/* Same header component and styles as the Twins list, so both pages line up */}
+      <div className={`${listStyles.graphHeader} ${styles.toolbar}`}>
+        <div className={styles.toolbarGroup}>
+          <span className={listStyles.graphTitle}>New twin</span>
+          <UrnInput
+            className={styles.twinIdInput}
+            placeholder="Twin ID, e.g. dev:ops:my-twin"
+            value={twinId}
+            onChange={model.onTwinIdChange}
+            aria-label="Twin ID"
+            disabled={isSaving}
+          />
+          <RadioButtonGroup options={MODE_OPTIONS} value={mode} onChange={changeMode} disabled={isSaving} />
+          {mode === TwinFormMode.ONTOLOGY && (
+            <div className={styles.ontologySelect}>
+              <Combobox
+                placeholder="Select an ontology"
+                options={loadOntologyOptions}
+                value={ontologyId ?? null}
+                isClearable
+                disabled={isSaving}
+                loading={isLoadingOntology}
+                onChange={(option) => changeOntology(option?.value)}
               />
             </div>
-
-            <div className={styles.thingsListContainer}>
-              <div className={styles.thingsList}>
-                {/* NUEVO: Lista de Things moderna y compacta en lugar de usar <Card> */}
-                {availableThings.map((thing) => (
-                  <div
-                    key={thing.id}
-                    className={`${styles.compactThingItem} ${state.selectedThing?.id === thing.id ? styles.compactThingItemSelected : ''}`}
-                    onClick={() => model.selectThing(thing)}
-                  >
-                    <div className={styles.thingTitle} title={thing.title || thing.id}>
-                      {thing.title || 'Untitled Thing'}
-                    </div>
-                    <div className={styles.thingId} title={thing.id}>
-                      {thing.id}
-                    </div>
-                  </div>
-                ))}
-
-                {/* Empty state & Loading state handles se mantienen igual */}
-                {availableThings.length === 0 && !state.isLoadingThings && (
-                  <p style={{ textAlign: 'center', color: '#888', padding: '0 10px', fontSize: '12px' }}>
-                    {state.things.length > 0
-                      ? 'All matched Things are already on the canvas.'
-                      : 'No Things found matching your search.'}
-                  </p>
-                )}
-
-                {state.isLoadingThings && state.things.length === 0 && (
-                  <Spinner style={{ alignSelf: 'center', marginTop: '20px' }} />
-                )}
-
-                {state.things.length > 0 && state.hasMoreThings && (
-                  <div className={styles.loadMoreContainer}>
-                    <Button
-                      variant="secondary"
-                      fill="outline"
-                      size="sm" // Botón más pequeño para seguir siendo compacto
-                      onClick={model.loadMoreThings}
-                      disabled={state.isLoadingThings}
-                    >
-                      {state.isLoadingThings ? 'Loading...' : 'Load More'}
-                    </Button>
-                  </div>
-                )}
-              </div>
-            </div>
-
-          </div>
+          )}
         </div>
-        {/* Preview Modal */}
-        {state.isPreviewOpen && (
-          <Modal
-            title="Twin Definition Preview (JSON-LD)"
-            isOpen={true}
-            onDismiss={model.closePreview}
-            onClickBackdrop={model.closePreview}
+        <div className={listStyles.graphActions}>
+          <Button variant="destructive" fill="outline" icon="trash-alt" onClick={confirmClear} disabled={!hasDraft || isSaving}>
+            Clear all
+          </Button>
+          <Button
+            variant={isJsonLdOpen ? 'primary' : 'secondary'}
+            fill={isJsonLdOpen ? 'solid' : 'outline'}
+            icon="brackets-curly"
+            onClick={model.toggleJsonLd}
           >
-            {/* Reusing the codeBlock style from your sidebar for consistent syntax display */}
-            <pre className={styles.codeBlock} style={{ maxHeight: '60vh', overflowY: 'auto' }}>
-              {state.previewContent}
-            </pre>
-            <Modal.ButtonRow>
-              <Button variant="secondary" onClick={model.closePreview} fill="outline">
-                Close
-              </Button>
-            </Modal.ButtonRow>
-          </Modal>
-        )}
-        {/* Modal to Force/Edit Label and Type on Edge */}
-      {state.isEdgeModalOpen && (() => {
-        const isEditing = !!state.editingEdgeId;
-        const isAssoc = state.pendingRelationType === RelationType.ASSOCIATIVE;
-
-        // Opciones del RadioGroup
-        const relationOptions = [
-          { label: 'Associative', value: RelationType.ASSOCIATIVE },
-          { label: 'Aggregation', value: RelationType.AGGREGATION, description: 'otv2:hasPart' },
-          { label: 'Composition', value: RelationType.COMPOSITION, description: 'otv2:hasChild' },
-        ];
-
-        return (
-          <Modal 
-            title={isEditing ? "Edit Relationship" : "New Relationship"} 
-            isOpen={true} 
-            onDismiss={model.closeEdgeModal} 
-            onClickBackdrop={model.closeEdgeModal}
+            {isJsonLdOpen ? 'Hide JSON-LD' : 'View JSON-LD'}
+          </Button>
+          <Button
+            icon={isSaving ? 'spinner' : 'save'}
+            onClick={model.saveTwin}
+            disabled={isSaving || isGraphEmpty}
+            tooltip={
+              isGraphEmpty
+                ? mode === TwinFormMode.ONTOLOGY
+                  ? 'Create at least one ontology instance first'
+                  : 'Add at least one node to the twin first'
+                : undefined
+            }
           >
-            <div className={styles.modalForm}>
-              
-              {/* Selector de Tipo */}
-              <Field label="Relationship Type">
-                <RadioButtonGroup 
-                  options={relationOptions} 
-                  value={state.pendingRelationType} 
-                  onChange={(val) => model.onRelationTypeChange(val || RelationType.ASSOCIATIVE)} 
-                  fullWidth
-                />
-              </Field>
-
-              {/* Input para el Label */}
-              <Field 
-                label="Relationship Name (Label)" 
-                description={!isAssoc ? "Predefined by the selected relationship type." : "Enter a custom ontology label."}
-              >
-                <Input
-                  placeholder="e.g. contains, connectedTo, isLocationOf..."
-                  value={state.pendingEdgeLabel}
-                  onChange={(e) => model.onPendingEdgeLabelChange(e.currentTarget.value)}
-                  disabled={!isAssoc}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && state.pendingEdgeLabel.trim()) {
-                      model.confirmEdgeAction();
-                    }
-                  }}
-                  autoFocus={isAssoc}
-                />
-              </Field>
-
-              {/* Switch de Bidireccionalidad */}
-              <Field 
-                label="Bidirectional" 
-                description="Creates an arrow at both ends and mirrors the relationship in the JSON-LD."
-              >
-                <Switch 
-                  value={state.pendingIsBidirectional} 
-                  onChange={(e) => model.onBidirectionalChange(e.currentTarget.checked)}
-                  disabled={!isAssoc} // Agregación y Composición solo pueden ser unidireccionales
-                />
-              </Field>
-
-            </div>
-
-            <Modal.ButtonRow>
-              <Button variant="secondary" onClick={model.closeEdgeModal} fill="outline">
-                Cancel
-              </Button>
-              <Button 
-                variant="primary" 
-                onClick={model.confirmEdgeAction}
-                disabled={!state.pendingEdgeLabel.trim()} 
-              >
-                {isEditing ? "Save Changes" : "Create Relationship"}
-              </Button>
-            </Modal.ButtonRow>
-          </Modal>
-        );
-      })()}
+            {isSaving ? 'Creating...' : 'Create twin'}
+          </Button>
+        </div>
       </div>
+
+      <div ref={bodyRef} className={styles.body} aria-busy={isSaving}>
+        {isSaving && (
+          <div className={styles.savingOverlay}>
+            <Spinner size={32} />
+            <span>Creating twin...</span>
+          </div>
+        )}
+        <div className={styles.canvasColumn}>
+          <TwinFormCanvas model={model} />
+
+          {isLoadingOntology && (
+            <div className={styles.canvasOverlay}>
+              <Spinner size={32} />
+              <span>Loading ontology</span>
+            </div>
+          )}
+
+          {error && (
+            <div className={styles.canvasAlert}>
+              <Alert title="Something went wrong" severity="error" onRemove={model.clearError}>
+                {error}
+              </Alert>
+            </div>
+          )}
+
+          {draftNodes.length === 0 && !isLoadingOntology && (
+            <div className={styles.canvasHint}>
+              {mode === TwinFormMode.SCRATCH
+                ? 'Add existing Things from the sidebar, or right-click the canvas to create a new Thing or a context node. To relate two nodes, drag the link grip of a node onto another one, or use "Add relationship" in the node menu.'
+                : ontologyId
+                  ? 'Create instances from the sidebar or by right-clicking an ontology node. Drag the link grip of an instance onto another one, or use "Add relationship" in its menu.'
+                  : 'Select an ontology to instantiate.'}
+            </div>
+          )}
+
+          {isJsonLdOpen && <JsonLdDrawer model={model} />}
+        </div>
+
+        <div className={styles.sidebar}>
+          {selectedNode ? (
+            <TwinNodeInspector key={selectedNode.id} model={model} node={selectedNode} />
+          ) : thingPreview ? (
+            <ThingPreviewPanel key={thingPreview.thingId} model={model} preview={thingPreview} />
+          ) : mode === TwinFormMode.SCRATCH ? (
+            <ScratchPalette model={model} />
+          ) : (
+            <OntologyPalette model={model} />
+          )}
+        </div>
+      </div>
+
+      <RelationshipModal model={model} />
+      <InstanceModal model={model} />
+      <ThingImportModal model={model} />
+      <ConfirmModal
+        isOpen={!!pendingConfirmation}
+        title={pendingConfirmation?.title ?? ''}
+        body={pendingConfirmation?.body}
+        confirmText={pendingConfirmation?.confirmText ?? 'Confirm'}
+        onConfirm={() => {
+          pendingConfirmation?.onConfirm();
+          setPendingConfirmation(null);
+        }}
+        onDismiss={() => setPendingConfirmation(null)}
+      />
     </div>
   );
 };

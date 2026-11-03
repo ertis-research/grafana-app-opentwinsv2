@@ -10,6 +10,16 @@ export interface PaginatedThings {
   totalPages: number;
 }
 
+/** Lightweight Thing entry returned by `/things/summary` (identifier and title only). */
+export interface ThingSummary {
+  id: string;
+  title?: string;
+}
+
+export interface PaginatedThingSummaries extends Omit<PaginatedThings, 'items'> {
+  items: ThingSummary[];
+}
+
 export interface StateWrapper {
   meta: {
     isUpdating: boolean,
@@ -25,8 +35,16 @@ class ThingService extends BaseApiClient {
     return this.get<PaginatedThings>(`${SERVICE_ID}/things`, params, undefined, signal);
   }
 
-  getThingsSummary(params?: { page?: number; pageSize?: number; search?: string }, signal?: AbortSignal) {
-    return this.get<PaginatedThings>(`${SERVICE_ID}/things/summary`, params, undefined, signal);
+  async getThingsSummary(params?: { page?: number; pageSize?: number; search?: string }, signal?: AbortSignal): Promise<PaginatedThingSummaries> {
+    const response = await this.get<any>(`${SERVICE_ID}/things/summary`, params, undefined, signal);
+    // Tolerate both camelCase and PascalCase serialization of the backend ThingSummary record
+    const rawItems: any[] = response?.items ?? response?.Items ?? [];
+    return {
+      ...response,
+      items: rawItems
+        .map((item) => ({ id: item.id ?? item.Id ?? item.thingId ?? '', title: item.title ?? item.Title ?? undefined }))
+        .filter((item) => item.id),
+    };
   }
 
   getThingById(id: string) {

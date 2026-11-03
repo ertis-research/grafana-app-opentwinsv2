@@ -1,778 +1,1273 @@
 import { SceneObjectBase, SceneObjectState } from '@grafana/scenes';
-import { Node, Edge, Connection, addEdge, applyNodeChanges, applyEdgeChanges, NodeChange, EdgeChange, MarkerType } from 'reactflow';
-import { TwinFormRenderer } from './TwinFormRenderer';
-
-// Mock imports based on your structure
-import { thingService } from 'services/thingService';
-import { WoTThing } from 'types/wot.types';
-import { NodeType } from 'components/Graph/nodes/nodeTypes';
-import { twinsService } from 'services/twinsService';
-import { getAppEvents } from '@grafana/runtime';
 import { AppEvents } from '@grafana/data';
+import { config, getAppEvents, locationService } from '@grafana/runtime';
+import {
+  applyEdgeChanges,
+  applyNodeChanges,
+  Connection,
+  Edge,
+  EdgeChange,
+  MarkerType,
+  Node,
+  NodeChange,
+  XYPosition,
+} from 'reactflow';
 
-export interface TwinPayload {
-  nodes: Node[];
-  edges: Edge[];
+import { TwinFormRenderer } from './TwinFormRenderer';
+import {
+  ExistingThingNodeData,
+  OntologyRelationOption,
+  RelationType,
+  STRUCTURAL_RELATION_PREDICATES,
+  TwinEdgeData,
+  TwinFlowEdge,
+  TwinFlowNode,
+  TwinFormMode,
+  TwinNodeData,
+  TwinNodeKind,
+  WoTLink,
+} from './twinForm.types';
+import {
+  buildThingDescription,
+  buildTwinGraph,
+  findTwinDraftProblems,
+  thingDescriptionToDraft,
+  toOntologyPredicate,
+  toOntologyTypeId,
+} from './twinJsonLd';
+import { thingService, ThingSummary } from 'services/thingService';
+import { twinsService } from 'services/twinsService';
+import { ontologyService } from 'services/ontologyService';
+import { parseOntologyGraph } from 'components/Graph/utils/ontologyParser';
+import { labelFromId } from 'components/Graph/utils/iri';
+import { EdgeType } from 'components/Graph/edges/edgeTypes';
+import { Bend } from 'components/Graph/edges/edgeGeometry';
+import { JsonLdGraph } from 'types/jsonLd.types';
+import { WoTThing } from 'types/wot.types';
+import { prefixRoute } from 'utils/utils.routing';
+import { ROUTES } from '../../../app-constants';
+
+const THINGS_PAGE_SIZE = 20;
+const SEARCH_DEBOUNCE_MS = 400;
+const NODE_GRID = { columns: 4, width: 260, height: 220, origin: 80 };
+/** Rough size of a form node, used to center it before React Flow has measured it. */
+const NODE_SIZE = { width: 240, height: 180 };
+
+/** True for a new Thing or context node the user added but did not fill in nor relate. */
+function isBlankDraftNode(node: TwinFlowNode, edges: TwinFlowEdge[]): boolean {
+  const data = node.data;
+  const isUntouched =
+    !data.entityId.trim() &&
+    !data.label.trim() &&
+    !data.typeNodeIds?.length &&
+    !edges.some((e) => e.source === node.id || e.target === node.id);
+  if (data.kind === TwinNodeKind.NEW_THING) {
+    return (
+      isUntouched &&
+      !data.description.trim() &&
+      data.properties.length + data.actions.length + data.events.length + data.links.length === 0
+    );
+  }
+  if (data.kind === TwinNodeKind.CONTEXT) {
+    return isUntouched && !data.contextType.trim() && data.properties.length === 0;
+  }
+  return false;
 }
 
-export enum RelationType {
-  ASSOCIATIVE = 'associative',
-  AGGREGATION = 'aggregation',
-  COMPOSITION = 'composition'
+/** Converts a registered Thing Description into the read-only data shown for existing Things. */
+function toExistingThingData(td: WoTThing, thingId: string): ExistingThingNodeData {
+  return {
+    kind: TwinNodeKind.EXISTING_THING,
+    entityId: td.id ?? thingId,
+    label: td.title || td.id || thingId,
+    description: td.description,
+    properties: td.properties ?? {},
+    actions: td.actions ?? {},
+    events: td.events ?? {},
+    links: (td.links ?? []).filter((link: WoTLink) => !!link?.href),
+  };
+}
+
+/** Ontology node listed in the sidebar of the ontology mode. */
+export interface OntologyTemplateSummary {
+  nodeId: string;
+  label: string;
+  typeId: string;
+  types: string[];
+  color: string;
+}
+
+/** Relationship being created or edited in the relationship modal. */
+export interface RelationDraft {
+  source: string;
+  /** Empty until the user picks it, when the modal was opened from a node (`canChooseTarget`). */
+  target: string;
+  /** Opened from the node menu or inspector: the target is picked in the modal instead of by dragging. */
+  canChooseTarget?: boolean;
+  editingEdgeId?: string;
+  relationType: RelationType;
+  predicate: string;
+  isBidirectional: boolean;
+  /** Ontology mode only: predicates the ontology defines between both templates. */
+  ontologyOptions?: OntologyRelationOption[];
+}
+
+/** Instance being created in the "Create instance" modal. */
+export interface InstanceDraft {
+  templateNodeId: string;
+  entityId: string;
+  label: string;
+}
+
+/** Registered Thing shown in the preview modal before adding it to the twin. */
+export interface ThingPreview {
+  thingId: string;
+  isLoading: boolean;
+  data?: ExistingThingNodeData;
+  error?: string;
+}
+
+/** Thing Description being pasted in the "Import Thing Description" modal. */
+export interface ThingImportDraft {
+  /** New Thing whose definition is replaced by the pasted Thing Description. */
+  nodeId: string;
+  text: string;
+  error?: string;
 }
 
 export interface TwinFormSceneState extends SceneObjectState {
+  mode: TwinFormMode;
   twinId: string;
+  nodes: TwinFlowNode[];
+  edges: TwinFlowEdge[];
+  selectedNodeId?: string;
 
-  // ReactFlow state
-  nodes: Node[];
-  edges: Edge[];
-
-  // Domain state
-  things: WoTThing[];
-  selectedThing?: WoTThing;
-
-  // Pagination & Search state
-  searchQuery: string;
-  currentPage: number;
+  // Existing Things palette (scratch mode)
+  thingSummaries: ThingSummary[];
+  thingSearch: string;
+  thingPage: number;
   hasMoreThings: boolean;
-
-  // UI state
   isLoadingThings: boolean;
+  /** Things whose Thing Description is being fetched to add them to the canvas. */
+  addingThingIds: string[];
+
+  // Ontology mode
+  ontologyId?: string;
+  isLoadingOntology: boolean;
+  ontologyTemplates: OntologyTemplateSummary[];
+  /** Ontology relationships between the templates currently drawn on the canvas (display only). */
+  templateEdges: Edge[];
+  showOntologyLayer: boolean;
+  templateSearch: string;
+
+  relationDraft?: RelationDraft;
+  instanceDraft?: InstanceDraft;
+  thingImport?: ThingImportDraft;
+  thingPreview?: ThingPreview;
+
+  isJsonLdOpen: boolean;
   isSaving: boolean;
   error?: string;
+}
 
-  // Preview Modal state
-  isPreviewOpen: boolean;
-  previewContent: string;
+const createInitialState = (): TwinFormSceneState => ({
+  mode: TwinFormMode.SCRATCH,
+  twinId: '',
+  nodes: [],
+  edges: [],
+  thingSummaries: [],
+  thingSearch: '',
+  thingPage: 1,
+  hasMoreThings: true,
+  isLoadingThings: false,
+  addingThingIds: [],
+  isLoadingOntology: false,
+  ontologyTemplates: [],
+  templateEdges: [],
+  showOntologyLayer: true,
+  templateSearch: '',
+  isJsonLdOpen: false,
+  isSaving: false,
+});
 
-  isEdgeModalOpen: boolean;
-  pendingConnection?: Connection;
-  editingEdgeId?: string;
+/** Extracts the most useful message from a BackendSrv / fetch error. */
+function describeApiError(error: any, fallback: string): string {
+  if (typeof error?.data === 'string' && error.data.trim()) {
+    return error.data;
+  }
+  return error?.data?.message || error?.data?.title || error?.message || fallback;
+}
 
-  pendingEdgeLabel: string;
-  pendingRelationType: RelationType;
-  pendingIsBidirectional: boolean;
+function isAbortError(error: any): boolean {
+  return error?.name === 'AbortError' || error?.name === 'CanceledError';
+}
 
-  dragStartNodeId?: string | null;
+/** Visual appearance of a relationship edge, derived from its data. */
+function relationEdgeAppearance(data: TwinEdgeData): Partial<TwinFlowEdge> {
+  const color = data.disabled ? config.theme2.colors.text.disabled : config.theme2.colors.text.maxContrast;
+  const marker = { type: MarkerType.ArrowClosed, color, width: 20, height: 20 };
+  return {
+    type: EdgeType.FLOATING,
+    label: data.predicate,
+    animated: data.isAuto && !data.disabled,
+    style: {
+      stroke: color,
+      strokeWidth: data.relationType === RelationType.COMPOSITION ? 2.5 : 1.5,
+      strokeDasharray: data.isAuto ? '5,5' : undefined,
+      opacity: data.disabled ? 0.45 : 1,
+    },
+    labelStyle: { opacity: data.disabled ? 0.45 : 1 },
+    markerEnd: marker,
+    markerStart: data.isBidirectional ? marker : undefined,
+  };
 }
 
 export class TwinFormScene extends SceneObjectBase<TwinFormSceneState> {
   static Component = TwinFormRenderer;
-  private searchDebounceTimeout?: ReturnType<typeof setTimeout>;
-  private readonly PAGE_SIZE = 20;
+
   private appEvents = getAppEvents();
+  private elementCounter = 0;
+  private thingsAbortController?: AbortController;
+  private ontologyAbortController?: AbortController;
+  private searchDebounceTimeout?: ReturnType<typeof setTimeout>;
+  /** Node where the user started dragging a connection (React Flow may report it reversed). */
+  private connectionStartNodeId: string | null = null;
+  /** Whether React Flow already reported the current connection through `onConnect`. */
+  private connectionHandled = false;
+  /** Full parsed ontology: only part of it is drawn, but every node can be instantiated. */
+  private ontologyGraph?: { nodesById: Map<string, TwinFlowNode>; edges: Edge[] };
+  /** Ontology nodes drawn when the ontology was loaded, restored when the canvas is cleared. */
+  private initialTemplates: TwinFlowNode[] = [];
+  /** Center of the visible part of the canvas, in flow coordinates (provided by the canvas). */
+  private getVisibleCenter?: () => XYPosition | undefined;
 
   public constructor(initialState: Partial<TwinFormSceneState> = {}) {
-    super({
-      twinId: '',
-      nodes: [],
-      edges: [],
-      things: [],
-      searchQuery: '',
-      currentPage: 1,
-      hasMoreThings: true,
-      isLoadingThings: false,
-      isSaving: false,
-      isPreviewOpen: false,
-      previewContent: '',
-      isEdgeModalOpen: false,
-      pendingEdgeLabel: '',
-      editingEdgeId: undefined,
-      pendingRelationType: RelationType.ASSOCIATIVE,
-      pendingIsBidirectional: false,
-      dragStartNodeId: undefined,
-      ...initialState,
-    });
+    super({ ...createInitialState(), ...initialState });
 
-    this.loadThings();
-  }
-
-  /**
-   * Fetches the available Things from the ThingService.
-   * @param append If true, appends results to the existing list (for pagination)
-   */
-  private async loadThings(append = false) {
-    const { currentPage, searchQuery, things } = this.state;
-    this.setState({ isLoadingThings: true, error: undefined });
-
-    try {
-      const response = await thingService.getThingsSummary({
-        page: currentPage,
-        pageSize: this.PAGE_SIZE,
-        search: searchQuery || undefined,
-      });
-
-      const fetchedItems = response.items || [];
-      const hasMore = fetchedItems.length === this.PAGE_SIZE;
-
-      this.setState({
-        things: append ? [...things, ...fetchedItems] : fetchedItems,
-        hasMoreThings: hasMore,
-        isLoadingThings: false
-      });
-    } catch (error: any) {
-      this.setState({
-        isLoadingThings: false,
-        error: error.message || 'Failed to load Things. Please try again.'
-      });
-    }
-  }
-
-  /**
-   * Helper que genera el JSON-LD basado en los nodos y aristas actuales.
-   * Usado tanto para la previsualización como para el guardado.
-   */
-  private generateJsonLd() {
-    const { nodes, edges } = this.state;
-    const validNodes = nodes.filter(n => !n.data.isDraft || n.data.thingId?.trim());
-    const activeEdges = edges.filter(e => !e.data?.disabled);
-    
-    // Mapeo inicial de todos los nodos
-    const graphMap = new Map<string, any>();
-    validNodes.forEach(n => graphMap.set(n.id, { "@id": n.data.thingId }));
-
-    validNodes.forEach(node => {
-      const thingDef = graphMap.get(node.id);
-      const outgoingEdges = activeEdges.filter(e => e.source === node.id);
-
-      outgoingEdges.forEach(edge => {
-        const targetNode = validNodes.find(n => n.id === edge.target);
-        if (!targetNode || !targetNode.data.thingId) { return; }
-
-        const relation: string = typeof edge.label === 'string' 
-          ? edge.label 
-          : (edge.data?.label ? String(edge.data.label) : 'related');
-
-        if (!thingDef[relation]) { thingDef[relation] = []; }
-        thingDef[relation].push({ "@id": targetNode.data.thingId });
-
-        // Si es bidireccional, inyectar en el objeto del nodo destino apuntando de vuelta
-        if (edge.data?.isBidirectional) {
-          const targetDef = graphMap.get(targetNode.id);
-          if (!targetDef[relation]) { targetDef[relation] = []; }
-          
-          // Prevenir duplicados si el usuario ha trazado ya la flecha inversa a mano
-          const exists = targetDef[relation].some((ref: any) => ref["@id"] === node.data.thingId);
-          if (!exists) {
-            targetDef[relation].push({ "@id": node.data.thingId });
-          }
-        }
-      });
-    });
-
-    return {
-      "@context": ["https://www.w3.org/2022/wot/td/v1.1"],
-      "@graph": Array.from(graphMap.values())
-    };
-  }
-
-  /**
-   * Generates a WoT JSON-LD representation using the @graph key.
-   */
-  public openPreview = () => {
-    const twinJsonLd = this.generateJsonLd();
-
-    this.setState({
-      isPreviewOpen: true,
-      previewContent: JSON.stringify(twinJsonLd, null, 2)
-    });
-  };
-
-  /**
-   * Closes the preview modal.
-   */
-  public closePreview = () => {
-    this.setState({ isPreviewOpen: false });
-  };
-
-  /**
-   * Handles search input with debouncing to avoid API spam.
-   */
-  public onSearchChange = (query: string) => {
-    this.setState({ searchQuery: query, currentPage: 1, hasMoreThings: true });
-
-    if (this.searchDebounceTimeout) {
-      clearTimeout(this.searchDebounceTimeout);
-    }
-
-    this.searchDebounceTimeout = setTimeout(() => {
-      this.loadThings(false);
-    }, 400);
-  };
-
-  /**
-   * Updates the Twin ID from the UI.
-   */
-  public onTwinIdChange = (id: string) => {
-    this.setState({ twinId: id, error: undefined });
-  };
-
-  /**
-   * Triggers fetching the next page of Things.
-   */
-  public loadMoreThings = () => {
-    if (!this.state.isLoadingThings && this.state.hasMoreThings) {
-      this.setState({ currentPage: this.state.currentPage + 1 });
-      // Use setTimeout to ensure state update propagates before fetch
-      setTimeout(() => this.loadThings(true), 0);
-    }
-  };
-
-  /**
-   * ReactFlow callback: Handles node movements, selections, and deletions.
-   */
-  public onNodesChange = (changes: NodeChange[]) => {
-    this.setState({
-      nodes: applyNodeChanges(changes, this.state.nodes),
-    });
-  };
-
-  /**
-   * ReactFlow callback: Handles edge selections and deletions.
-   */
-  public onEdgesChange = (changes: EdgeChange[]) => {
-    this.setState({
-      edges: applyEdgeChanges(changes, this.state.edges),
-    });
-  };
-
-  public onConnectStart = (event: any, params: { nodeId: string | null }) => {
-    this.setState({ dragStartNodeId: params.nodeId });
-  };
-  /**
-   * ReactFlow callback: Establishes relationships (edges) manually drawn by the user.
-   */
-  public onConnect = (connection: Connection) => {
-    if (!connection.source || !connection.target) { return; }
-
-    let finalSource = connection.source;
-    let finalTarget = connection.target;
-    let finalSourceHandle = connection.sourceHandle;
-    let finalTargetHandle = connection.targetHandle;
-
-    // Si el nodo donde soltamos es el mismo donde ReactFlow dice que empezamos,
-    // significa que ReactFlow ha invertido la dirección automáticamente. ¡La restauramos!
-    if (this.state.dragStartNodeId && this.state.dragStartNodeId === connection.target) {
-      finalSource = connection.target;
-      finalTarget = connection.source;
-      finalSourceHandle = connection.targetHandle;
-      finalTargetHandle = connection.sourceHandle;
-    }
-
-    this.setState({
-      isEdgeModalOpen: true,
-      pendingConnection: {
-        source: finalSource,
-        target: finalTarget,
-        sourceHandle: finalSourceHandle,
-        targetHandle: finalTargetHandle,
-      },
-      editingEdgeId: undefined,
-      pendingEdgeLabel: '',
-      pendingRelationType: RelationType.ASSOCIATIVE,
-      pendingIsBidirectional: false
-    });
-  };
-
-  public onPendingEdgeLabelChange = (label: string) => {
-    this.setState({ pendingEdgeLabel: label });
-  };
-
-  /**
-   * Invierte la dirección de una relación unidireccional intercambiando su origen y destino.
-   */
-  public swapEdgeDirection = (edgeId: string) => {
-    this.setState({
-      edges: this.state.edges.map(e => {
-        if (e.id === edgeId) {
-          // Intercambiamos el source y el target (y sus respectivos handles por si acaso)
-          return {
-            ...e,
-            source: e.target,
-            target: e.source,
-            sourceHandle: e.targetHandle,
-            targetHandle: e.sourceHandle
-          };
-        }
-        return e;
-      })
-    });
-  };
-
-  public openEditEdgeModal = (edgeId: string) => {
-    const edge = this.state.edges.find(e => e.id === edgeId);
-    if (edge) {
-      this.setState({
-        isEdgeModalOpen: true,
-        editingEdgeId: edgeId,
-        pendingConnection: undefined,
-        pendingEdgeLabel: String(edge.label || ''),
-        pendingRelationType: edge.data?.relationType || RelationType.ASSOCIATIVE,
-        pendingIsBidirectional: edge.data?.isBidirectional || false
-      });
-    }
-  };
-
-  public confirmEdgeAction = () => {
-    const { pendingConnection, editingEdgeId, pendingEdgeLabel, pendingRelationType, pendingIsBidirectional, edges } = this.state;
-    const label = pendingEdgeLabel.trim();
-
-    if (!label) { return; }
-
-    // Inyectar flechas
-    const markerEnd = { type: MarkerType.ArrowClosed, width: 20, height: 20 };
-    const markerStart = pendingIsBidirectional ? { type: MarkerType.ArrowClosed, width: 20, height: 20 } : undefined;
-    
-    const customData = { 
-      disabled: false, 
-      isAuto: false, 
-      relationType: pendingRelationType, 
-      isBidirectional: pendingIsBidirectional 
-    };
-
-    if (editingEdgeId) {
-      this.setState({
-        edges: edges.map(e => e.id === editingEdgeId ? { 
-          ...e, 
-          label, 
-          data: { ...e.data, ...customData },
-          markerEnd,
-          markerStart
-        } : e),
-        isEdgeModalOpen: false,
-        editingEdgeId: undefined
-      });
-    } else if (pendingConnection && pendingConnection.source && pendingConnection.target) {
-      const newEdge: Edge = {
-        id: `edge-${pendingConnection.source}-${pendingConnection.target}-${Date.now()}`,
-        source: pendingConnection.source,
-        target: pendingConnection.target,
-        sourceHandle: pendingConnection.sourceHandle,
-        targetHandle: pendingConnection.targetHandle,
-        label: label,
-        data: customData,
-        style: { strokeDasharray: 'none', opacity: 1, strokeWidth: 2 },
-        markerEnd,
-        markerStart
+    this.addActivationHandler(() => {
+      if (this.state.mode === TwinFormMode.SCRATCH && this.state.thingSummaries.length === 0) {
+        this.loadThings(1);
+      }
+      return () => {
+        this.thingsAbortController?.abort();
+        this.ontologyAbortController?.abort();
+        clearTimeout(this.searchDebounceTimeout);
       };
-
-      this.setState({
-        edges: addEdge(newEdge, edges),
-        isEdgeModalOpen: false,
-        pendingConnection: undefined
-      });
-    }
-  };
-
-  public closeEdgeModal = () => {
-    this.setState({
-      isEdgeModalOpen: false,
-      pendingConnection: undefined,
-      editingEdgeId: undefined,
-      pendingEdgeLabel: '',
-      pendingRelationType: RelationType.ASSOCIATIVE,
-      pendingIsBidirectional: false
     });
-  };
+  }
 
-  public onRelationTypeChange = (type: RelationType) => {
-    let label = this.state.pendingEdgeLabel;
-    let isBi = this.state.pendingIsBidirectional;
+  private nextElementId(prefix: string): string {
+    this.elementCounter += 1;
+    return `${prefix}-${this.elementCounter}`;
+  }
 
-    if (type === RelationType.AGGREGATION) {
-      label = 'otv2:hasPart';
-      isBi = false;
-    } else if (type === RelationType.COMPOSITION) {
-      label = 'otv2:hasChild';
-      isBi = false;
-    } else if (this.state.pendingRelationType !== RelationType.ASSOCIATIVE) {
-      // Si volvemos a asociativa desde otra, limpiamos la etiqueta forzada
-      label = '';
-    }
-
-    this.setState({ 
-      pendingRelationType: type, 
-      pendingEdgeLabel: label, 
-      pendingIsBidirectional: isBi 
-    });
-  };
-
-  public onBidirectionalChange = (isBi: boolean) => {
-    this.setState({ pendingIsBidirectional: isBi });
+  /** Lets the canvas tell where the user is looking, so new nodes are placed in view. */
+  public setVisibleCenterProvider = (provider?: () => XYPosition | undefined) => {
+    this.getVisibleCenter = provider;
   };
 
   /**
-   * Toggles an edge between enabled and disabled (visually and logically).
+   * Position for a node added without an explicit one (e.g. from the sidebar): centered on the part
+   * of the canvas the user is looking at. Overlaps are fine, the node can be dragged away.
    */
-  public toggleEdgeStatus = (edgeId: string) => {
-    const { edges } = this.state;
-    
-    // 1. Buscamos el índice para no iterar mapeando todo el array
-    const edgeIndex = edges.findIndex(e => e.id === edgeId);
-    if (edgeIndex === -1) { return; }
-
-    const edge = edges[edgeIndex];
-    const isDisabled = !edge.data?.disabled;
-    const isAuto = edge.data?.isAuto;
-    
-    // 2. EL BUG ESTABA AQUÍ: Hay que pasarle un color real siempre, no undefined
-    const strokeColor = isDisabled ? '#999' : undefined; 
-
-    const markerConfig = { 
-      type: MarkerType.ArrowClosed, 
-      width: 20, 
-      height: 20 
+  private nextNodePosition(): XYPosition {
+    const center = this.getVisibleCenter?.();
+    if (center) {
+      return { x: center.x - NODE_SIZE.width / 2, y: center.y - NODE_SIZE.height / 2 };
+    }
+    const count = this.state.nodes.filter((n) => n.data.kind !== TwinNodeKind.ONTOLOGY_TEMPLATE).length;
+    return {
+      x: NODE_GRID.origin + (count % NODE_GRID.columns) * NODE_GRID.width,
+      y: NODE_GRID.origin + Math.floor(count / NODE_GRID.columns) * NODE_GRID.height,
     };
+  }
 
-    // 3. Clonamos solo el array contenedor y el objeto modificado (mucho más eficiente)
-    const newEdges = [...edges];
-    newEdges[edgeIndex] = {
-      ...edge,
-      data: { ...edge.data, disabled: isDisabled },
-      animated: isAuto ? !isDisabled : false,
-      style: { 
-        ...edge.style,
-        strokeDasharray: isAuto ? '5,5' : 'none', 
-        opacity: isDisabled ? 0.4 : 1,
-        stroke: strokeColor,
-        strokeWidth: 2 
-      },
-      markerEnd: markerConfig,
-      markerStart: edge.data?.isBidirectional ? markerConfig : undefined,
-    };
-
-    this.setState({ edges: newEdges });
-  };
-
-  public deleteEdge = (edgeId: string) => {
-    this.setState({
-      edges: this.state.edges.filter(e => e.id !== edgeId)
-    });
-  };
+  private addNodes(newNodes: TwinFlowNode[], options: { select?: boolean } = {}) {
+    const selectedNodeId = options.select && newNodes.length === 1 ? newNodes[0].id : this.state.selectedNodeId;
+    const { nodes: kept, edges } = this.withoutAbandonedNode(selectedNodeId);
+    const nodes = [...kept, ...newNodes];
+    this.setState({ nodes, edges: this.syncLinkEdges(nodes, edges), selectedNodeId });
+  }
 
   /**
-   * Selects a Thing, fetches its full Web of Things (WoT) description, 
-   * and displays it in the side panel.
+   * A new Thing or context node that was added but left without any content (no ID, title,
+   * affordances, types or relationships) is removed once the user moves on to something else,
+   * so the canvas does not fill up with empty placeholders.
    */
-  public selectThing = async (thing?: WoTThing) => {
-    // If undefined is passed (e.g., closing the panel), clear the selection
-    if (!thing) {
-      this.setState({ selectedThing: undefined });
+  private withoutAbandonedNode(nextSelectedNodeId?: string): Pick<TwinFormSceneState, 'nodes' | 'edges'> {
+    const { nodes, edges, selectedNodeId } = this.state;
+    const previous = nodes.find((n) => n.id === selectedNodeId);
+    if (!previous || previous.id === nextSelectedNodeId || !isBlankDraftNode(previous, edges)) {
+      return { nodes, edges };
+    }
+    return { nodes: nodes.filter((n) => n.id !== previous.id), edges };
+  }
+
+  // ---------------------------------------------------------------------------
+  // General
+  // ---------------------------------------------------------------------------
+
+  public onTwinIdChange = (twinId: string) => {
+    this.setState({ twinId });
+  };
+
+  /** Switches between building from scratch and instantiating an ontology. Clears the canvas. */
+  public setMode = (mode: TwinFormMode) => {
+    if (mode === this.state.mode) {
       return;
     }
-
-    try {
-      // Fetch the full Thing Description from the API
-      const detailedThing = await thingService.getThingById(thing.id);
-
-      // Update the state with the complete WoT definition
-      this.setState({ selectedThing: detailedThing, error: undefined });
-    } catch (error: any) {
-      this.setState({ error: error.message || `Failed to fetch details for Thing: ${thing.id}` });
+    this.ontologyAbortController?.abort();
+    this.ontologyGraph = undefined;
+    this.initialTemplates = [];
+    this.setState({
+      mode,
+      nodes: [],
+      edges: [],
+      selectedNodeId: undefined,
+      relationDraft: undefined,
+      instanceDraft: undefined,
+      ontologyId: undefined,
+      ontologyTemplates: [],
+      templateEdges: [],
+      isLoadingOntology: false,
+      error: undefined,
+    });
+    if (mode === TwinFormMode.SCRATCH && this.state.thingSummaries.length === 0) {
+      this.loadThings(1);
     }
   };
+
+  /**
+   * Removes everything the user added (Twin ID, nodes and relationships) but keeps the mode and the
+   * selected ontology, whose initial nodes are drawn again.
+   */
+  public clearDraft = () => {
+    this.setState({
+      twinId: '',
+      nodes: this.initialTemplates,
+      edges: [],
+      templateEdges: this.templateEdgesFor(this.initialTemplates),
+      selectedNodeId: undefined,
+      relationDraft: undefined,
+      instanceDraft: undefined,
+      thingImport: undefined,
+      error: undefined,
+    });
+  };
+
+  /**
+   * Returns the form to its initial state. The page scene is cached by Grafana while the app is open,
+   * so without this a twin that was just created would still be shown the next time the form opens.
+   * The Things list is dropped too, so it is reloaded with the Things created along with the twin.
+   */
+  private resetForm() {
+    this.thingsAbortController?.abort();
+    this.ontologyAbortController?.abort();
+    clearTimeout(this.searchDebounceTimeout);
+    this.ontologyGraph = undefined;
+    this.initialTemplates = [];
+    this.setState(createInitialState());
+  }
 
   public clearError = () => {
     this.setState({ error: undefined });
   };
 
-  /**
-   * Adds a single related Thing to the canvas based on its href (link).
-   */
-  public addRelatedThing = async (href: string) => {
-    const { nodes, edges } = this.state;
-    const hrefKey = href.split('/').pop() || href;
+  public toggleJsonLd = () => {
+    this.setState({ isJsonLdOpen: !this.state.isJsonLdOpen });
+  };
 
-    // Si ya está en el canvas, no hacemos nada
-    if (nodes.some(n => n.data.thingId === href || n.data.thingId === hrefKey)) {
-      return;
-    }
+  /** JSON-LD that will be sent to the API for the current draft (also shown in the preview). */
+  public buildJsonLd = (): JsonLdGraph => buildTwinGraph(this.state.mode, this.state.nodes, this.state.edges);
+
+  public getDraftProblems = (): string[] =>
+    findTwinDraftProblems({
+      mode: this.state.mode,
+      twinId: this.state.twinId,
+      ontologyId: this.state.ontologyId,
+      nodes: this.state.nodes,
+    });
+
+  // ---------------------------------------------------------------------------
+  // Existing Things palette
+  // ---------------------------------------------------------------------------
+
+  private async loadThings(page: number) {
+    this.thingsAbortController?.abort();
+    const abortController = new AbortController();
+    this.thingsAbortController = abortController;
+    this.setState({ isLoadingThings: true });
 
     try {
-      // Hacemos la petición a la API asumiendo que el href es un ID válido en tu sistema
-      const thingToAdd = await thingService.getThingById(href);
-
-      const newNode: Node = {
-        id: `node-${thingToAdd.id}-${Date.now()}`,
-        type: NodeType.THING,
-        position: { x: 150 + Math.random() * 100, y: 150 + Math.random() * 100 },
-        data: {
-          label: thingToAdd.title || thingToAdd.id,
-          thingId: thingToAdd.id,
-          properties: thingToAdd.properties,
-          links: thingToAdd.links || []
-        },
-      };
-
-      const updatedNodes = [...nodes, newNode];
-      const updatedEdges = this.evaluateAutoEdges(updatedNodes, edges);
-
-      this.setState({ nodes: updatedNodes, edges: updatedEdges, error: undefined });
-    } catch (error: any) {
-      console.log('Error adding related Thing:', error);
-      this.appEvents.publish({
-        type: AppEvents.alertError.name,
-        payload: [`Could not add Thing from link "${href}". It might be external or not exist in the registry.`],
-      });
-    }
-  };
-
-  /**
-   * Adds all related Things that are available in the loaded 'things' list 
-   * and not yet on the canvas.
-   */
-  public addAllRelatedThings = async (sourceThingId: string) => {
-    const { nodes, edges, things } = this.state;
-
-    const sourceNode = nodes.find(n => n.data.thingId === sourceThingId);
-    const sourceThing = sourceNode?.data || things.find(t => t.id === sourceThingId);
-
-    if (!sourceThing || !sourceThing.links) { return; }
-
-    const basePosition = sourceNode?.position || { x: 250, y: 250 };
-
-    // Filtramos solo los links que NO están ya en el canvas
-    const linksToFetch = sourceThing.links.filter((link: any) => {
-      if (!link.href) { return false; }
-      const hrefKey = link.href.split('/').pop() || link.href;
-      return !nodes.some(n => n.data.thingId === link.href || n.data.thingId === hrefKey);
-    });
-
-    if (linksToFetch.length === 0) { return; }
-
-    let newNodes: Node[] = [];
-    let failedLinks: string[] = [];
-
-    // Lanzamos todas las peticiones a la vez (Promise.all) para ser más rápidos
-    await Promise.all(
-      linksToFetch.map(async (link: any, index: number) => {
-        try {
-          const thingToAdd = await thingService.getThingById(link.href);
-
-          // Prevenimos duplicados en la misma ráfaga de peticiones
-          if (!newNodes.some(n => n.data.thingId === thingToAdd.id)) {
-            newNodes.push({
-              id: `node-${thingToAdd.id}-${Date.now()}-${index}`,
-              type: NodeType.THING,
-              position: {
-                x: basePosition.x + 200 * Math.cos(index),
-                y: basePosition.y + 200 * Math.sin(index)
-              },
-              data: {
-                label: thingToAdd.title || thingToAdd.id,
-                thingId: thingToAdd.id,
-                properties: thingToAdd.properties,
-                links: thingToAdd.links || []
-              }
-            });
-          }
-        } catch (error) {
-          failedLinks.push(link.href);
-        }
-      })
-    );
-
-    if (newNodes.length > 0) {
-      const updatedNodes = [...nodes, ...newNodes];
-      const updatedEdges = this.evaluateAutoEdges(updatedNodes, edges);
-
-      let errorMessage = undefined;
-      if (failedLinks.length > 0) {
-        errorMessage = `Added ${newNodes.length} related Things. Failed to load ${failedLinks.length} links (they might be external or missing).`;
-      }
-
-      this.setState({ nodes: updatedNodes, edges: updatedEdges, error: errorMessage });
-    } else if (failedLinks.length > 0) {
-
+      const response = await thingService.getThingsSummary(
+        { page, pageSize: THINGS_PAGE_SIZE, search: this.state.thingSearch.trim() || undefined },
+        abortController.signal
+      );
+      const items = response.items;
       this.setState({
-        error: `Could not add any related Things. The links might be external or missing.`
+        thingSummaries: page === 1 ? items : [...this.state.thingSummaries, ...items],
+        thingPage: page,
+        hasMoreThings: response.totalPages ? page < response.totalPages : items.length === THINGS_PAGE_SIZE,
+        isLoadingThings: false,
       });
-    }
-  };
-
-  /**
-   * Evaluates all nodes to automatically create edges based on WoT links.
-   * Runs every time a node is added or updated.
-   */
-  private evaluateAutoEdges(currentNodes: Node[], currentEdges: Edge[]): Edge[] {
-    // 1. Crear un índice Hash de nodos O(1)
-    const nodeIndex = new Map<string, string>();
-    currentNodes.forEach(n => {
-      if (n.data?.thingId) {
-        // Guardamos el ID completo
-        nodeIndex.set(n.data.thingId, n.id);
-
-        // Guardamos también la última parte (por si es una URI "http://.../id")
-        const parts = n.data.thingId.split('/');
-        nodeIndex.set(parts[parts.length - 1], n.id);
+    } catch (error) {
+      if (isAbortError(error)) {
+        return;
       }
-    });
-
-    // 2. Crear un Set de Edges existentes para evitar duplicados en O(1)
-    const existingEdges = new Set(currentEdges.map(e => `${e.source}->${e.target}`));
-    const newEdges = [...currentEdges];
-
-    // 3. Un solo barrido lineal (O(N)) resolviendo dependencias al instante
-    currentNodes.forEach(sourceNode => {
-      const links = sourceNode.data?.links || [];
-
-      links.forEach((link: any) => {
-        if (!link.href) { return; }
-
-        // Extraemos la parte final del href para el match flexible
-        const hrefParts = link.href.split('/');
-        const targetKey = hrefParts[hrefParts.length - 1];
-
-        // Búsqueda instantánea O(1) sin bucles internos
-        const targetNodeId = nodeIndex.get(link.href) || nodeIndex.get(targetKey);
-
-        if (targetNodeId && sourceNode.id !== targetNodeId) {
-          const edgeSignature = `${sourceNode.id}->${targetNodeId}`;
-
-          if (!existingEdges.has(edgeSignature)) {
-            newEdges.push({
-              id: `edge-${sourceNode.id}-${targetNodeId}-${link.rel || 'link'}-${Date.now()}`,
-              source: sourceNode.id,
-              target: targetNodeId,
-              label: link.rel,
-              data: { disabled: false, isAuto: true, relationType: RelationType.ASSOCIATIVE, isBidirectional: false },
-              animated: true,
-              style: { strokeDasharray: '5,5', opacity: 1, strokeWidth: 2, width: 20, height: 20 },
-              markerEnd: { type: MarkerType.ArrowClosed } // <-- Flechas para auto-edges
-            });
-            // Añadir al Set temporal para no duplicar si el nodo tiene varios links hacia el mismo destino
-            existingEdges.add(edgeSignature);
-          }
-        }
-      });
-    });
-
-    return newEdges;
+      this.setState({ isLoadingThings: false, error: describeApiError(error, 'Could not load the available Things.') });
+    }
   }
 
-  /**
-   * Adds the currently selected Thing from the sidebar to the ReactFlow canvas.
-   */
-  public addSelectedThingToTwin = () => {
-    const { selectedThing, nodes, edges } = this.state;
-    if (!selectedThing) { return; }
-
-    const newNode: Node = {
-      id: `node-${selectedThing.id}-${Date.now()}`,
-      type: NodeType.THING,
-      position: { x: 100 + Math.random() * 50, y: 100 + Math.random() * 50 },
-      data: { label: selectedThing.title || selectedThing.id, thingId: selectedThing.id, properties: selectedThing.properties, links: selectedThing.links || [] },
-    };
-
-    const updatedNodes = [...nodes, newNode];
-    // Automatically generate edges for the new node based on its links
-    const updatedEdges = this.evaluateAutoEdges(updatedNodes, edges);
-
-    this.setState({
-      nodes: updatedNodes,
-      edges: updatedEdges,
-      selectedThing: undefined,
-    });
+  public onThingSearchChange = (thingSearch: string) => {
+    this.setState({ thingSearch });
+    clearTimeout(this.searchDebounceTimeout);
+    this.searchDebounceTimeout = setTimeout(() => this.loadThings(1), SEARCH_DEBOUNCE_MS);
   };
 
-  public selectNodeDetails = async (nodeId: string) => {
-    const node = this.state.nodes.find(n => n.id === nodeId);
-    // Si el nodo es un "Draft" sin ID asignado todavía, no hacemos nada
-    if (!node || !node.data?.thingId || node.data.isDraft) {
+  public loadMoreThings = () => {
+    if (!this.state.isLoadingThings && this.state.hasMoreThings) {
+      this.loadThings(this.state.thingPage + 1);
+    }
+  };
+
+  /**
+   * Adds a registered Thing to the canvas. Its Thing Description is fetched unless it was already
+   * loaded for the preview.
+   */
+  public addExistingThing = async (thingId: string, preloaded?: ExistingThingNodeData) => {
+    if (this.state.nodes.some((n) => n.data.entityId === thingId) || this.state.addingThingIds.includes(thingId)) {
       return;
     }
+    this.setState({ addingThingIds: [...this.state.addingThingIds, thingId] });
 
     try {
-      // Reutilizamos el servicio para traer el Thing Description completo
-      const detailedThing = await thingService.getThingById(node.data.thingId);
-      this.setState({ selectedThing: detailedThing, error: undefined });
-    } catch (error: any) {
-      this.setState({ error: error.message || `Failed to fetch details for Thing: ${node.data.thingId}` });
+      const data = preloaded ?? toExistingThingData(await thingService.getThingById(thingId), thingId);
+      this.addNodes([{ id: this.nextElementId('thing'), type: data.kind, position: this.nextNodePosition(), data }]);
+    } catch (error) {
+      this.setState({ error: describeApiError(error, `Could not load the Thing "${thingId}".`) });
+    } finally {
+      this.setState({ addingThingIds: this.state.addingThingIds.filter((id) => id !== thingId) });
+    }
+  };
+
+  private async fetchExistingThingNode(thingId: string, position: XYPosition): Promise<TwinFlowNode> {
+    const data = toExistingThingData(await thingService.getThingById(thingId), thingId);
+    return { id: this.nextElementId('thing'), type: data.kind, position, data };
+  }
+
+  /** Opens the details of a registered Thing so it can be reviewed before adding it to the twin. */
+  public previewThing = async (thingId: string) => {
+    this.setState({ ...this.withoutAbandonedNode(undefined), thingPreview: { thingId, isLoading: true }, selectedNodeId: undefined });
+    try {
+      const data = toExistingThingData(await thingService.getThingById(thingId), thingId);
+      // Ignore the response if the preview was closed or another Thing was opened meanwhile
+      if (this.state.thingPreview?.thingId === thingId) {
+        this.setState({ thingPreview: { thingId, isLoading: false, data } });
+      }
+    } catch (error) {
+      if (this.state.thingPreview?.thingId === thingId) {
+        this.setState({
+          thingPreview: { thingId, isLoading: false, error: describeApiError(error, `Could not load the Thing "${thingId}".`) },
+        });
+      }
+    }
+  };
+
+  public closeThingPreview = () => {
+    this.setState({ thingPreview: undefined });
+  };
+
+  public addPreviewedThing = () => {
+    const preview = this.state.thingPreview;
+    if (preview?.data) {
+      this.setState({ thingPreview: undefined });
+      this.addExistingThing(preview.thingId, preview.data);
+    }
+  };
+
+  private isLinkOnCanvas(href: string, nodes = this.state.nodes): boolean {
+    const hrefKey = href.split('/').pop() ?? href;
+    return nodes.some((n) => n.data.entityId === href || n.data.entityId === hrefKey);
+  }
+
+  /** Links of an existing Thing whose target is not on the canvas yet. */
+  public getAddableLinks = (nodeId: string): WoTLink[] => {
+    const node = this.state.nodes.find((n) => n.id === nodeId);
+    if (node?.data.kind !== TwinNodeKind.EXISTING_THING) {
+      return [];
+    }
+    return node.data.links.filter((link) => !this.isLinkOnCanvas(link.href));
+  };
+
+  /**
+   * Adds the Things referenced by the links of an existing Thing around it. Links may point to
+   * external resources that are not registered Things, so failures are reported, not thrown.
+   */
+  public addRelatedThings = async (nodeId: string, hrefs?: string[]) => {
+    const source = this.state.nodes.find((n) => n.id === nodeId);
+    if (!source) {
+      return;
+    }
+    const targets = (hrefs ?? this.getAddableLinks(nodeId).map((l) => l.href)).filter((h) => !this.isLinkOnCanvas(h));
+    if (targets.length === 0) {
+      return;
+    }
+
+    const results = await Promise.allSettled(
+      targets.map((href, index) =>
+        this.fetchExistingThingNode(href, {
+          x: source.position.x + 260 * Math.cos((2 * Math.PI * index) / targets.length),
+          y: source.position.y + 220 * Math.sin((2 * Math.PI * index) / targets.length),
+        })
+      )
+    );
+    const loaded = results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
+    const unique = loaded.filter(
+      (node, index) => !this.isLinkOnCanvas(node.data.entityId) && loaded.findIndex((n) => n.data.entityId === node.data.entityId) === index
+    );
+    const failed = results.length - loaded.length;
+
+    if (unique.length > 0) {
+      this.addNodes(unique);
+    }
+    if (failed > 0) {
+      this.setState({
+        error: `${failed} related link(s) could not be added. They may point to external resources or to Things that are not registered.`,
+      });
     }
   };
 
   /**
-   * Elimina un nodo del canvas (usado si el usuario cancela la creación)
+   * Keeps the dashed "auto" edges in sync with the WoT links of the Things on the canvas, so the
+   * relationships declared in their Thing Descriptions are visible. Edges that still match a link
+   * are kept as they are (disabled state, bend); edges whose link disappeared are removed.
    */
-  public removeNode = (nodeId: string) => {
-    this.setState({
-      nodes: this.state.nodes.filter(n => n.id !== nodeId),
-      // Elimina cualquier edge que salga o entre a este nodo
-      edges: this.state.edges.filter(e => e.source !== nodeId && e.target !== nodeId)
-    });
+  private syncLinkEdges(nodes: TwinFlowNode[], edges: TwinFlowEdge[]): TwinFlowEdge[] {
+    const nodeIdByEntity = new Map<string, string>();
+    for (const node of nodes) {
+      const entityId = node.data.entityId.trim();
+      if (node.data.kind === TwinNodeKind.ONTOLOGY_TEMPLATE || !entityId) {
+        continue;
+      }
+      nodeIdByEntity.set(entityId, node.id);
+      // Links may use the full URI or only its last segment
+      nodeIdByEntity.set(entityId.split('/').pop() ?? entityId, node.id);
+    }
+
+    const result = edges.filter((e) => !e.data?.isAuto);
+    const previousAutoEdges = new Map(
+      edges.filter((e) => e.data?.isAuto).map((e) => [`${e.source}->${e.target}|${e.data?.predicate}`, e])
+    );
+    // A pair of nodes already related by hand does not get an extra auto edge
+    const relatedPairs = new Set(result.map((e) => `${e.source}->${e.target}`));
+
+    for (const node of nodes) {
+      if (node.data.kind !== TwinNodeKind.EXISTING_THING && node.data.kind !== TwinNodeKind.NEW_THING) {
+        continue;
+      }
+      for (const link of node.data.links) {
+        const href = link.href.trim();
+        const targetId = nodeIdByEntity.get(href) ?? nodeIdByEntity.get(href.split('/').pop() ?? href);
+        const pair = `${node.id}->${targetId}`;
+        if (!href || !targetId || targetId === node.id || relatedPairs.has(pair)) {
+          continue;
+        }
+        relatedPairs.add(pair);
+        const predicate = link.rel?.trim() || 'related';
+        const previous = previousAutoEdges.get(`${pair}|${predicate}`);
+        if (previous) {
+          result.push(previous);
+          continue;
+        }
+        const data: TwinEdgeData = {
+          predicate,
+          relationType: RelationType.ASSOCIATIVE,
+          isBidirectional: false,
+          disabled: false,
+          isAuto: true,
+        };
+        result.push({ id: this.nextElementId('link'), source: node.id, target: targetId, data, ...relationEdgeAppearance(data) });
+      }
+    }
+    return result;
+  }
+
+  /** Adds a Thing that will be created together with the twin, and opens it in the inspector. */
+  public addNewThing = (position?: XYPosition) => {
+    this.addNodes(
+      [
+        {
+          id: this.nextElementId('new-thing'),
+          type: TwinNodeKind.NEW_THING,
+          position: position ?? this.nextNodePosition(),
+          data: {
+            kind: TwinNodeKind.NEW_THING,
+            entityId: '',
+            label: '',
+            description: '',
+            properties: [],
+            actions: [],
+            events: [],
+            links: [],
+          },
+        },
+      ],
+      { select: true }
+    );
+  };
+
+  public openThingImport = (nodeId: string) => {
+    this.setState({ thingImport: { nodeId, text: '' } });
+  };
+
+  public updateThingImport = (text: string) => {
+    if (this.state.thingImport) {
+      this.setState({ thingImport: { ...this.state.thingImport, text, error: undefined } });
+    }
+  };
+
+  public cancelThingImport = () => {
+    this.setState({ thingImport: undefined });
   };
 
   /**
-   * Actualiza el nodo cuando el usuario confirma el ID
+   * Replaces the definition of a new Thing with a pasted Thing Description. It is not registered
+   * until the twin is created, so it can still be reviewed and edited in the inspector.
    */
-  public updateNodeData = (nodeId: string, inputValue: string) => {
-    const updatedNodes = this.state.nodes.map(n =>
-      n.id === nodeId
-        ? { ...n, data: { ...n.data, label: inputValue, thingId: inputValue, isDraft: false } }
-        : n
+  public confirmThingImport = () => {
+    const draft = this.state.thingImport;
+    const target = this.state.nodes.find((n) => n.id === draft?.nodeId);
+    if (!draft || target?.data.kind !== TwinNodeKind.NEW_THING) {
+      return;
+    }
+    try {
+      const data = thingDescriptionToDraft(draft.text);
+      // A TD without id keeps the ID already given to the Thing
+      const entityId = data.entityId || target.data.entityId;
+      if (entityId && this.state.nodes.some((n) => n.id !== target.id && n.data.entityId.trim() === entityId)) {
+        throw new Error(`The twin already contains another node with the ID "${entityId}".`);
+      }
+      this.updateNodeData(target.id, () => ({ ...data, entityId }));
+      this.setState({ thingImport: undefined });
+    } catch (error) {
+      this.setState({ thingImport: { ...draft, error: (error as Error).message } });
+    }
+  };
+
+  /** Adds a contextual (non-Thing) node, and opens it in the inspector. */
+  public addContextNode = (position?: XYPosition) => {
+    this.addNodes(
+      [
+        {
+          id: this.nextElementId('context'),
+          type: TwinNodeKind.CONTEXT,
+          position: position ?? this.nextNodePosition(),
+          data: { kind: TwinNodeKind.CONTEXT, entityId: '', label: '', contextType: '', properties: [] },
+        },
+      ],
+      { select: true }
+    );
+  };
+
+  // ---------------------------------------------------------------------------
+  // Ontology mode
+  // ---------------------------------------------------------------------------
+
+  /** Selects the ontology to instantiate. Clears the current canvas. */
+  public selectOntology = (ontologyId?: string) => {
+    this.ontologyAbortController?.abort();
+    this.ontologyGraph = undefined;
+    this.initialTemplates = [];
+    this.setState({
+      ontologyId,
+      nodes: [],
+      edges: [],
+      selectedNodeId: undefined,
+      ontologyTemplates: [],
+      templateEdges: [],
+      templateSearch: '',
+      isLoadingOntology: !!ontologyId,
+      error: undefined,
+    });
+    if (ontologyId) {
+      this.loadOntology(ontologyId);
+    }
+  };
+
+  private async loadOntology(ontologyId: string) {
+    const abortController = new AbortController();
+    this.ontologyAbortController = abortController;
+
+    try {
+      const jsonLd = await ontologyService.getOntologyByIdJsonLd(ontologyId, abortController.signal);
+      const parsed = await parseOntologyGraph(jsonLd);
+      if (abortController.signal.aborted) {
+        return;
+      }
+
+      const toTemplate = (node: Node): TwinFlowNode => ({
+        id: node.id,
+        type: TwinNodeKind.ONTOLOGY_TEMPLATE,
+        position: node.position,
+        connectable: false,
+        deletable: false,
+        data: {
+          kind: TwinNodeKind.ONTOLOGY_TEMPLATE,
+          entityId: node.id,
+          label: node.data.label,
+          typeId: toOntologyTypeId(ontologyId, node.id),
+          types: node.data.types ?? [],
+          color: node.data.color,
+          properties: node.data.properties ?? {},
+        },
+      });
+      // Blank nodes have no stable identifier, so they cannot be referenced as a type
+      const isNamed = (id?: string) => !!id && !id.startsWith('_:');
+
+      const nodesById = new Map<string, TwinFlowNode>(
+        parsed.allNodes.filter((n) => isNamed(n.id)).map((n) => [n.id, toTemplate(n)])
+      );
+      this.ontologyGraph = { nodesById, edges: parsed.allEdges.filter((e) => nodesById.has(e.source) && nodesById.has(e.target)) };
+
+      // The parser already chose (and laid out) a readable starting subset of the ontology
+      const initialTemplates = parsed.initialNodes.filter((n) => nodesById.has(n.id)).map(toTemplate);
+      this.initialTemplates = initialTemplates;
+
+      this.setState({
+        isLoadingOntology: false,
+        nodes: initialTemplates,
+        templateEdges: this.templateEdgesFor(initialTemplates),
+        ontologyTemplates: [...nodesById.values()]
+          .map((n) => {
+            const data = n.data as Extract<TwinNodeData, { kind: TwinNodeKind.ONTOLOGY_TEMPLATE }>;
+            return { nodeId: n.id, label: data.label, typeId: data.typeId, types: data.types, color: data.color };
+          })
+          .sort((a, b) => a.label.localeCompare(b.label)),
+      });
+    } catch (error) {
+      if (isAbortError(error) || abortController.signal.aborted) {
+        return;
+      }
+      this.setState({ isLoadingOntology: false, error: describeApiError(error, `Could not load the ontology "${ontologyId}".`) });
+    }
+  }
+
+  private templateEdgesFor(nodes: TwinFlowNode[]): Edge[] {
+    const drawn = new Set(nodes.filter((n) => n.data.kind === TwinNodeKind.ONTOLOGY_TEMPLATE).map((n) => n.id));
+    const previousBends = new Map(this.state.templateEdges.map((e) => [e.id, e.data?.bend]));
+    return (this.ontologyGraph?.edges ?? [])
+      .filter((e) => drawn.has(e.source) && drawn.has(e.target))
+      .map((e) => ({
+        ...e,
+        selectable: false,
+        deletable: false,
+        data: { ...e.data, isTemplate: true, bend: previousBends.get(e.id) },
+        style: { stroke: config.theme2.colors.text.secondary, strokeDasharray: '6,4', opacity: 0.8 },
+        markerEnd: { type: MarkerType.ArrowClosed, color: config.theme2.colors.text.secondary, width: 18, height: 18 },
+      }));
+  }
+
+  public toggleOntologyLayer = () => {
+    this.setState({ showOntologyLayer: !this.state.showOntologyLayer });
+  };
+
+  public onTemplateSearchChange = (templateSearch: string) => {
+    this.setState({ templateSearch });
+  };
+
+  /** Draws an ontology node on the canvas (to the right of the drawn ones) if it is not there yet. */
+  private ensureTemplateOnCanvas(templateNodeId: string): TwinFlowNode | undefined {
+    const drawn = this.state.nodes.find((n) => n.id === templateNodeId);
+    if (drawn) {
+      return drawn;
+    }
+    const template = this.ontologyGraph?.nodesById.get(templateNodeId);
+    if (!template) {
+      return undefined;
+    }
+    const placed = { ...template, position: this.nextNodePosition() };
+    const nodes = [...this.state.nodes, placed];
+    this.setState({ nodes, templateEdges: this.templateEdgesFor(nodes) });
+    return placed;
+  }
+
+  /** Shows an ontology node on the canvas and selects it, so its details can be inspected. */
+  public focusTemplate = (templateNodeId: string) => {
+    if (this.ensureTemplateOnCanvas(templateNodeId)) {
+      this.setState({ selectedNodeId: templateNodeId, showOntologyLayer: true });
+    }
+  };
+
+  /** Removes an ontology node from the canvas (only possible while it has no instances). */
+  public hideTemplate = (templateNodeId: string) => {
+    if (this.hasInstances(templateNodeId)) {
+      return;
+    }
+    const nodes = this.state.nodes.filter((n) => n.id !== templateNodeId);
+    this.setState({
+      nodes,
+      templateEdges: this.templateEdgesFor(nodes),
+      selectedNodeId: this.state.selectedNodeId === templateNodeId ? undefined : this.state.selectedNodeId,
+    });
+  };
+
+  public hasInstances = (templateNodeId: string): boolean =>
+    this.state.nodes.some((n) => n.data.kind === TwinNodeKind.ONTOLOGY_INSTANCE && n.data.templateNodeId === templateNodeId);
+
+  /** Relationships the ontology defines from the given ontology node, for the inspector. */
+  public getTemplateRelations = (templateNodeId: string): Array<{ predicate: string; targetLabel: string }> =>
+    (this.ontologyGraph?.edges ?? [])
+      .filter((e) => e.source === templateNodeId)
+      .map((e) => ({
+        predicate: String(e.label ?? ''),
+        targetLabel: this.ontologyGraph?.nodesById.get(e.target)?.data.label ?? labelFromId(e.target),
+      }));
+
+  /** Predicates the ontology allows from instances of one node to instances of another. */
+  private getOntologyRelationOptions(sourceTemplateId: string, targetTemplateId: string): OntologyRelationOption[] {
+    const ontologyId = this.state.ontologyId ?? '';
+    const names = new Set(
+      (this.ontologyGraph?.edges ?? [])
+        .filter((e) => e.source === sourceTemplateId && e.target === targetTemplateId)
+        .map((e) => String(e.label ?? ''))
+        .filter(Boolean)
+    );
+    return [...names].sort().map((name) => ({ name, predicate: toOntologyPredicate(ontologyId, name) }));
+  }
+
+  public openInstanceDraft = (templateNodeId: string) => {
+    const template = this.ontologyGraph?.nodesById.get(templateNodeId);
+    if (!template || !this.state.ontologyId) {
+      return;
+    }
+    this.setState({
+      instanceDraft: {
+        templateNodeId,
+        entityId: '',
+        label: '',
+      },
+    });
+  };
+
+  public updateInstanceDraft = (patch: Partial<InstanceDraft>) => {
+    if (this.state.instanceDraft) {
+      this.setState({ instanceDraft: { ...this.state.instanceDraft, ...patch } });
+    }
+  };
+
+  public cancelInstanceDraft = () => {
+    this.setState({ instanceDraft: undefined });
+  };
+
+  /** Creates the instance in view (drawing its ontology node first if needed). */
+  public confirmInstanceDraft = () => {
+    const draft = this.state.instanceDraft;
+    const entityId = draft?.entityId.trim();
+    if (!draft || !entityId) {
+      return;
+    }
+    const template = this.ensureTemplateOnCanvas(draft.templateNodeId);
+    if (!template || template.data.kind !== TwinNodeKind.ONTOLOGY_TEMPLATE) {
+      return;
+    }
+
+    this.addNodes(
+      [
+        {
+          id: this.nextElementId('instance'),
+          type: TwinNodeKind.ONTOLOGY_INSTANCE,
+          position: this.nextNodePosition(),
+          data: {
+            kind: TwinNodeKind.ONTOLOGY_INSTANCE,
+            entityId,
+            label: draft.label.trim(),
+            templateNodeId: draft.templateNodeId,
+            templateLabel: template.data.label,
+            typeId: template.data.typeId,
+            color: template.data.color,
+            properties: template.data.properties,
+          },
+        },
+      ],
+      { select: true }
+    );
+    this.setState({ instanceDraft: undefined });
+  };
+
+  // ---------------------------------------------------------------------------
+  // Canvas: nodes
+  // ---------------------------------------------------------------------------
+
+  public onNodesChange = (changes: NodeChange[]) => {
+    this.setState({ nodes: applyNodeChanges(changes, this.state.nodes) as TwinFlowNode[] });
+  };
+
+  public selectNode = (selectedNodeId?: string) => {
+    // Both use the sidebar: inspecting a node closes the preview of a registered Thing
+    if (selectedNodeId !== this.state.selectedNodeId || (selectedNodeId && this.state.thingPreview)) {
+      this.setState({
+        ...this.withoutAbandonedNode(selectedNodeId),
+        selectedNodeId,
+        thingPreview: selectedNodeId ? undefined : this.state.thingPreview,
+      });
+    }
+  };
+
+  /** Applies an immutable update to the data of one node (used by the inspector). */
+  public updateNodeData = (nodeId: string, update: (data: TwinNodeData) => TwinNodeData) => {
+    const nodes = this.state.nodes.map((n) => (n.id === nodeId ? { ...n, data: update(n.data) } : n));
+    // Editing links or IDs can create or break the link edges between Things
+    this.setState({ nodes, edges: this.syncLinkEdges(nodes, this.state.edges) });
+  };
+
+  /** Nodes of the twin that type the given node (written as its `@type`). */
+  public getTypeNodes = (nodeId: string): TwinFlowNode[] => {
+    const typeNodeIds = this.state.nodes.find((n) => n.id === nodeId)?.data.typeNodeIds ?? [];
+    return typeNodeIds.flatMap((id) => this.state.nodes.filter((n) => n.id === id));
+  };
+
+  /** Adds or removes `typeNodeId` as a type of `nodeId`. */
+  public toggleNodeType = (nodeId: string, typeNodeId: string) => {
+    if (nodeId === typeNodeId) {
+      return;
+    }
+    this.updateNodeData(nodeId, (data) => {
+      const current = data.typeNodeIds ?? [];
+      const typeNodeIds = current.includes(typeNodeId) ? current.filter((id) => id !== typeNodeId) : [...current, typeNodeId];
+      return { ...data, typeNodeIds };
+    });
+  };
+
+  /** Nodes that can be used as types of the given node (scratch mode: any other node of the twin). */
+  public getTypeCandidates = (nodeId: string): TwinFlowNode[] =>
+    this.state.nodes.filter((n) => n.id !== nodeId && n.data.kind !== TwinNodeKind.ONTOLOGY_TEMPLATE);
+
+  /** Removes a node and its relationships. Ontology nodes are hidden instead (see `hideTemplate`). */
+  public removeNode = (nodeId: string) => {
+    const node = this.state.nodes.find((n) => n.id === nodeId);
+    if (!node) {
+      return;
+    }
+    if (node.data.kind === TwinNodeKind.ONTOLOGY_TEMPLATE) {
+      this.hideTemplate(nodeId);
+      return;
+    }
+    this.setState({
+      // A removed node can no longer be the type of another node
+      nodes: this.state.nodes
+        .filter((n) => n.id !== nodeId)
+        .map((n) => (n.data.typeNodeIds?.includes(nodeId) ? { ...n, data: { ...n.data, typeNodeIds: n.data.typeNodeIds.filter((id) => id !== nodeId) } } : n)),
+      edges: this.state.edges.filter((e) => e.source !== nodeId && e.target !== nodeId),
+      selectedNodeId: this.state.selectedNodeId === nodeId ? undefined : this.state.selectedNodeId,
+    });
+  };
+
+  // ---------------------------------------------------------------------------
+  // Canvas: relationships
+  // ---------------------------------------------------------------------------
+
+  public onEdgesChange = (changes: EdgeChange[]) => {
+    // Template edges are display-only and never part of `edges`, so they cannot be removed here
+    this.setState({ edges: applyEdgeChanges(changes, this.state.edges) as TwinFlowEdge[] });
+  };
+
+  public onConnectStart = (_event: unknown, params: { nodeId: string | null }) => {
+    this.connectionStartNodeId = params.nodeId;
+    this.connectionHandled = false;
+  };
+
+  /**
+   * Completes a connection dropped anywhere on a node. React Flow only reports drops on a handle it
+   * has measured, so when it did not recognize one, the node under the pointer is used as target.
+   */
+  public onConnectEnd = (event: MouseEvent | TouchEvent) => {
+    const source = this.connectionStartNodeId;
+    const handled = this.connectionHandled;
+    this.connectionStartNodeId = null;
+    this.connectionHandled = false;
+    if (handled || !source) {
+      return;
+    }
+    const point = 'changedTouches' in event ? event.changedTouches[0] : event;
+    if (!point) {
+      return;
+    }
+    const nodeElement = document.elementFromPoint(point.clientX, point.clientY)?.closest('.react-flow__node');
+    const target = nodeElement?.getAttribute('data-id');
+    if (target && target !== source && this.state.nodes.some((n) => n.id === target)) {
+      this.openConnection(source, target);
+    }
+  };
+
+  /** Opens the relationship modal for a connection drawn on the canvas. */
+  public onConnect = (connection: Connection) => {
+    this.connectionHandled = true;
+    let { source, target } = connection;
+    if (!source || !target) {
+      return;
+    }
+    // When the drag starts on a target handle React Flow reports the connection reversed
+    if (this.connectionStartNodeId && this.connectionStartNodeId === target) {
+      [source, target] = [target, source];
+    }
+    this.openConnection(source, target);
+  };
+
+  /** Opens the relationship modal between two nodes, with the predicates allowed in the current mode. */
+  private openConnection(source: string, target: string) {
+    if (source === target) {
+      this.setState({ error: 'A node cannot be related to itself.' });
+      return;
+    }
+
+    const sourceNode = this.state.nodes.find((n) => n.id === source);
+    const targetNode = this.state.nodes.find((n) => n.id === target);
+    if (!sourceNode || !targetNode) {
+      return;
+    }
+
+    if (this.state.mode === TwinFormMode.ONTOLOGY) {
+      if (sourceNode.data.kind !== TwinNodeKind.ONTOLOGY_INSTANCE || targetNode.data.kind !== TwinNodeKind.ONTOLOGY_INSTANCE) {
+        return;
+      }
+      const ontologyOptions = this.getOntologyRelationOptions(sourceNode.data.templateNodeId, targetNode.data.templateNodeId);
+      this.setState({
+        relationDraft: {
+          source,
+          target,
+          relationType: RelationType.ASSOCIATIVE,
+          predicate: ontologyOptions[0]?.predicate ?? '',
+          isBidirectional: false,
+          ontologyOptions,
+        },
+      });
+      return;
+    }
+
+    this.setState({
+      relationDraft: { source, target, relationType: RelationType.ASSOCIATIVE, predicate: '', isBidirectional: false },
+    });
+  }
+
+  /** Nodes a relationship from `sourceId` can point to (ontology mode: only instances). */
+  public getRelationTargetCandidates = (sourceId: string): TwinFlowNode[] =>
+    this.state.nodes.filter(
+      (n) =>
+        n.id !== sourceId &&
+        (this.state.mode === TwinFormMode.ONTOLOGY
+          ? n.data.kind === TwinNodeKind.ONTOLOGY_INSTANCE
+          : n.data.kind !== TwinNodeKind.ONTOLOGY_TEMPLATE)
     );
 
-    // Si el usuario acaba de establecer el ID de un nuevo nodo borrador, comprobamos si debe conectarse
-    const updatedEdges = this.evaluateAutoEdges(updatedNodes, this.state.edges);
-
+  /**
+   * Opens the relationship modal from a node, with the target chosen from a list. Alternative to
+   * dragging between nodes that also works on touch screens.
+   */
+  public openRelationFrom = (sourceId: string) => {
+    const source = this.state.nodes.find((n) => n.id === sourceId);
+    if (!source || source.data.kind === TwinNodeKind.ONTOLOGY_TEMPLATE) {
+      return;
+    }
     this.setState({
-      nodes: updatedNodes,
-      edges: updatedEdges
+      relationDraft: {
+        source: sourceId,
+        target: '',
+        canChooseTarget: true,
+        relationType: RelationType.ASSOCIATIVE,
+        predicate: '',
+        isBidirectional: false,
+        ontologyOptions: this.state.mode === TwinFormMode.ONTOLOGY ? [] : undefined,
+      },
     });
   };
 
-  /**
-   * Spawns a "Draft" node directly on the canvas. 
-   */
-  public addDraftNodeToCanvas = (position: { x: number; y: number } = { x: 250, y: 250 }) => {
-    const { nodes } = this.state;
-
-    const draftNode: Node = {
-      id: `draft-${Date.now()}`,
-      type: NodeType.THING, // Usamos el nuevo custom node
-      position: position,
-      data: {
-        label: '',
-        thingId: '',
-        isDraft: true,
-        properties: {},
-        onSave: (id: string, newLabel: string) => this.updateNodeData(id, newLabel),
-        onCancel: (id: string) => this.removeNode(id)
-      },
-    };
-
-    this.setState({ nodes: [...nodes, draftNode] });
+  /** Sets the target picked in the relationship modal; in ontology mode it decides the allowed predicates. */
+  public setRelationTarget = (target: string) => {
+    const draft = this.state.relationDraft;
+    if (!draft) {
+      return;
+    }
+    const sourceNode = this.state.nodes.find((n) => n.id === draft.source);
+    const targetNode = this.state.nodes.find((n) => n.id === target);
+    if (sourceNode?.data.kind === TwinNodeKind.ONTOLOGY_INSTANCE && targetNode?.data.kind === TwinNodeKind.ONTOLOGY_INSTANCE) {
+      const ontologyOptions = this.getOntologyRelationOptions(sourceNode.data.templateNodeId, targetNode.data.templateNodeId);
+      this.setState({ relationDraft: { ...draft, target, ontologyOptions, predicate: ontologyOptions[0]?.predicate ?? '' } });
+      return;
+    }
+    this.setState({ relationDraft: { ...draft, target } });
   };
 
+  public openEditRelation = (edgeId: string) => {
+    const edge = this.state.edges.find((e) => e.id === edgeId);
+    if (!edge?.data || edge.data.isAuto) {
+      return;
+    }
+    const sourceNode = this.state.nodes.find((n) => n.id === edge.source);
+    const targetNode = this.state.nodes.find((n) => n.id === edge.target);
+    const ontologyOptions =
+      sourceNode?.data.kind === TwinNodeKind.ONTOLOGY_INSTANCE && targetNode?.data.kind === TwinNodeKind.ONTOLOGY_INSTANCE
+        ? this.getOntologyRelationOptions(sourceNode.data.templateNodeId, targetNode.data.templateNodeId)
+        : undefined;
+
+    this.setState({
+      relationDraft: {
+        source: edge.source,
+        target: edge.target,
+        editingEdgeId: edgeId,
+        relationType: edge.data.relationType,
+        predicate: edge.data.predicate,
+        isBidirectional: edge.data.isBidirectional,
+        ontologyOptions,
+      },
+    });
+  };
+
+  public updateRelationDraft = (patch: Partial<RelationDraft>) => {
+    const draft = this.state.relationDraft;
+    if (!draft) {
+      return;
+    }
+    const next = { ...draft, ...patch };
+
+    // Aggregation and composition use fixed predicates and are always unidirectional
+    if (patch.relationType && patch.relationType !== draft.relationType) {
+      if (patch.relationType === RelationType.ASSOCIATIVE) {
+        next.predicate = '';
+      } else {
+        next.predicate = STRUCTURAL_RELATION_PREDICATES[patch.relationType];
+        next.isBidirectional = false;
+      }
+    }
+    this.setState({ relationDraft: next });
+  };
+
+  public cancelRelationDraft = () => {
+    this.setState({ relationDraft: undefined });
+  };
+
+  public confirmRelationDraft = () => {
+    const draft = this.state.relationDraft;
+    const predicate = draft?.predicate.trim();
+    if (!draft || !predicate || !draft.target) {
+      return;
+    }
+    const data: TwinEdgeData = {
+      predicate,
+      relationType: draft.relationType,
+      isBidirectional: draft.isBidirectional,
+      disabled: false,
+      isAuto: false,
+    };
+
+    if (draft.editingEdgeId) {
+      this.setState({
+        edges: this.state.edges.map((e) =>
+          e.id === draft.editingEdgeId ? { ...e, ...relationEdgeAppearance(data), data: { ...e.data, ...data } } : e
+        ),
+        relationDraft: undefined,
+      });
+      return;
+    }
+
+    const edge: TwinFlowEdge = {
+      id: this.nextElementId('relation'),
+      source: draft.source,
+      target: draft.target,
+      data,
+      ...relationEdgeAppearance(data),
+    };
+    this.setState({ edges: [...this.state.edges, edge], relationDraft: undefined });
+  };
+
+  public reverseEdge = (edgeId: string) => {
+    this.setState({
+      edges: this.state.edges.map((e) =>
+        e.id === edgeId
+          ? { ...e, source: e.target, target: e.source, sourceHandle: e.targetHandle, targetHandle: e.sourceHandle }
+          : e
+      ),
+    });
+  };
+
+  /** Disabled relationships stay visible but are excluded from the JSON-LD. */
+  public toggleEdgeDisabled = (edgeId: string) => {
+    this.setState({
+      edges: this.state.edges.map((e) => {
+        if (e.id !== edgeId || !e.data) {
+          return e;
+        }
+        const data = { ...e.data, disabled: !e.data.disabled };
+        return { ...e, ...relationEdgeAppearance(data), data };
+      }),
+    });
+  };
+
+  public deleteEdge = (edgeId: string) => {
+    this.setState({ edges: this.state.edges.filter((e) => e.id !== edgeId) });
+  };
+
+  /** Stores the curvature the user gave to an edge by dragging it (null restores the automatic one). */
+  public setEdgeBend = (edgeId: string, bend: Bend | null) => {
+    const withBend = <T extends Edge>(e: T): T => (e.id === edgeId ? { ...e, data: { ...e.data, bend: bend ?? undefined } } : e);
+    this.setState({
+      edges: this.state.edges.map(withBend),
+      templateEdges: this.state.templateEdges.map(withBend),
+    });
+  };
+
+  // ---------------------------------------------------------------------------
+  // Save
+  // ---------------------------------------------------------------------------
+
   /**
-   * Submits the current Twin topology to the API (ignoring disabled edges).
+   * Scratch mode: creates the new Things first (the Twins service requires their Thing Descriptions)
+   * and then the twin; if the twin cannot be created, the new Things are deleted again.
+   * Ontology mode: a single instantiation request creates the twin and all its instances.
    */
   public saveTwin = async () => {
-    const { nodes, twinId } = this.state;
-
-    if (!twinId || !twinId.trim()) {
-      this.setState({ error: 'Please provide an ID for the Twin before saving.' });
+    const problems = this.getDraftProblems();
+    if (problems.length > 0) {
+      this.setState({ error: problems.join(' ') });
       return;
     }
-
-    const invalidNodes = nodes.filter(n => n.data.isDraft && !n.data.thingId?.trim());
-    if (invalidNodes.length > 0) {
-      this.setState({ error: 'All newly created Things on the canvas must have a valid ID before saving.' });
-      return;
-    }
-
+    const { mode, nodes, ontologyId } = this.state;
+    const twinId = this.state.twinId.trim();
+    const graph = this.buildJsonLd();
     this.setState({ isSaving: true, error: undefined });
 
     try {
-      const twinJsonLd = this.generateJsonLd();
-
-      // Llamada al nuevo endpoint pasándole el JSON-LD construido
-      await twinsService.postTwin(twinId, twinJsonLd);
-
-      this.setState({ isSaving: false });
-    } catch (error: any) {
-      this.setState({ isSaving: false, error: error.message || 'Error saving Twin.' });
+      if (mode === TwinFormMode.ONTOLOGY && ontologyId) {
+        await ontologyService.instantiateTwin(ontologyId, twinId, graph);
+      } else {
+        await this.createThingsAndTwin(twinId, graph, nodes);
+      }
+      this.appEvents.publish({ type: AppEvents.alertSuccess.name, payload: [`Twin "${twinId}" created.`] });
+      this.resetForm();
+      locationService.push(prefixRoute(`${ROUTES.Twins}/${encodeURIComponent(twinId)}`));
+    } catch (error) {
+      this.setState({ isSaving: false, error: describeApiError(error, 'The twin could not be created.') });
     }
   };
+
+  private async createThingsAndTwin(twinId: string, graph: JsonLdGraph, nodes: TwinFlowNode[]) {
+    const createdThingIds: string[] = [];
+    try {
+      for (const node of nodes) {
+        if (node.data.kind === TwinNodeKind.NEW_THING) {
+          await thingService.postThing(buildThingDescription(node.data));
+          createdThingIds.push(node.data.entityId.trim());
+        }
+      }
+      await twinsService.postTwin(twinId, graph);
+    } catch (error) {
+      const rollback = await Promise.allSettled(createdThingIds.map((id) => thingService.deleteThing(id)));
+      const orphaned = createdThingIds.filter((_, index) => rollback[index].status === 'rejected');
+      if (orphaned.length > 0) {
+        throw new Error(
+          `${describeApiError(error, 'The twin could not be created.')} The following new Things could not be removed: ${orphaned.join(', ')}.`
+        );
+      }
+      throw error;
+    }
+  }
 }

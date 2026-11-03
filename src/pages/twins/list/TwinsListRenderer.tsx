@@ -9,7 +9,7 @@ const TwinInput = (onClickFunc: (e: React.MouseEvent<HTMLButtonElement>) => void
         onClick={(e) => {onClickFunc(e)}}
         variant="primary"
         style={{height:'100%', width:'100%'}}
-        icon="sync"
+        icon="plus"
         aria-label=''
     >Add twin</Button>)
 

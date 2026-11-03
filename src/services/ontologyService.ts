@@ -1,6 +1,7 @@
 // src/services/OntologyService.ts
 import { ListItem, PaginatedList } from "pages/listsplitview/ListSplitScene";
 import { BaseApiClient } from "./baseClient";
+import { JsonLdGraph } from "types/jsonLd.types";
 
 export interface ItemOntology extends ListItem{
   countThings: number;
@@ -48,6 +49,14 @@ class OntologyService extends BaseApiClient {
     const formData = new FormData();
     formData.append('ontologyFile', file);
     return this.requestWithNativeFetch('POST',`${SERVICE_ID}/ontologies/${encodeURIComponent(id)}`, formData);
+  }
+
+  /**
+   * Creates a Twin by instantiating ontology nodes. Every `@graph` entry must have an ontology
+   * `@type` (`<ontologyId>:<name>`) and an `@id` that is not already registered as a Thing.
+   */
+  instantiateTwin(ontologyId: string, twinId: string, graph: JsonLdGraph) {
+    return this.put(`${SERVICE_ID}/ontologies/${encodeURIComponent(ontologyId)}/instanciate/${encodeURIComponent(twinId)}`, graph);
   }
 
   deleteOntology(id: string) {

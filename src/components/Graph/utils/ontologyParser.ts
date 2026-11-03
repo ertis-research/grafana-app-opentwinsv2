@@ -7,6 +7,7 @@ import * as jsonld from 'jsonld';
 import { EdgeType } from '../edges/edgeTypes';
 import { buildIndex, GraphIndex } from './graphIndex';
 import { JsonLdArray } from 'jsonld/jsonld-spec';
+import { labelFromId } from './iri';
 
 const elk = new ELK();
 const CHILDREN_PAGE_SIZE = 40;
@@ -69,13 +70,7 @@ export function placeChildrenBelow(
 
 
 
-export function labelFromId(id: string): string {
-  const hash = id.lastIndexOf('#');
-  if (hash !== -1) { return id.slice(hash + 1); }
-  const slash = id.lastIndexOf('/');
-  if (slash !== -1) { return id.slice(slash + 1); }
-  return id;
-}
+export { labelFromId };
 
 export function getBestLabel(node: JsonLdNode): string {
   const labelKeys = ['label', 'rdfs:label', 'skos:prefLabel', 'name', 'title'];
