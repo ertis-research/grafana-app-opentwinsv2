@@ -49,6 +49,7 @@ import {
 import { thingService, ThingSummary } from 'services/thingService';
 import { twinsService } from 'services/twinsService';
 import { ontologyService } from 'services/ontologyService';
+import { describeApiError } from 'services/baseClient';
 import { parseJsonLdGraph } from 'components/Graph/knowledgeGraph/jsonLdGraphParser';
 import { labelFromId } from 'components/Graph/knowledgeGraph/iri';
 import { EdgeType } from 'components/Graph/core/edges/edgeTypes';
@@ -217,14 +218,6 @@ const createInitialState = (): TwinFormSceneState => ({
   derivedEdgeBends: {},
   isHelpOpen: false,
 });
-
-/** Extracts the most useful message from a BackendSrv / fetch error. */
-function describeApiError(error: any, fallback: string): string {
-  if (typeof error?.data === 'string' && error.data.trim()) {
-    return error.data;
-  }
-  return error?.data?.message || error?.data?.title || error?.message || fallback;
-}
 
 /** Relationship type implied by the `rel` of a link (structural predicates keep their semantics). */
 function relationTypeOfPredicate(predicate: string): RelationType {

@@ -2,12 +2,14 @@ import { useStyles2 } from '@grafana/ui';
 import React from 'react';
 import { getThingDetailsStyles } from '../thingDetails.styles';
 import { StateWrapper } from 'services/thingService';
+import { TabEmptyState, TabHeader } from './TabLayout';
 
 export const PropertiesTab: React.FC<{ thing: any, thingState: StateWrapper}> = ({ thing, thingState }) => {
   const styles = useStyles2(getThingDetailsStyles);
+  const properties = Object.entries(thing.properties ?? {}) as Array<[string, any]>;
 
   const renderJsonBlock = (data: any) => (
-    <pre className={styles.codeBlock}>
+    <pre className={styles.schemaBlock}>
       {JSON.stringify(data, null, 2)}
     </pre>
   );
@@ -24,18 +26,29 @@ export const PropertiesTab: React.FC<{ thing: any, thingState: StateWrapper}> = 
 
   return (
     <>
-      <div className={styles.propertiesHeader}>
-        <h3>Properties</h3>
-        {/* <button onClick={(e) => console.log(thingState)}>sadasd</button> */}
-        <span className={styles.metadataWrapper}>
-          {thingState.meta.isUpdating && <span className={styles.updatingWarning}>Thing is updating</span>}
-          <span>Last state fetch: {formatTimestamp(thingState.meta.lastUpdate)}</span>
-        </span>
-      </div>
+      <TabHeader
+        icon="sliders-v-alt"
+        title="Properties"
+        subtitle="State of this Thing, with the last value received for each property."
+        count={properties.length}
+        actions={
+          <span className={styles.metadataWrapper}>
+            {thingState.meta?.isUpdating && <span className={styles.updatingWarning}>Thing is updating</span>}
+            <span>Last state fetch: {formatTimestamp(thingState.meta?.lastUpdate)}</span>
+          </span>
+        }
+      />
+      {properties.length === 0 && (
+        <TabEmptyState
+          icon="sliders-v-alt"
+          title="No properties"
+          message="This Thing does not declare any property. Properties are defined in its Thing Description, under properties."
+        />
+      )}
       <div className={styles.innerScroll}>
-        {Object.entries(thing.properties).map(([key, prop]: [string, any]) => {
+        {properties.map(([key, prop]) => {
         // Retrieve the current state object for this specific property key
-        const currentState = thingState.data[key];
+        const currentState = thingState.data?.[key];
         
         return (
           <div key={key} className={`${styles.dataCard} ${styles.noFlex}`}>

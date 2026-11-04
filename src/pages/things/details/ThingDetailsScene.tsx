@@ -62,6 +62,22 @@ export class ThingDetailsScene<TState extends ThingDetailsSceneState = ThingDeta
     }
   };
 
+  /** Thing Description as served by the matching service (connections override it). */
+  protected fetchThingDescription(thingId: string): Promise<WoTThing> {
+    return thingService.getThingById(thingId);
+  }
+
+  /**
+   * Refreshes the Thing Description after an edit (links, subscriptions...) without the full-page
+   * spinner, so the active tab stays as it is. Errors reach the caller, which already reports the edit.
+   */
+  public reloadThing = async (): Promise<void> => {
+    const thing = await this.fetchThingDescription(this.state.thingId);
+    if (this.isActive) {
+      this.setState({ thing } as TState);
+    }
+  };
+
   public handleBackToList = (): void => {
     window.history.back();
   }

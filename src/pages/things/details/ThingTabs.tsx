@@ -9,37 +9,41 @@ import { RelationsTab } from "./tabs/RelationsTab";
 import { RulesTab } from "./tabs/RulesTab";
 import { SubscribedEventsTab } from "./tabs/SubscribedEventsTab";
 import React from "react";
-import { TabElement, TabManager } from "pages/TabManager";
+import { TabComponent, TabElement, TabManager } from "pages/TabManager";
 import { StateWrapper } from "services/thingService";
 
 export type ThingTabKey = TabKey & (typeof THING_TAB_KEYS[number])
 
-export const ThingTabComponents: Record<ThingTabKey, (thing: WoTThing, thingState: StateWrapper, extendedState?: any) => React.JSX.Element> = {
-    overview: (thing: WoTThing, thingStates = {meta:{isUpdating: false, lastUpdate: ""}, data:{}}, extendedState?: any) => <OverviewTab thing={thing} thingState={thingStates} />,
-    properties: (thing: WoTThing, thingStates = {meta:{isUpdating: false, lastUpdate: ""}, data:{}}, extendedState?: any) => <PropertiesTab thing={thing} thingState={thingStates} />,
-    relations: (thing: WoTThing, thingStates = {meta:{isUpdating: false, lastUpdate: ""}, data:{}}, extendedState?: any) => <RelationsTab thing={thing} />,
-    actions: (thing: WoTThing, thingStates = {meta:{isUpdating: false, lastUpdate: ""}, data:{}}, extendedState?: any) => <ActionsTab thing={thing} />,
-    events: (thing: WoTThing, thingStates = {meta:{isUpdating: false, lastUpdate: ""}, data:{}}, extendedState?: any) => <EventsTab thing={thing} />,
-    subscribedEvents: (thing: WoTThing, thingStates = {meta:{isUpdating: false, lastUpdate: ""}, data:{}}, extendedState?: any) => <SubscribedEventsTab thing={thing} />,
-    rules: (thing: WoTThing, thingStates = {meta:{isUpdating: false, lastUpdate: ""}, data:{}}, extendedState?: any) => <RulesTab thing={thing} />,
-    raw: (thing: WoTThing, thingStates = {meta:{isUpdating: false, lastUpdate: ""}, data:{}}, extendedState?: any) => <RawJsonTab thing={thing} />
+const EMPTY_STATE: StateWrapper = { meta: { isUpdating: false, lastUpdate: "" }, data: {} };
+
+export const ThingTabComponents: Record<ThingTabKey, TabComponent> = {
+    overview: (thing, thingState = EMPTY_STATE) => <OverviewTab thing={thing} thingState={thingState} />,
+    properties: (thing, thingState = EMPTY_STATE) => <PropertiesTab thing={thing} thingState={thingState} />,
+    relations: (thing, thingState, extendedState, scene) => <RelationsTab thing={thing} scene={scene} />,
+    actions: (thing) => <ActionsTab thing={thing} />,
+    events: (thing) => <EventsTab thing={thing} />,
+    subscribedEvents: (thing, thingState, extendedState, scene) => <SubscribedEventsTab thing={thing} scene={scene} />,
+    rules: (thing, thingState, extendedState, scene) => <RulesTab thing={thing} scene={scene} />,
+    raw: (thing) => <RawJsonTab thing={thing} />
 };
 
+// Every tab is shown even when the Thing has nothing of that kind yet: each one explains it is empty
+// and, where the services allow it, lets the user add the first element
 export const ThingTabConditions: Record<ThingTabKey, (thing: WoTThing) => boolean> = {
-    overview:  (thing: WoTThing) => true,
-    properties: (thing: WoTThing) => !!(thing.properties && Object.keys(thing.properties).length > 0),
-    relations: (thing: WoTThing) => !!(thing.links && thing.links.length > 0),
-    actions: (thing: WoTThing) => !!(thing.actions && Object.keys(thing.actions).length > 0),
-    events: (thing: WoTThing) => !!(thing.events && Object.keys(thing.events).length > 0),
-    subscribedEvents: (thing: WoTThing) => !!(thing['otv2:subscribedEvents'] && thing['otv2:subscribedEvents'].length > 0),
-    rules: (thing: WoTThing) => !!(thing['otv2:rules'] && Object.keys(thing['otv2:rules']).length > 0),
-    raw: (thing: WoTThing) => true  
+    overview: () => true,
+    properties: () => true,
+    relations: () => true,
+    actions: () => true,
+    events: () => true,
+    subscribedEvents: () => true,
+    rules: () => true,
+    raw: () => true
 }
 
 export const ThingTabLabels: Record<ThingTabKey, string> = {
     overview: "Overview",
     properties: "Properties",
-    relations: "Relations (Links)",
+    relations: "Relations",
     actions: "Actions",
     events: "Events",
     subscribedEvents: "Subscribed events",

@@ -3,6 +3,14 @@ import { getBackendSrv } from '@grafana/runtime';
 import pluginJson from '../plugin.json';
 import { fromEvent, lastValueFrom, takeUntil } from 'rxjs';
 
+/** Extracts the most useful message from a BackendSrv / fetch error. */
+export function describeApiError(error: any, fallback: string): string {
+    if (typeof error?.data === 'string' && error.data.trim()) {
+        return error.data;
+    }
+    return error?.data?.message || error?.data?.title || error?.message || fallback;
+}
+
 export class BaseApiClient {
     protected readonly proxyBaseUrl: string;
 

@@ -82,7 +82,7 @@ export const ThingDetailsSceneRenderer = ({ model, tabs }: SceneComponentProps<T
         {/* Right Side: Content Area Routing */}
         <div className={styles.detailsContent}>
           {tabs.map((TabElement) => (
-            activeTab === TabElement.tabId && TabElement.component(thing, thingState, state)
+            activeTab === TabElement.tabId && TabElement.component(thing, thingState, state, model)
           ))}
         </div>
         </div>

@@ -5,38 +5,39 @@ import React from "react";
 
 export interface EventNodeData {
   label: string;
-  autoEmit?: boolean; // Propiedad específica de los eventos
+  /** `@type`s of the event affordance, shown as «stereotype». */
+  types?: string[];
+  description?: string;
+  /** Type of the event payload (`data.type`), unknown when only a subscriber references the event. */
+  dataType?: string;
 }
 
 export const EventNode: React.FC<NodeProps<EventNodeData>> = ({ data }) => {
-  // Convertimos a booleano por si viene undefined
-  const isAutoEmit = !!data.autoEmit;
   const styles = useStyles2(getNodeCardStyles);
+  const types = data.types ?? [];
 
   return (
     <div style={styles.wrapper} className={styles.eventBorder}>
       <Handle type="target" position={Position.Left} className={styles.handle}/>
 
-      {/* Node Header con distinto color */}
-      <div style={{ ...styles.headerBase, ...styles.eventHeader }}>
-        {/* Estereotipo UML */}
-        <div style={styles.stereotype}>&laquo;Event&raquo;</div>
-        {/* Nombre del Evento */}
-        <div style={styles.title}>{data.label}</div>
+      <div style={{ ...styles.headerBase, ...styles.eventHeader, borderBottom: data.dataType ? styles.headerBase.borderBottom : 'none' }}>
+        <div>
+          <span className={styles.kindBubble}>Event</span>
+        </div>
+        {types.length > 0 && <div style={styles.stereotype}>&laquo;{types.join(', ')}&raquo;</div>}
+        <div style={styles.title} title={data.description}>{data.label}</div>
       </div>
 
-      {/* Node Body (Solo muestra autoEmit) */}
-      <div style={styles.propertyList}>
-        <div style={{ ...styles.propertyRow, borderBottom: 'none'}}>
-          <span><strong>Auto save</strong></span>
-          <span style={{ color: isAutoEmit ? '#32d977' : '#d93232', fontWeight: 'bold' }}>
-            {isAutoEmit ? 'true' : 'false'}
-          </span>
+      {data.dataType && (
+        <div style={styles.propertyList}>
+          <div style={{ ...styles.propertyRow, borderBottom: 'none' }}>
+            <span style={styles.propertyName}>Payload</span>
+            <span style={{ ...styles.propertyColValue, color: '#777' }}>{data.dataType}</span>
+          </div>
         </div>
-      </div>
+      )}
 
       <Handle type="source" position={Position.Right} className={styles.handle}/>
     </div>
   );
 };
-

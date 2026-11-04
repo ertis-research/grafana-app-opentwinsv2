@@ -30,6 +30,10 @@ export class ConnectionDetailsScene extends ThingDetailsScene<ConnectionDetailsS
         });
     }
 
+    protected override fetchThingDescription(thingId: string) {
+        return connectionService.getConnection(thingId);
+    }
+
     public override async _fetchThingData(): Promise<void> {
         this._abortController?.abort();
         this._abortController = new AbortController();

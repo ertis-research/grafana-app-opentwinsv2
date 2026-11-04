@@ -120,17 +120,6 @@ const getFormNodeStyles = (theme: GrafanaTheme2) => ({
     borderTop: '1px solid rgba(0,0,0,0.08)',
   }),
   moreRows: css({ fontSize: 11, color: '#777', textAlign: 'center', padding: '2px 0' }),
-  kindBubble: css({
-    display: 'inline-block',
-    marginBottom: 2,
-    padding: '0 8px',
-    borderRadius: 8,
-    background: 'rgba(255,255,255,0.25)',
-    fontSize: 10,
-    fontWeight: 600,
-    letterSpacing: 0.3,
-    textTransform: 'uppercase',
-  }),
   templateKindBubble: css({ background: 'transparent', border: '1px solid currentColor' }),
 });
 
@@ -209,7 +198,7 @@ const FormNodeCard = (props: {
       )}
       <div style={{ ...styles.headerBase, backgroundColor: props.isTemplate ? 'transparent' : props.color, color: props.isTemplate ? props.color : 'white' }}>
         <div>
-          <span className={cx(formStyles.kindBubble, props.isTemplate && formStyles.templateKindBubble)}>{props.kind}</span>
+          <span className={cx(styles.kindBubble,props.isTemplate && formStyles.templateKindBubble)}>{props.kind}</span>
         </div>
         {types.length > 0 && (
           <div style={styles.stereotype} title={`@type: ${types.join(', ')}`}>

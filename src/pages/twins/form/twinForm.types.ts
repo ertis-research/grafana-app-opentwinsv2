@@ -87,11 +87,8 @@ export interface ContextPropertyDefinition {
   valueType: ContextValueType;
 }
 
-/** Minimal WoT link, as used to auto-relate existing Things. */
-export interface WoTLink {
-  href: string;
-  rel?: string;
-}
+import type { WoTLink } from 'types/wot.types';
+export type { WoTLink };
 
 interface BaseTwinNodeData {
   kind: TwinNodeKind;

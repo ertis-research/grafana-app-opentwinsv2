@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { useStyles2, RadioButtonGroup } from '@grafana/ui';
 import { getThingDetailsStyles } from '../thingDetails.styles';
+import { TabHeader } from './TabLayout';
 
 interface RawJsonTabProps {
   thing: Record<string, any>; // Improved typing over 'any'
@@ -50,17 +51,12 @@ export const RawJsonTab: React.FC<RawJsonTabProps> = ({ thing }) => {
 
   return (
     <>
-      {/* Header with modern segmented controls */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexGrow: '0' }}>
-        <h3> WoT Thing Description</h3>
-        
-        <RadioButtonGroup
-          options={viewOptions}
-          value={viewMode}
-          onChange={(value) => setViewMode(value as ViewMode)}
-          size="sm" // Small size usually looks more elegant in headers
-        />
-      </div>
+      <TabHeader
+        icon="brackets-curly"
+        title="Thing Description"
+        subtitle="Raw JSON, with or without the OpenTwins (otv2:) extensions."
+        actions={<RadioButtonGroup options={viewOptions} value={viewMode} onChange={(value) => setViewMode(value as ViewMode)} size="sm" />}
+      />
 
       {/* JSON Output */}
       <div className={styles.innerScroll}>

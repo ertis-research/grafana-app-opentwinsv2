@@ -51,6 +51,18 @@ export function getNodeCardStyles(theme: GrafanaTheme2) {
             marginBottom: '2px',
             letterSpacing: '0.5px'
         },
+        /** Tells what the node is (Thing, Event...), so the «stereotype» line is left for its `@type`s. */
+        kindBubble: css({
+            display: 'inline-block',
+            marginBottom: 2,
+            padding: '0 8px',
+            borderRadius: 8,
+            background: 'rgba(255,255,255,0.25)',
+            fontSize: 10,
+            fontWeight: 600,
+            letterSpacing: 0.3,
+            textTransform: 'uppercase',
+        }),
         title: {
             fontWeight: 'bold',
             fontSize: '14px',
@@ -70,6 +82,16 @@ export function getNodeCardStyles(theme: GrafanaTheme2) {
             color: '#333',
             backgroundColor: '#fafafa'
         },
+        /** Heading of each affordance group (properties, actions) inside a node body. */
+        sectionLabel: css({
+            fontSize: 10,
+            fontWeight: 700,
+            textTransform: 'uppercase',
+            letterSpacing: 0.5,
+            color: '#777',
+            padding: '4px 0 2px',
+            borderBottom: '1px solid rgba(0,0,0,0.12)',
+        }),
         propertyRow: {
             display: 'grid',
             gridTemplateColumns: '1fr 1fr', // Diseño de tabla: 2 columnas

@@ -1,5 +1,5 @@
 // src/services/ThingService.ts
-import { WoTThing } from "types/wot.types";
+import { SubscribedEvent, WoTLink, WoTThing } from "types/wot.types";
 import { BaseApiClient } from "./baseClient";
 
 export interface PaginatedThings {
@@ -29,6 +29,13 @@ export interface StateWrapper {
 }
 
 const SERVICE_ID = '/things';
+
+/**
+ * The service matches the `href` with a catch-all route segment, so it may keep its slashes: each
+ * piece is encoded on its own.
+ */
+const linkPath = (id: string, { rel, href }: { rel: string; href: string }) =>
+  `${SERVICE_ID}/things/${encodeURIComponent(id)}/links/${encodeURIComponent(rel)}/${href.split('/').map(encodeURIComponent).join('/')}`;
 
 class ThingService extends BaseApiClient {
   getThings(params?: { page?: number; pageSize?: number; search?: string; showConnections?: boolean }, signal?: AbortSignal) {
@@ -63,14 +70,38 @@ class ThingService extends BaseApiClient {
     return this.post(`${SERVICE_ID}/things`, thing);
   }
 
+  /** Replaces the whole Thing Description (e.g. to change its rules, which have no endpoint of their own). */
+  updateThing(thing: WoTThing) {
+    return this.put(`${SERVICE_ID}/things/${encodeURIComponent(thing.id)}`, thing);
+  }
+
   deleteThing(id: string) {
     return this.delete(`${SERVICE_ID}/things/${encodeURIComponent(id)}`);
   }
 
   /** Adds links to a registered Thing. The service rejects a link whose `href` and `rel` already exist. */
-  addThingLinks(id: string, links: Array<{ href: string; rel?: string }>) {
+  addThingLinks(id: string, links: WoTLink[]) {
     return this.post(`${SERVICE_ID}/things/${encodeURIComponent(id)}/links`, links);
   }
+
+  /** Replaces the link identified by its current `rel` and `href`. Links without `rel` cannot be addressed. */
+  updateThingLink(id: string, current: { rel: string; href: string }, link: WoTLink) {
+    return this.put(linkPath(id, current), link);
+  }
+
+  deleteThingLink(id: string, link: { rel: string; href: string }) {
+    return this.delete(linkPath(id, link));
+  }
+
+  /** Adds a subscription, or replaces the one already listening to the same `otv2:event`. */
+  saveThingSubscription(id: string, subscription: SubscribedEvent) {
+    return this.put(`${SERVICE_ID}/things/${encodeURIComponent(id)}/subscriptions`, subscription);
+  }
+
+  deleteThingSubscription(id: string, eventName: string) {
+    return this.delete(`${SERVICE_ID}/things/${encodeURIComponent(id)}/subscriptions/${encodeURIComponent(eventName)}`);
+  }
 }
+
 
 export const thingService = new ThingService();
