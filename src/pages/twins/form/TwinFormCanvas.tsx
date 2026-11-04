@@ -1,14 +1,16 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import ReactFlow, { Background, ConnectionLineType, Controls, Edge, MarkerType, Node, ReactFlowInstance, XYPosition } from 'reactflow';
-import { Menu, useTheme2 } from '@grafana/ui';
+import ReactFlow, { ConnectionLineType, ControlButton, Controls, Edge, MarkerType, Node, ReactFlowInstance, XYPosition } from 'reactflow';
+import { Icon, Menu, useStyles2, useTheme2 } from '@grafana/ui';
 //@ts-ignore
 import 'reactflow/dist/style.css';
 
 import { TwinFormScene } from './TwinFormScene';
 import { twinFormNodeTypes } from './TwinFormNodes';
+import { getStyles as getGraphStyles } from 'components/Graph/graph.styles';
 import { TwinFlowEdge, TwinFlowNode, TwinFormMode, TwinNodeDisplayData, TwinNodeKind } from './twinForm.types';
 import { edgeTypes, EdgeType } from 'components/Graph/edges/edgeTypes';
 import { GraphActionsContext } from 'components/Graph/graph.context';
+import { GraphBackground } from 'components/Graph/GraphBackground';
 import { Bend } from 'components/Graph/edges/edgeGeometry';
 import { toDisplayEdges } from 'components/Graph/utils/edgeRouting';
 
@@ -27,7 +29,8 @@ interface Props {
  */
 export const TwinFormCanvas = ({ model }: Props) => {
   const theme = useTheme2();
-  const { mode, nodes, edges, templateEdges, showOntologyLayer, selectedNodeId } = model.useState();
+  const graphStyles = useStyles2(getGraphStyles);
+  const { mode, nodes, edges, templateEdges, showOntologyLayer, selectedNodeId, isRelayouting } = model.useState();
   const [rfInstance, setRfInstance] = useState<ReactFlowInstance | null>(null);
   const [menu, setMenu] = useState<ContextMenuState | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
@@ -119,6 +122,15 @@ export const TwinFormCanvas = ({ model }: Props) => {
     );
     return [...toDisplayEdges(edges.map((e) => ({ ...e, type: EdgeType.FLOATING }))), ...typeEdges, ...layer];
   }, [nodes, edges, templateEdges, showOntologyLayer, theme]);
+
+  // Totals of the twin being built: the ontology layer is a template and is not part of it
+  const twinNodeCount = nodes.filter((n) => n.data.kind !== TwinNodeKind.ONTOLOGY_TEMPLATE).length;
+  const twinEdgeCount = edges.length + nodes.reduce((count, n) => count + (n.data.typeNodeIds?.length ?? 0), 0);
+
+  const relayout = async () => {
+    await model.relayout();
+    rfInstance?.fitView({ duration: 300 });
+  };
 
   const onPaneContextMenu = useCallback(
     (event: React.MouseEvent) => {
@@ -264,7 +276,7 @@ export const TwinFormCanvas = ({ model }: Props) => {
 
   return (
     <GraphActionsContext.Provider value={graphActions}>
-      <div ref={containerRef} style={{ width: '100%', height: '100%' }} onClick={closeMenu}>
+      <div ref={containerRef} style={{ position: 'relative', width: '100%', height: '100%' }} onClick={closeMenu}>
         <ReactFlow
           nodes={displayNodes}
           edges={displayEdges}
@@ -291,9 +303,21 @@ export const TwinFormCanvas = ({ model }: Props) => {
           maxZoom={1.5}
           fitView
         >
-          <Background color="#ccc" gap={16} />
-          <Controls position="bottom-left" />
+          <GraphBackground />
+          <Controls position="top-left">
+            <ControlButton onClick={relayout} disabled={isRelayouting || nodes.length === 0} title="Relayout">
+              <Icon name="sitemap" />
+            </ControlButton>
+          </Controls>
         </ReactFlow>
+
+        {twinNodeCount > 0 && (
+          <div className={graphStyles.controls}>
+            <span className={graphStyles.nodeCount}>
+              {twinNodeCount} {twinNodeCount === 1 ? 'node' : 'nodes'} · {twinEdgeCount} {twinEdgeCount === 1 ? 'edge' : 'edges'}
+            </span>
+          </div>
+        )}
 
         {menu && (
           <div

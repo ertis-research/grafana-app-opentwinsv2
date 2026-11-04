@@ -4,7 +4,8 @@ import { GraphRenderer } from "./GraphRenderer";
 import { GraphManager } from "./GraphManager";
 import { GraphIndex } from "./utils/graphIndex";
 import { routeEdges } from "./utils/edgeRouting";
-import { Bend } from "./edges/edgeGeometry";
+import { Bend, withoutBend } from "./edges/edgeGeometry";
+import { animateNodePositions } from "./utils/nodeAnimation";
 import { applyViewFilters, typesOf } from "./utils/viewFilters";
 
 export interface GraphState extends SceneObjectState {
@@ -83,35 +84,11 @@ export class GraphScene extends SceneObjectBase<GraphState> {
         }
     };
 
-    private animateTo(targets: Map<string, { x: number; y: number }>, duration = 350): Promise<void> {
-        // En grafos grandes, 60 renders por segundo son demasiados: salta directamente
-        if (this.state.nodes.length > 400) {
-            this.setState({ nodes: this.state.nodes.map(n => ({ ...n, position: targets.get(n.id) ?? n.position })) });
-            this.reroute();
-            return Promise.resolve();
-        }
-        const from = new Map(this.state.nodes.map(n => [n.id, n.position]));
-        const t0 = performance.now();
-
-        return new Promise(resolve => {
-            const step = (now: number) => {
-                const t = Math.min(1, (now - t0) / duration);
-                const k = 1 - Math.pow(1 - t, 3); // easeOutCubic
-                this.setState({
-                    // partimos de this.state.nodes para conservar width/height medidos por React Flow
-                    nodes: this.state.nodes.map(n => {
-                        const a = from.get(n.id) ?? n.position;
-                        const b = targets.get(n.id) ?? a;
-                        return { ...n, position: { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k } };
-                    }),
-                });
-                if (t < 1) { requestAnimationFrame(step); } else { this.reroute(); resolve(); }
-            };
-            requestAnimationFrame(step);
-        });
+    private async animateTo(targets: Map<string, { x: number; y: number }>, duration?: number): Promise<void> {
+        await animateNodePositions(() => this.state.nodes, nodes => this.setState({ nodes }), targets, duration);
+        this.reroute();
     }
 
-    // Recalcula las curvaturas automáticas para que las aristas no atraviesen nodos
     private reroute() {
         // los nodos ocultos por filtro no cuentan como obstáculos
         const { nodes } = applyViewFilters(this.state.nodes, [], this.state.hiddenTypes, []);
@@ -190,8 +167,7 @@ export class GraphScene extends SceneObjectBase<GraphState> {
         this.busy = true;
         try {
             const laid = await applyElkLayout(this.state.nodes, this.state.edges);
-            // las curvaturas hechas a mano no tienen sentido con el nuevo layout
-            this.setState({ edges: this.state.edges.map(e => (e.data?.bend ? { ...e, data: { ...e.data, bend: undefined } } : e)) });
+            this.setState({ edges: this.state.edges.map(withoutBend) });
             await this.animateTo(new Map(laid.map(n => [n.id, n.position])));
         } finally {
             this.busy = false;

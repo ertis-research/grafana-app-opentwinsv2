@@ -1,11 +1,12 @@
 import React, { useEffect } from 'react';
-import ReactFlow, { Background, Controls, useEdgesState, useNodesState } from 'reactflow';
+import ReactFlow, { Controls, useEdgesState, useNodesState } from 'reactflow';
 //@ts-ignore
 import 'reactflow/dist/style.css';
 import { getThingDetailsStyles } from '../thingDetails.styles';
 import { useStyles2 } from '@grafana/ui';
 import { nodeTypes } from 'components/Graph/nodes/nodeTypes';
 import { parseThingDescription } from 'components/Graph/utils/wotParser';
+import { GraphBackground } from 'components/Graph/GraphBackground';
 import { StateWrapper } from 'services/thingService';
 
 export const OverviewTab: React.FC<{ thing: any, thingState: StateWrapper }> = ({ thing, thingState }) => {
@@ -40,7 +41,7 @@ export const OverviewTab: React.FC<{ thing: any, thingState: StateWrapper }> = (
           onEdgesChange={onEdgesChange}
           fitView
           nodeTypes={nodeTypes}>
-          <Background color="#ccc" gap={16} />
+          <GraphBackground />
           <Controls />
         </ReactFlow>
       </div>

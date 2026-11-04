@@ -1,6 +1,6 @@
 import { SceneComponentProps } from "@grafana/scenes"
 import React, { useCallback, useMemo } from "react"
-import ReactFlow, { Background, ControlButton, Controls, Edge, Node, Panel } from "reactflow";
+import ReactFlow, { ControlButton, Controls, Edge, Node, Panel } from "reactflow";
 import { GraphScene, SHOW_ALL_MAX_NODES } from "./GraphScene";
 import { nodeTypes } from "./nodes/nodeTypes";
 import { Icon, IconButton, useStyles2 } from "@grafana/ui";
@@ -14,6 +14,7 @@ import { Bend } from "./edges/edgeGeometry";
 import { applyViewFilters } from "./utils/viewFilters";
 import { RelationGroup, RelationGroups } from "./RelationGroups";
 import { GraphLegend } from "./GraphLegend";
+import { GraphBackground } from "./GraphBackground";
 import { GraphIndex } from "./utils/graphIndex";
 
 // Agrupa aristas por predicado (grupos más grandes primero)
@@ -118,7 +119,7 @@ export const GraphRenderer = ({ model }: SceneComponentProps<GraphScene>) => {
           minZoom={0.1}
           maxZoom={1.5}
         >
-          <Background color="#ccc" gap={16} />
+          <GraphBackground />
           <Controls position="top-left">
             <ControlButton onClick={() => model.relayout()} title="Relayout">
               <Icon name="sitemap" />

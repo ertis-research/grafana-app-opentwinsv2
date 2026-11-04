@@ -49,10 +49,11 @@ import {
 import { thingService, ThingSummary } from 'services/thingService';
 import { twinsService } from 'services/twinsService';
 import { ontologyService } from 'services/ontologyService';
-import { parseOntologyGraph } from 'components/Graph/utils/ontologyParser';
+import { applyElkLayout, parseOntologyGraph } from 'components/Graph/utils/ontologyParser';
 import { labelFromId } from 'components/Graph/utils/iri';
 import { EdgeType } from 'components/Graph/edges/edgeTypes';
-import { Bend } from 'components/Graph/edges/edgeGeometry';
+import { Bend, withoutBend } from 'components/Graph/edges/edgeGeometry';
+import { animateNodePositions } from 'components/Graph/utils/nodeAnimation';
 import { JsonLdGraph } from 'types/jsonLd.types';
 import { WoTThing } from 'types/wot.types';
 import { prefixRoute } from 'utils/utils.routing';
@@ -181,6 +182,8 @@ export interface TwinFormSceneState extends SceneObjectState {
 
   isJsonLdOpen: boolean;
   isSaving: boolean;
+  /** True while the automatic layout is computed and animated. */
+  isRelayouting: boolean;
 
   /** Whether the "How to build a twin" help panel is open, and the section to show expanded. */
   isHelpOpen: boolean;
@@ -205,6 +208,7 @@ const createInitialState = (): TwinFormSceneState => ({
   templateSearch: '',
   isJsonLdOpen: false,
   isSaving: false,
+  isRelayouting: false,
   isHelpOpen: false,
 });
 
@@ -1372,6 +1376,45 @@ export class TwinFormScene extends SceneObjectBase<TwinFormSceneState> {
       edges: this.state.edges.map(withBend),
       templateEdges: this.state.templateEdges.map(withBend),
     });
+  };
+
+  /**
+   * Arranges the nodes on the canvas automatically, with the same layout as the twin and ontology
+   * graph views. Types, "instance of" links and the ontology layer are laid out too when they are
+   * drawn, so the result matches what the user sees.
+   */
+  public relayout = async () => {
+    const { nodes, edges, templateEdges, showOntologyLayer, isRelayouting } = this.state;
+    if (isRelayouting || nodes.length === 0) {
+      return;
+    }
+    const drawnNodes = nodes.filter((n) => showOntologyLayer || n.data.kind !== TwinNodeKind.ONTOLOGY_TEMPLATE);
+    const drawnIds = new Set(drawnNodes.map((n) => n.id));
+    const layoutEdges: Edge[] = [
+      ...edges,
+      ...(showOntologyLayer ? templateEdges : []),
+      ...drawnNodes.flatMap((n) => [
+        ...(n.data.typeNodeIds ?? []).map((target) => ({ id: `type-of-${n.id}-${target}`, source: n.id, target })),
+        ...(n.data.kind === TwinNodeKind.ONTOLOGY_INSTANCE
+          ? [{ id: `instance-of-${n.id}`, source: n.id, target: n.data.templateNodeId }]
+          : []),
+      ]),
+    ].filter((e) => drawnIds.has(e.source) && drawnIds.has(e.target));
+
+    this.setState({ isRelayouting: true });
+    try {
+      const laid = await applyElkLayout(drawnNodes, layoutEdges);
+      this.setState({ edges: this.state.edges.map(withoutBend), templateEdges: this.state.templateEdges.map(withoutBend) });
+      await animateNodePositions(
+        () => this.state.nodes,
+        (nodes) => this.setState({ nodes }),
+        new Map(laid.map((n) => [n.id, n.position]))
+      );
+    } catch (error) {
+      this.showError(describeApiError(error, 'The nodes could not be arranged automatically.'));
+    } finally {
+      this.setState({ isRelayouting: false });
+    }
   };
 
   // ---------------------------------------------------------------------------

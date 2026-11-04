@@ -1,4 +1,4 @@
-import { Node } from 'reactflow';
+import { Edge, Node } from 'reactflow';
 
 export type Point = { x: number; y: number };
 export type Box = { x: number; y: number; w: number; h: number };
@@ -9,6 +9,10 @@ export type Box = { x: number; y: number; w: number; h: number };
  * Al guardarse relativa, la curva sigue a los nodos cuando estos se mueven.
  */
 export type Bend = { t: number; n: number };
+
+/** Quita la curvatura manual de una arista: tras un relayout ya no encaja con las nuevas posiciones. */
+export const withoutBend = <T extends Edge>(edge: T): T =>
+    edge.data?.bend ? { ...edge, data: { ...edge.data, bend: undefined } } : edge;
 
 export const DEFAULT_W = 180;
 export const DEFAULT_H = 60;
