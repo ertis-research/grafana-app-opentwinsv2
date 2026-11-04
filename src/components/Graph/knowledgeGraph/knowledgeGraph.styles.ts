@@ -1,7 +1,7 @@
 import { css } from "@emotion/css";
 import { GrafanaTheme2 } from "@grafana/data";
 
-export function getStyles(theme: GrafanaTheme2) {
+export function getKnowledgeGraphStyles(theme: GrafanaTheme2) {
     const surface = theme.colors.background.secondary;
     const panelBg = theme.colors.background.primary;
     const textPrimary = theme.colors.text.primary;
@@ -131,7 +131,5 @@ export function getStyles(theme: GrafanaTheme2) {
         `,
         legendRowHidden: css` opacity: 0.45; `,
         legendSwatch: css` width: 12px; height: 12px; border-radius: 3px; flex-shrink: 0; border: 1px solid ${border}; `,
-        controls: css` position: absolute; bottom: 12px; left: 12px; background: ${panelBg}CC; padding: 4px 8px; border-radius: 4px; pointer-events: none; z-index: 10; border: 1px solid ${border}; `,
-        nodeCount: css` font-size: 11px; color: ${textSecondary}; font-family: monospace; `,
     }
 }

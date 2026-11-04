@@ -1,7 +1,7 @@
 import { SceneComponentProps } from "@grafana/scenes";
 import { Button } from "@grafana/ui";
 import { ExportButton } from "components/ExportButton/ExportButton";
-import { GraphScene } from "components/Graph/GraphScene";
+import { KnowledgeGraphScene } from "components/Graph/knowledgeGraph/KnowledgeGraphScene";
 import { ListSplitRenderer } from "pages/listsplitview/ListSplitRenderer";
 import React from "react";
 import type { TwinsListScene } from "./TwinsListScene";
@@ -14,7 +14,7 @@ const TwinInput = (onClickFunc: (e: React.MouseEvent<HTMLButtonElement>) => void
         aria-label=''
     >Add twin</Button>)
 
-export const TwinsListRenderer = ({model, entity, graphScene}: SceneComponentProps<any> & {entity: string} & {graphScene: GraphScene}) => {
+export const TwinsListRenderer = ({model, entity, graphScene}: SceneComponentProps<any> & {entity: string} & {graphScene: KnowledgeGraphScene}) => {
       const typedModel = model as TwinsListScene;
       const { selected } = typedModel.useState();
       const exportButton = <ExportButton itemId={selected} formats={['ttl', 'jsonld', 'nquads']} fetchExport={typedModel.exportTwin}/>;

@@ -1,4 +1,4 @@
-import { labelFromId } from 'components/Graph/utils/iri';
+import { labelFromId } from 'components/Graph/knowledgeGraph/iri';
 import { JsonLdGraph, JsonLdNode } from 'types/jsonLd.types';
 import { WoTThing } from 'types/wot.types';
 import {

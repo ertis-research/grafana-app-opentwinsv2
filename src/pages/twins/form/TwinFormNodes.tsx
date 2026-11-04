@@ -4,7 +4,7 @@ import { GrafanaTheme2 } from '@grafana/data';
 import { Icon, useStyles2 } from '@grafana/ui';
 import { Handle, NodeProps, Position, useNodeId, useStore } from 'reactflow';
 
-import { getNodesStyles } from 'components/Graph/nodes/nodes.styles';
+import { getNodeCardStyles } from 'components/Graph/core/nodeCard.styles';
 import {
   ContextNodeData,
   ExistingThingNodeData,
@@ -159,7 +159,7 @@ const FormNodeCard = (props: {
   isTemplate?: boolean;
   connectable: boolean;
 }) => {
-  const styles = useStyles2(getNodesStyles);
+  const styles = useStyles2(getNodeCardStyles);
   const formStyles = useStyles2(getFormNodeStyles);
   const nodeId = useNodeId();
   // Only other nodes accept the drop: a node cannot be related to itself

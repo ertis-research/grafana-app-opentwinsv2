@@ -1,7 +1,7 @@
 import { Input, useStyles2 } from "@grafana/ui";
 import React, { useState } from "react";
 import { Handle, NodeProps, Position } from "reactflow";
-import { getNodesStyles } from "../core/nodeCard.styles";
+import { getNodeCardStyles } from "../core/nodeCard.styles";
 
 export interface ThingNodeData {
   label: string;
@@ -18,7 +18,7 @@ export interface ThingNodeData {
 }
 
 export const ThingNode: React.FC<NodeProps<ThingNodeData>> = ({ id, data }) => {
-  const styles = useStyles2(getNodesStyles);
+  const styles = useStyles2(getNodeCardStyles);
 
   const [editMode, setEditMode] = useState<boolean>(!!data.isDraft);
   const [inputValue, setInputValue] = useState(data.label || '');

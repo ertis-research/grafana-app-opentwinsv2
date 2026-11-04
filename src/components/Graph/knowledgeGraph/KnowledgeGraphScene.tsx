@@ -1,14 +1,15 @@
 import { SceneObjectBase, SceneObjectState } from "@grafana/scenes";
-import { NodeChange, applyNodeChanges, Edge, Node } from 'reactflow'; import { applyElkLayout, computeRemoval, findTargetNode, getExpandedGraph, highlightGraphSelection } from "./jsonLdGraphParser";
-import { GraphRenderer } from "./KnowledgeGraphRenderer";
-import { GraphManager } from "./knowledgeGraphLoader";
+import { NodeChange, applyNodeChanges, Edge, Node } from 'reactflow';
+import { computeRemoval, findTargetNode, getExpandedGraph, highlightGraphSelection } from "./graphExploration";
+import { KnowledgeGraphRenderer } from "./KnowledgeGraphRenderer";
+import { KnowledgeGraphLoader } from "./knowledgeGraphLoader";
 import { GraphIndex } from "./graphIndex";
 import { routeEdges } from "../core/edges/edgeRouting";
 import { Bend, withoutBend } from "../core/edges/edgeGeometry";
-import { animateNodePositions } from "../core/layout";
+import { animateNodePositions, applyElkLayout } from "../core/layout";
 import { applyViewFilters, typesOf } from "./viewFilters";
 
-export interface GraphState extends SceneObjectState {
+export interface KnowledgeGraphState extends SceneObjectState {
     selectedNodeId: string | null;
     allNodes: Node[];
     allEdges: Edge[];
@@ -20,16 +21,16 @@ export interface GraphState extends SceneObjectState {
 
 export const SHOW_ALL_MAX_NODES = 300;
 
-export class GraphScene extends SceneObjectBase<GraphState> {
-    protected manager?: GraphManager;
-    static Component = GraphRenderer;
+export class KnowledgeGraphScene extends SceneObjectBase<KnowledgeGraphState> {
+    protected loader?: KnowledgeGraphLoader;
+    static Component = KnowledgeGraphRenderer;
 
     protected index?: GraphIndex;
     public setIndex = (index?: GraphIndex) => { this.index = index; };
     public getIndex = () => this.index;
     private busy = false;
 
-    constructor(initialState: Partial<GraphState>) {
+    constructor(initialState: Partial<KnowledgeGraphState>) {
         super({
             ...initialState,
             selectedNodeId: null,
@@ -42,8 +43,8 @@ export class GraphScene extends SceneObjectBase<GraphState> {
         });
     }
 
-    public setManager = (manager: GraphManager) => {
-        this.manager = manager;
+    public setLoader = (loader: KnowledgeGraphLoader) => {
+        this.loader = loader;
     }
 
     public showAll = async () => {
@@ -51,7 +52,7 @@ export class GraphScene extends SceneObjectBase<GraphState> {
         if (!index || this.busy || this.state.allNodes.length > SHOW_ALL_MAX_NODES) { return; }
 
         this.busy = true;
-        this.manager!.setLoadingTrue();
+        this.loader!.setLoadingTrue();
         try {
             const { allNodes, allEdges, nodes } = this.state;
             const current = new Map(nodes.map(n => [n.id, n]));
@@ -80,7 +81,7 @@ export class GraphScene extends SceneObjectBase<GraphState> {
             this.selectNode(this.state.selectedNodeId);   // reaplica el resaltado
         } finally {
             this.busy = false;
-            this.manager!.setLoadingFalse();
+            this.loader!.setLoadingFalse();
         }
     };
 
@@ -118,9 +119,9 @@ export class GraphScene extends SceneObjectBase<GraphState> {
         (list.includes(item) ? list.filter(i => i !== item) : [...list, item]);
 
     public toggleType = (type: string) =>
-        this.setFilters(GraphScene.toggled(this.state.hiddenTypes, type), this.state.hiddenPredicates);
+        this.setFilters(KnowledgeGraphScene.toggled(this.state.hiddenTypes, type), this.state.hiddenPredicates);
     public togglePredicate = (predicate: string) =>
-        this.setFilters(this.state.hiddenTypes, GraphScene.toggled(this.state.hiddenPredicates, predicate));
+        this.setFilters(this.state.hiddenTypes, KnowledgeGraphScene.toggled(this.state.hiddenPredicates, predicate));
     public setTypesHidden = (types: string[]) => this.setFilters(types, this.state.hiddenPredicates);
     public setPredicatesHidden = (predicates: string[]) => this.setFilters(this.state.hiddenTypes, predicates);
 
@@ -223,7 +224,7 @@ export class GraphScene extends SceneObjectBase<GraphState> {
         const target = findTargetNode(nodeId, index);
         if (!target) { return; }
 
-        this.manager!.setLoadingTrue();
+        this.loader!.setLoadingTrue();
         try {
             if (!this.state.nodes.some(n => n.id === target.id)) {
                 const visibleIds = new Set(this.state.nodes.map(n => n.id));
@@ -246,7 +247,7 @@ export class GraphScene extends SceneObjectBase<GraphState> {
             }
             this.selectNode(target.id);
         } finally {
-            this.manager!.setLoadingFalse();
+            this.loader!.setLoadingFalse();
         }
     }
 }

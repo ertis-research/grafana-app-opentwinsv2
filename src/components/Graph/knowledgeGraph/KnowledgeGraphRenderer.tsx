@@ -1,20 +1,19 @@
 import { SceneComponentProps } from "@grafana/scenes"
 import React, { useCallback, useMemo } from "react"
-import ReactFlow, { ControlButton, Controls, Edge, Node, Panel } from "reactflow";
-import { GraphScene, SHOW_ALL_MAX_NODES } from "./KnowledgeGraphScene";
-import { nodeTypes } from "../thingDescription/nodeTypes";
+import { ControlButton, Edge, Node, Panel } from "reactflow";
+import { KnowledgeGraphScene, SHOW_ALL_MAX_NODES } from "./KnowledgeGraphScene";
 import { Icon, IconButton, useStyles2 } from "@grafana/ui";
-import { getStyles } from "./knowledgeGraph.styles";
-import { GraphActionsContext } from "./ExplorerActionsContext";
-import { edgeTypes } from "../core/edges/edgeTypes";
-import { GraphSearch } from "./KnowledgeGraphSearch";
-import { computeRemoval, hiddenByPredicate } from "./jsonLdGraphParser";
+import { getKnowledgeGraphStyles } from "./knowledgeGraph.styles";
+import { ExplorerActionsContext } from "./ExplorerActionsContext";
+import { EdgeBendContext } from "../core/EdgeBendContext";
+import { knowledgeGraphNodeTypes } from "./KnowledgeGraphNode";
+import { KnowledgeGraphSearch } from "./KnowledgeGraphSearch";
+import { computeRemoval, hiddenByPredicate } from "./graphExploration";
 import { toDisplayEdges } from "../core/edges/edgeRouting";
-import { Bend } from "../core/edges/edgeGeometry";
 import { applyViewFilters } from "./viewFilters";
 import { RelationGroup, RelationGroups } from "./RelationGroups";
-import { GraphLegend } from "./KnowledgeGraphLegend";
-import { GraphBackground } from "../GraphBackground";
+import { KnowledgeGraphLegend } from "./KnowledgeGraphLegend";
+import { GraphCanvas } from "../core/GraphCanvas";
 import { GraphIndex } from "./graphIndex";
 
 // Agrupa aristas por predicado (grupos más grandes primero)
@@ -29,8 +28,8 @@ function groupRelations(edges: Edge[], otherEnd: (e: Edge) => string, idx: Graph
   return [...groups.values()].sort((a, b) => b.items.length - a.items.length || a.predicate.localeCompare(b.predicate));
 }
 
-export const GraphRenderer = ({ model }: SceneComponentProps<GraphScene>) => {
-  const styles = useStyles2(getStyles)
+export const KnowledgeGraphRenderer = ({ model }: SceneComponentProps<KnowledgeGraphScene>) => {
+  const styles = useStyles2(getKnowledgeGraphStyles)
   const state = model.useState();
 
   const tooLarge = state.allNodes.length > SHOW_ALL_MAX_NODES;
@@ -59,7 +58,6 @@ export const GraphRenderer = ({ model }: SceneComponentProps<GraphScene>) => {
     onExpand: (id: string, predicate?: string) => model.expandNode(id, predicate),
     onCollapse: (id: string) => model.collapseNode(id),
     onHide: (id: string) => model.hideNode(id),
-    onEdgeBend: (id: string, bend: Bend | null) => model.setEdgeBend(id, bend),
     collapsible,
     getHiddenByPredicate: (id: string) => {
       const idx = model.getIndex();
@@ -103,126 +101,119 @@ export const GraphRenderer = ({ model }: SceneComponentProps<GraphScene>) => {
   }, [model, state.selectedNodeId]);
 
   return (
-    <GraphActionsContext.Provider value={actions}>
-      <div className={styles.container}>
-        <ReactFlow
-          nodes={shown.nodes}
-          edges={displayEdges}
-          nodeTypes={nodeTypes}
-          edgeTypes={edgeTypes}
-          onNodesChange={model.onNodesChange}
-          onNodeClick={onNodeClick}
-          onPaneClick={onPaneClick}
-          nodesConnectable={false}
-          elementsSelectable={true}
-          fitView
-          minZoom={0.1}
-          maxZoom={1.5}
-        >
-          <GraphBackground />
-          <Controls position="top-left">
-            <ControlButton onClick={() => model.relayout()} title="Relayout">
-              <Icon name="sitemap" />
-            </ControlButton>
-            <ControlButton
-              onClick={() => model.showAll()}
-              disabled={tooLarge || everythingShown}
-              title={
-                tooLarge
-                  ? `Graph too large to show at once (${state.allNodes.length} nodes, max ${SHOW_ALL_MAX_NODES})`
-                  : 'Show all'
-              }
-            >
-              <Icon name="eye" />
-            </ControlButton>
-          </Controls>
-          <Panel position="top-right" className={styles.topRightPanel}>
-            <GraphSearch key={state.allNodes.length} model={model} />
-            {state.allNodes.length > 0 && (
-              <GraphLegend
-                model={model}
-                allNodes={state.allNodes}
-                allEdges={state.allEdges}
-                shownNodes={shown.nodes}
-                shownEdges={shown.edges}
-                hiddenTypes={state.hiddenTypes}
-                hiddenPredicates={state.hiddenPredicates}
-              />
-            )}
-          </Panel>
-        </ReactFlow>
-        {selectedNodeData && (
-          <div className={styles.detailsPanel}>
-            <div className={styles.detailsHeader}>
-              <h3 className={styles.detailsTitle}>{selectedNodeData.label}</h3>
-              <IconButton name="times" onClick={() => model.selectNode(null)} tooltip="Close details" />
-            </div>
-
-            <div className={styles.detailsContent}>
-              <div className={styles.sectionTitle}>Types / Classes</div>
-              <div className={styles.typeTags}>
-                {selectedNodeData.types?.length
-                  ? selectedNodeData.types.map((t: string, i: number) => (
-                    <span key={t + i}
-                      className={`${styles.tag} ${styles.interactiveTag}`}
-                      style={{ borderColor: selectedNodeData.color }}
-                      onClick={() => model.navigateToNode(selectedNodeData.typeIds?.[i] ?? t)}
-                      title={`Navigate to ${t}`}
-                    >
-                      {t}
-                    </span>
-                  ))
-                  : <span className={styles.emptyText}>No types defined</span>
-                }
-              </div>
-
-              <div className={styles.sectionTitle}>Properties</div>
-              {selectedNodeData.properties && Object.keys(selectedNodeData.properties).length > 0
-                ? (
-                  <div className={styles.propertiesList}>
-                    {Object.entries(selectedNodeData.properties).map(([key, value]) => (
-                      <div key={key} className={styles.propertyItem}>
-                        <span className={styles.propertyKey}>{key}</span>
-                        <span className={styles.propertyValue}>{String(value)}</span>
-                      </div>
-                    ))}
-                  </div>
-                )
-                : <div className={styles.emptyText}>No literal properties</div>
-              }
-
-              {instanceCount > 0 && (
-                <>
-                  <div className={styles.sectionTitle}>Instances · {instanceCount}</div>
-                  <RelationGroups key={`inst-${state.selectedNodeId}`} groups={instanceGroups}
-                    flat onNavigate={id => model.navigateToNode(id)} />
-                </>
-              )}
-
-              <div className={styles.sectionTitle}>Relations (Out) · {outCount}</div>
-              {outGroups.length > 0
-                ? <RelationGroups key={`out-${state.selectedNodeId}`} groups={outGroups} direction="out"
-                    onNavigate={id => model.navigateToNode(id)} />
-                : <div className={styles.emptyText}>No outgoing relations</div>}
-
-              <div className={styles.sectionTitle}>Relations (In) · {inCount}</div>
-              {inGroups.length > 0
-                ? <RelationGroups key={`in-${state.selectedNodeId}`} groups={inGroups} direction="in"
-                    onNavigate={id => model.navigateToNode(id)} />
-                : <div className={styles.emptyText}>No incoming relations</div>}
-            </div>
-          </div>
-        )}
-        <div className={styles.controls}>
-          <span className={styles.nodeCount}>
-            {filtered
+    <ExplorerActionsContext.Provider value={actions}>
+      <EdgeBendContext.Provider value={model.setEdgeBend}>
+        <div className={styles.container}>
+          <GraphCanvas
+            nodes={shown.nodes}
+            edges={displayEdges}
+            nodeTypes={knowledgeGraphNodeTypes}
+            onNodesChange={model.onNodesChange}
+            onNodeClick={onNodeClick}
+            onPaneClick={onPaneClick}
+            nodesConnectable={false}
+            elementsSelectable={true}
+            stats={filtered
               ? `${shown.nodes.length} shown · ${state.nodes.length} of ${state.allNodes.length} nodes · `
                 + `${shown.edges.length} shown · ${state.edges.length} of ${state.allEdges.length} edges`
               : `${state.nodes.length} of ${state.allNodes.length} nodes · ${state.edges.length} of ${state.allEdges.length} edges`}
-          </span>
+            controls={<>
+              <ControlButton onClick={() => model.relayout()} title="Relayout">
+                <Icon name="sitemap" />
+              </ControlButton>
+              <ControlButton
+                onClick={() => model.showAll()}
+                disabled={tooLarge || everythingShown}
+                title={
+                  tooLarge
+                    ? `Graph too large to show at once (${state.allNodes.length} nodes, max ${SHOW_ALL_MAX_NODES})`
+                    : 'Show all'
+                }
+              >
+                <Icon name="eye" />
+              </ControlButton>
+            </>}
+          >
+            <Panel position="top-right" className={styles.topRightPanel}>
+              <KnowledgeGraphSearch key={state.allNodes.length} model={model} />
+              {state.allNodes.length > 0 && (
+                <KnowledgeGraphLegend
+                  model={model}
+                  allNodes={state.allNodes}
+                  allEdges={state.allEdges}
+                  shownNodes={shown.nodes}
+                  shownEdges={shown.edges}
+                  hiddenTypes={state.hiddenTypes}
+                  hiddenPredicates={state.hiddenPredicates}
+                />
+              )}
+            </Panel>
+          </GraphCanvas>
+          {selectedNodeData && (
+            <div className={styles.detailsPanel}>
+              <div className={styles.detailsHeader}>
+                <h3 className={styles.detailsTitle}>{selectedNodeData.label}</h3>
+                <IconButton name="times" onClick={() => model.selectNode(null)} tooltip="Close details" />
+              </div>
+
+              <div className={styles.detailsContent}>
+                <div className={styles.sectionTitle}>Types / Classes</div>
+                <div className={styles.typeTags}>
+                  {selectedNodeData.types?.length
+                    ? selectedNodeData.types.map((t: string, i: number) => (
+                      <span key={t + i}
+                        className={`${styles.tag} ${styles.interactiveTag}`}
+                        style={{ borderColor: selectedNodeData.color }}
+                        onClick={() => model.navigateToNode(selectedNodeData.typeIds?.[i] ?? t)}
+                        title={`Navigate to ${t}`}
+                      >
+                        {t}
+                      </span>
+                    ))
+                    : <span className={styles.emptyText}>No types defined</span>
+                  }
+                </div>
+
+                <div className={styles.sectionTitle}>Properties</div>
+                {selectedNodeData.properties && Object.keys(selectedNodeData.properties).length > 0
+                  ? (
+                    <div className={styles.propertiesList}>
+                      {Object.entries(selectedNodeData.properties).map(([key, value]) => (
+                        <div key={key} className={styles.propertyItem}>
+                          <span className={styles.propertyKey}>{key}</span>
+                          <span className={styles.propertyValue}>{String(value)}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )
+                  : <div className={styles.emptyText}>No literal properties</div>
+                }
+
+                {instanceCount > 0 && (
+                  <>
+                    <div className={styles.sectionTitle}>Instances · {instanceCount}</div>
+                    <RelationGroups key={`inst-${state.selectedNodeId}`} groups={instanceGroups}
+                      flat onNavigate={id => model.navigateToNode(id)} />
+                  </>
+                )}
+
+                <div className={styles.sectionTitle}>Relations (Out) · {outCount}</div>
+                {outGroups.length > 0
+                  ? <RelationGroups key={`out-${state.selectedNodeId}`} groups={outGroups} direction="out"
+                      onNavigate={id => model.navigateToNode(id)} />
+                  : <div className={styles.emptyText}>No outgoing relations</div>}
+
+                <div className={styles.sectionTitle}>Relations (In) · {inCount}</div>
+                {inGroups.length > 0
+                  ? <RelationGroups key={`in-${state.selectedNodeId}`} groups={inGroups} direction="in"
+                      onNavigate={id => model.navigateToNode(id)} />
+                  : <div className={styles.emptyText}>No incoming relations</div>}
+              </div>
+            </div>
+          )}
         </div>
-      </div>
-    </GraphActionsContext.Provider>
+      </EdgeBendContext.Provider>
+    </ExplorerActionsContext.Provider>
   )
 
 

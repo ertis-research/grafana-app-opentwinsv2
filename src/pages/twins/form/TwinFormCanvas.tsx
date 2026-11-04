@@ -1,18 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import ReactFlow, { ConnectionLineType, ControlButton, Controls, Edge, MarkerType, Node, ReactFlowInstance, XYPosition } from 'reactflow';
-import { Icon, Menu, useStyles2, useTheme2 } from '@grafana/ui';
-//@ts-ignore
-import 'reactflow/dist/style.css';
+import { ConnectionLineType, ControlButton, Edge, MarkerType, Node, ReactFlowInstance, XYPosition } from 'reactflow';
+import { Icon, Menu, useTheme2 } from '@grafana/ui';
 
 import { TwinFormScene } from './TwinFormScene';
 import { twinFormNodeTypes } from './TwinFormNodes';
-import { getStyles as getGraphStyles } from 'components/Graph/graph.styles';
 import { TwinFlowEdge, TwinFlowNode, TwinFormMode, TwinNodeDisplayData, TwinNodeKind } from './twinForm.types';
-import { edgeTypes, EdgeType } from 'components/Graph/edges/edgeTypes';
-import { GraphActionsContext } from 'components/Graph/graph.context';
-import { GraphBackground } from 'components/Graph/GraphBackground';
-import { Bend } from 'components/Graph/edges/edgeGeometry';
-import { toDisplayEdges } from 'components/Graph/utils/edgeRouting';
+import { EdgeType } from 'components/Graph/core/edges/edgeTypes';
+import { EdgeBendContext } from 'components/Graph/core/EdgeBendContext';
+import { GraphCanvas } from 'components/Graph/core/GraphCanvas';
+import { toDisplayEdges } from 'components/Graph/core/edges/edgeRouting';
 
 type ContextMenuState =
   | { kind: 'pane'; x: number; y: number; flowPosition: XYPosition }
@@ -29,8 +25,7 @@ interface Props {
  */
 export const TwinFormCanvas = ({ model }: Props) => {
   const theme = useTheme2();
-  const graphStyles = useStyles2(getGraphStyles);
-  const { mode, nodes, edges, templateEdges, showOntologyLayer, selectedNodeId, isRelayouting } = model.useState();
+  const { mode, nodes, edges, templateEdges, showOntologyLayer, selectedNodeId, isRelayouting, derivedEdgeBends } = model.useState();
   const [rfInstance, setRfInstance] = useState<ReactFlowInstance | null>(null);
   const [menu, setMenu] = useState<ContextMenuState | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
@@ -53,19 +48,6 @@ export const TwinFormCanvas = ({ model }: Props) => {
     });
     return () => model.setVisibleCenterProvider(undefined);
   }, [model, rfInstance]);
-
-  const graphActions = useMemo(
-    () => ({
-      onExpand: () => {},
-      onCollapse: () => {},
-      onHide: () => {},
-      onEdgeBend: (id: string, bend: Bend | null) => model.setEdgeBend(id, bend),
-      collapsible: new Set<string>(),
-      getHiddenByPredicate: () => [],
-      hiddenPredicates: new Set<string>(),
-    }),
-    [model]
-  );
 
   const displayNodes = useMemo<Node[]>(() => {
     const labelById = new Map(nodes.map((n) => [n.id, n.data.label || n.data.entityId]));
@@ -95,7 +77,7 @@ export const TwinFormCanvas = ({ model }: Props) => {
               selectable: false,
               deletable: false,
               label: 'instance of',
-              data: { isTemplate: true },
+              data: { isTemplate: true, bend: derivedEdgeBends[`instance-of-${n.id}`] },
               style: { stroke: theme.colors.text.disabled, strokeDasharray: '2,4' },
               labelStyle: { fill: theme.colors.text.disabled, fontStyle: 'italic' },
               markerEnd: { type: MarkerType.Arrow, color: theme.colors.text.disabled, width: 16, height: 16 },
@@ -114,14 +96,14 @@ export const TwinFormCanvas = ({ model }: Props) => {
         selectable: false,
         deletable: false,
         label: '@type',
-        data: { isTemplate: true },
+        data: { isTemplate: true, bend: derivedEdgeBends[`type-of-${n.id}-${typeNodeId}`] },
         style: { stroke: theme.colors.text.disabled, strokeDasharray: '2,4' },
         labelStyle: { fill: theme.colors.text.disabled, fontStyle: 'italic' },
         markerEnd: { type: MarkerType.Arrow, color: theme.colors.text.disabled, width: 16, height: 16 },
       }))
     );
     return [...toDisplayEdges(edges.map((e) => ({ ...e, type: EdgeType.FLOATING }))), ...typeEdges, ...layer];
-  }, [nodes, edges, templateEdges, showOntologyLayer, theme]);
+  }, [nodes, edges, templateEdges, showOntologyLayer, derivedEdgeBends, theme]);
 
   // Totals of the twin being built: the ontology layer is a template and is not part of it
   const twinNodeCount = nodes.filter((n) => n.data.kind !== TwinNodeKind.ONTOLOGY_TEMPLATE).length;
@@ -275,13 +257,12 @@ export const TwinFormCanvas = ({ model }: Props) => {
   };
 
   return (
-    <GraphActionsContext.Provider value={graphActions}>
+    <EdgeBendContext.Provider value={model.setEdgeBend}>
       <div ref={containerRef} style={{ position: 'relative', width: '100%', height: '100%' }} onClick={closeMenu}>
-        <ReactFlow
+        <GraphCanvas
           nodes={displayNodes}
           edges={displayEdges}
           nodeTypes={twinFormNodeTypes}
-          edgeTypes={edgeTypes}
           onNodesChange={model.onNodesChange}
           onEdgesChange={model.onEdgesChange}
           onConnect={model.onConnect}
@@ -299,25 +280,16 @@ export const TwinFormCanvas = ({ model }: Props) => {
           onEdgeContextMenu={onEdgeContextMenu}
           onPaneContextMenu={onPaneContextMenu}
           deleteKeyCode={null}
-          minZoom={0.1}
-          maxZoom={1.5}
-          fitView
-        >
-          <GraphBackground />
-          <Controls position="top-left">
+          controls={
             <ControlButton onClick={relayout} disabled={isRelayouting || nodes.length === 0} title="Relayout">
               <Icon name="sitemap" />
             </ControlButton>
-          </Controls>
-        </ReactFlow>
-
-        {twinNodeCount > 0 && (
-          <div className={graphStyles.controls}>
-            <span className={graphStyles.nodeCount}>
-              {twinNodeCount} {twinNodeCount === 1 ? 'node' : 'nodes'} · {twinEdgeCount} {twinEdgeCount === 1 ? 'edge' : 'edges'}
-            </span>
-          </div>
-        )}
+          }
+          stats={
+            twinNodeCount > 0 &&
+            `${twinNodeCount} ${twinNodeCount === 1 ? 'node' : 'nodes'} · ${twinEdgeCount} ${twinEdgeCount === 1 ? 'edge' : 'edges'}`
+          }
+        />
 
         {menu && (
           <div
@@ -328,6 +300,6 @@ export const TwinFormCanvas = ({ model }: Props) => {
           </div>
         )}
       </div>
-    </GraphActionsContext.Provider>
+    </EdgeBendContext.Provider>
   );
 };

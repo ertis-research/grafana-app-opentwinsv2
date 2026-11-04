@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from "react";
 import { Icon, Input, Tab, TabsBar, useStyles2 } from "@grafana/ui";
 import { Edge, Node } from "reactflow";
-import { getStyles } from "./knowledgeGraph.styles";
-import { GraphScene } from "./KnowledgeGraphScene";
+import { getKnowledgeGraphStyles } from "./knowledgeGraph.styles";
+import { KnowledgeGraphScene } from "./KnowledgeGraphScene";
 import { predicateOf, typesOf } from "./viewFilters";
 
 const SEARCH_THRESHOLD = 15;
@@ -21,8 +21,8 @@ function countBy<T>(items: T[], keysOf: (item: T) => string[]) {
  * Leyenda con filtros de visualización por tipo de nodo y por predicado.
  * Los totales salen de todo el grafo; los "shown" de lo que hay pintado ahora mismo.
  */
-export const GraphLegend = ({ model, allNodes, allEdges, shownNodes, shownEdges, hiddenTypes, hiddenPredicates }: {
-  model: GraphScene;
+export const KnowledgeGraphLegend = ({ model, allNodes, allEdges, shownNodes, shownEdges, hiddenTypes, hiddenPredicates }: {
+  model: KnowledgeGraphScene;
   allNodes: Node[];
   allEdges: Edge[];
   shownNodes: Node[];
@@ -30,7 +30,7 @@ export const GraphLegend = ({ model, allNodes, allEdges, shownNodes, shownEdges,
   hiddenTypes: string[];
   hiddenPredicates: string[];
 }) => {
-  const styles = useStyles2(getStyles);
+  const styles = useStyles2(getKnowledgeGraphStyles);
   const [collapsed, setCollapsed] = useState(true);
   const [tab, setTab] = useState<'types' | 'relations'>('types');
   const [query, setQuery] = useState('');

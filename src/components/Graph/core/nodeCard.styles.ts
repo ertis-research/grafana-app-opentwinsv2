@@ -6,7 +6,7 @@ const fadeIn = keyframes({
     to: { opacity: 1, transform: 'scale(1)' },
 });
 
-export function getNodesStyles(theme: GrafanaTheme2) {
+export function getNodeCardStyles(theme: GrafanaTheme2) {
     return {
         wrapper: {
             borderRadius: '4px',

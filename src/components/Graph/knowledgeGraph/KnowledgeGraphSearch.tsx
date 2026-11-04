@@ -1,11 +1,11 @@
 import React, { useCallback, useState } from 'react';
 import { useReactFlow } from 'reactflow';
 import { Combobox, ComboboxOption } from '@grafana/ui';
-import { GraphScene } from './KnowledgeGraphScene';
+import { KnowledgeGraphScene } from './KnowledgeGraphScene';
 import { searchNodes } from './graphIndex';
 
 
-export const GraphSearch = ({ model }: { model: GraphScene }) => {
+export const KnowledgeGraphSearch = ({ model }: { model: KnowledgeGraphScene }) => {
   const { getNode, setCenter, getZoom } = useReactFlow();
   const { selectedNodeId } = model.useState();
   const [searchedOption, setSearchedOption] = useState<ComboboxOption<string> | null>(null);

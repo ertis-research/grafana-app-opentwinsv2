@@ -1,21 +1,10 @@
 import React, { useCallback, useContext, useState } from 'react';
-import { BaseEdge, Edge, EdgeProps, useReactFlow, useStore } from 'reactflow';
-import { GraphActionsContext } from '../../knowledgeGraph/ExplorerActionsContext';
+import { BaseEdge, EdgeProps, useReactFlow, useStore } from 'reactflow';
+import { EdgeBendContext } from '../EdgeBendContext';
 import { Bend, boxOf, center, edgeCurve, toBend } from './edgeGeometry';
 
-export const FLOATING_EDGE = 'floating';
 const DRAG_THRESHOLD = 4;
 const SNAP_STRAIGHT = 8;
-
-export function toFloatingEdges(edges: Edge[]): Edge[] {
-  const lanes = new Map<string, number>();
-  return edges.map(e => {
-    const key = e.source < e.target ? `${e.source}|${e.target}` : `${e.target}|${e.source}`;
-    const lane = lanes.get(key) ?? 0;
-    lanes.set(key, lane + 1);
-    return { ...e, type: FLOATING_EDGE, data: { ...e.data, lane } };
-  });
-}
 
 /**
  * Arista recta entre los bordes de los nodos. Se puede arrastrar para curvarla
@@ -26,7 +15,7 @@ export const FloatingEdge: React.FC<EdgeProps> = ({
 }) => {
   const sourceNode = useStore(useCallback((s) => s.nodeInternals.get(source), [source]));
   const targetNode = useStore(useCallback((s) => s.nodeInternals.get(target), [target]));
-  const { onEdgeBend } = useContext(GraphActionsContext);
+  const onEdgeBend = useContext(EdgeBendContext);
   const { screenToFlowPosition } = useReactFlow();
   const [dragBend, setDragBend] = useState<Bend | null>(null);
   const [hover, setHover] = useState(false);

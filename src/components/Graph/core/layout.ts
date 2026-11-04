@@ -1,4 +1,7 @@
-import { Node, XYPosition } from 'reactflow';
+import { Edge, Node, XYPosition } from 'reactflow';
+import ELK from 'elkjs/lib/elk.bundled.js';
+
+const elk = new ELK();
 
 /** Above this size, animating at 60 renders per second is too expensive: nodes jump to their targets. */
 const MAX_ANIMATED_NODES = 400;
@@ -39,5 +42,31 @@ export function animateNodePositions<N extends Node>(
       }
     };
     requestAnimationFrame(step);
+  });
+}
+
+/** Layered top-down layout (ELK) shared by every graph view. Nodes keep their order and data. */
+export async function applyElkLayout(nodes: Node[], edges: Edge[], dir = 'DOWN'): Promise<Node[]> {
+  const graph = {
+    id: 'root',
+    layoutOptions: {
+      'elk.algorithm': 'layered',
+      'elk.layered.thoroughness': '1',
+      'elk.layered.crossingMinimization.strategy': 'LAYER_SWEEP',
+      'elk.direction': dir,
+      'nodePlacement.strategy': 'SIMPLE',
+      'spacing.nodeNode': '80',
+      'spacing.edgeNode': '50',
+      'layered.spacing.nodeNodeBetweenLayers': '120'
+    },
+    children: nodes.map((n) => ({ id: n.id, width: n.width ?? 180, height: n.height ?? 60 })),
+    edges: edges.map((e) => ({ id: e.id, sources: [e.source], targets: [e.target] })),
+  };
+
+  const layoutedGraph = await elk.layout(graph);
+  const posById = new Map((layoutedGraph.children ?? []).map((c: any) => [c.id, c]));
+  return nodes.map(node => {
+    const p = posById.get(node.id);
+    return { ...node, position: { x: p?.x ?? 0, y: p?.y ?? 0 } };
   });
 }

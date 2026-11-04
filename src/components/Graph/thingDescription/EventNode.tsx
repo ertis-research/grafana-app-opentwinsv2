@@ -1,5 +1,5 @@
 import { Handle, NodeProps, Position } from "reactflow";
-import { getNodesStyles } from "../core/nodeCard.styles";
+import { getNodeCardStyles } from "../core/nodeCard.styles";
 import { useStyles2 } from "@grafana/ui";
 import React from "react";
 
@@ -11,7 +11,7 @@ export interface EventNodeData {
 export const EventNode: React.FC<NodeProps<EventNodeData>> = ({ data }) => {
   // Convertimos a booleano por si viene undefined
   const isAutoEmit = !!data.autoEmit;
-  const styles = useStyles2(getNodesStyles);
+  const styles = useStyles2(getNodeCardStyles);
 
   return (
     <div style={styles.wrapper} className={styles.eventBorder}>

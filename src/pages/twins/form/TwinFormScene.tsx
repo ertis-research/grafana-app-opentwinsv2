@@ -49,11 +49,11 @@ import {
 import { thingService, ThingSummary } from 'services/thingService';
 import { twinsService } from 'services/twinsService';
 import { ontologyService } from 'services/ontologyService';
-import { applyElkLayout, parseOntologyGraph } from 'components/Graph/utils/ontologyParser';
-import { labelFromId } from 'components/Graph/utils/iri';
-import { EdgeType } from 'components/Graph/edges/edgeTypes';
-import { Bend, withoutBend } from 'components/Graph/edges/edgeGeometry';
-import { animateNodePositions } from 'components/Graph/utils/nodeAnimation';
+import { parseJsonLdGraph } from 'components/Graph/knowledgeGraph/jsonLdGraphParser';
+import { labelFromId } from 'components/Graph/knowledgeGraph/iri';
+import { EdgeType } from 'components/Graph/core/edges/edgeTypes';
+import { Bend, withoutBend } from 'components/Graph/core/edges/edgeGeometry';
+import { animateNodePositions, applyElkLayout } from 'components/Graph/core/layout';
 import { JsonLdGraph } from 'types/jsonLd.types';
 import { WoTThing } from 'types/wot.types';
 import { prefixRoute } from 'utils/utils.routing';
@@ -184,6 +184,11 @@ export interface TwinFormSceneState extends SceneObjectState {
   isSaving: boolean;
   /** True while the automatic layout is computed and animated. */
   isRelayouting: boolean;
+  /**
+   * Manual bends of the edges the canvas derives from node data ("@type" and "instance of"),
+   * by edge ID: those edges are not stored in `edges`, so their bend is kept here.
+   */
+  derivedEdgeBends: Record<string, Bend>;
 
   /** Whether the "How to build a twin" help panel is open, and the section to show expanded. */
   isHelpOpen: boolean;
@@ -209,6 +214,7 @@ const createInitialState = (): TwinFormSceneState => ({
   isJsonLdOpen: false,
   isSaving: false,
   isRelayouting: false,
+  derivedEdgeBends: {},
   isHelpOpen: false,
 });
 
@@ -826,7 +832,7 @@ export class TwinFormScene extends SceneObjectBase<TwinFormSceneState> {
 
     try {
       const jsonLd = await ontologyService.getOntologyByIdJsonLd(ontologyId, abortController.signal);
-      const parsed = await parseOntologyGraph(jsonLd);
+      const parsed = await parseJsonLdGraph(jsonLd);
       if (abortController.signal.aborted) {
         return;
       }
@@ -1371,11 +1377,15 @@ export class TwinFormScene extends SceneObjectBase<TwinFormSceneState> {
 
   /** Stores the curvature the user gave to an edge by dragging it (null restores the automatic one). */
   public setEdgeBend = (edgeId: string, bend: Bend | null) => {
+    const { edges, templateEdges, derivedEdgeBends } = this.state;
+    const isStored = (e: Edge) => e.id === edgeId;
+    if (!edges.some(isStored) && !templateEdges.some(isStored)) {
+      const { [edgeId]: _previous, ...others } = derivedEdgeBends;
+      this.setState({ derivedEdgeBends: bend ? { ...others, [edgeId]: bend } : others });
+      return;
+    }
     const withBend = <T extends Edge>(e: T): T => (e.id === edgeId ? { ...e, data: { ...e.data, bend: bend ?? undefined } } : e);
-    this.setState({
-      edges: this.state.edges.map(withBend),
-      templateEdges: this.state.templateEdges.map(withBend),
-    });
+    this.setState({ edges: edges.map(withBend), templateEdges: templateEdges.map(withBend) });
   };
 
   /**
@@ -1404,7 +1414,11 @@ export class TwinFormScene extends SceneObjectBase<TwinFormSceneState> {
     this.setState({ isRelayouting: true });
     try {
       const laid = await applyElkLayout(drawnNodes, layoutEdges);
-      this.setState({ edges: this.state.edges.map(withoutBend), templateEdges: this.state.templateEdges.map(withoutBend) });
+      this.setState({
+        edges: this.state.edges.map(withoutBend),
+        templateEdges: this.state.templateEdges.map(withoutBend),
+        derivedEdgeBends: {},
+      });
       await animateNodePositions(
         () => this.state.nodes,
         (nodes) => this.setState({ nodes }),

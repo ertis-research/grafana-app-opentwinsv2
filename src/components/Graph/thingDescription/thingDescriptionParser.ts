@@ -1,7 +1,7 @@
 import { Node, Edge, MarkerType } from 'reactflow'; // or '@xyflow/react'
 import { WoTThing } from 'types/wot.types';
-import { NodeType } from './nodeTypes';
-import { toFloatingEdges } from '../core/edges/FloatingEdge';
+import { ThingDescriptionNodeType } from './nodeTypes';
+import { EdgeType } from '../core/edges/edgeTypes';
 
 /**
  * Generates React Flow elements where the central Thing acts as a UML class
@@ -14,14 +14,14 @@ export function parseThingDescription(thing: WoTThing, thingState: Record<string
     const nodeIds = new Set<string>();
     const edgeIds = new Set<string>();
     const addNode = (node: Node) => { if (!nodeIds.has(node.id)) { nodeIds.add(node.id); nodes.push(node); } };
-    const addEdge = (edge: Edge) => { if (!edgeIds.has(edge.id)) { edgeIds.add(edge.id); edges.push(edge); } };
+    const addEdge = (edge: Edge) => { if (!edgeIds.has(edge.id)) { edgeIds.add(edge.id); edges.push({ ...edge, type: EdgeType.FLOATING }); } };
 
     const mainNodeId = thing.id || 'main-thing';
 
     // 1. Create the Central Node (UML Style)
     addNode({
         id: mainNodeId,
-        type: NodeType.THING, // We will map this type to a custom React component
+        type: ThingDescriptionNodeType.THING, // We will map this type to a custom React component
         position: { x: 400, y: 100 },
         data: {
             label: thing.title || 'Unknown Thing',
@@ -42,7 +42,7 @@ export function parseThingDescription(thing: WoTThing, thingState: Record<string
 
             addNode({
                 id: eventNodeId,
-                type: NodeType.EVENT, // Standard node
+                type: ThingDescriptionNodeType.EVENT, // Standard node
                 position: { x: 800, y: currentY },
                 data: { label: `${eventName}` },
             });
@@ -70,7 +70,7 @@ export function parseThingDescription(thing: WoTThing, thingState: Record<string
 
                 addNode({
                     id: subNodeId,
-                    type: NodeType.THING, // Standard node
+                    type: ThingDescriptionNodeType.THING, // Standard node
                     position: { x: 800, y: currentY },
                     data: { label: `${thingName}`, thingId: thingName, properties: {}, isExternal: true },
                 });
@@ -98,7 +98,7 @@ export function parseThingDescription(thing: WoTThing, thingState: Record<string
             // Node for the Subscribed Event
             addNode({
                 id: subNodeId,
-                type: NodeType.EVENT,
+                type: ThingDescriptionNodeType.EVENT,
                 position: { x: 800, y: currentY },
                 data: { label: `${eventName}` }
             });
@@ -122,7 +122,7 @@ export function parseThingDescription(thing: WoTThing, thingState: Record<string
                 if (!nodes.find(n => n.id === sourceNodeId)) {
                     addNode({
                         id: sourceNodeId,
-                        type: NodeType.THING, //CAMBIA ESTO POR EL THING
+                        type: ThingDescriptionNodeType.THING, //CAMBIA ESTO POR EL THING
                         position: { x: 1200, y: currentY },
                         data: {
                             label: sourceId,
@@ -149,5 +149,5 @@ export function parseThingDescription(thing: WoTThing, thingState: Record<string
         });
     }
 
-    return { nodes, edges: toFloatingEdges(edges) };
+    return { nodes, edges };
 }

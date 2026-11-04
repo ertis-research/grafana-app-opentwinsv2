@@ -1,15 +1,12 @@
 import { EventNode } from "./EventNode";
-import { OntologyNode } from "../knowledgeGraph/KnowledgeGraphNode";
 import { ThingNode } from "./ThingNode";
 
-export enum NodeType {
+export enum ThingDescriptionNodeType {
   THING = "ThingNode",
   EVENT = "EventNode",
-  ONTOLOGY = "OntologyNode"
 }
 
-export const nodeTypes: Record<NodeType, any> = {
-  [NodeType.THING]: ThingNode,
-  [NodeType.EVENT]: EventNode,
-  [NodeType.ONTOLOGY]: OntologyNode
+export const thingDescriptionNodeTypes: Record<ThingDescriptionNodeType, any> = {
+  [ThingDescriptionNodeType.THING]: ThingNode,
+  [ThingDescriptionNodeType.EVENT]: EventNode,
 };

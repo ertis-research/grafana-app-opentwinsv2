@@ -1,5 +1,5 @@
 import { SceneComponentProps } from "@grafana/scenes";
-import { GraphScene } from "components/Graph/GraphScene";
+import { KnowledgeGraphScene } from "components/Graph/knowledgeGraph/KnowledgeGraphScene";
 import { ListSplitRenderer } from "pages/listsplitview/ListSplitRenderer";
 import React, { useRef, useState } from "react";
 import { ExportButton } from "components/ExportButton/ExportButton";
@@ -7,7 +7,7 @@ import type { OntologyScene } from "./OntologyScene";
 import { getStyles } from "./ontology.styles";
 import { Button, Input, useStyles2 } from "@grafana/ui";
 
-export const OntologyRenderer = ({model, entity, graphScene}: SceneComponentProps<any> & {entity: string} & {graphScene: GraphScene}) => {
+export const OntologyRenderer = ({model, entity, graphScene}: SceneComponentProps<any> & {entity: string} & {graphScene: KnowledgeGraphScene}) => {
   const typedModel = model as OntologyScene;
   const styles = useStyles2(getStyles)
   const state = typedModel.useState();

@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Icon, useStyles2 } from "@grafana/ui";
-import { getStyles } from "./knowledgeGraph.styles";
+import { getKnowledgeGraphStyles } from "./knowledgeGraph.styles";
 
 export interface RelationGroup {
   predicate: string;
@@ -19,7 +19,7 @@ export const RelationGroups = ({ groups, direction, onNavigate, flat = false }: 
   onNavigate: (id: string) => void;
   flat?: boolean;   // sin cabecera ni flecha: lista simple siempre abierta (p. ej. instancias)
 }) => {
-  const styles = useStyles2(getStyles);
+  const styles = useStyles2(getKnowledgeGraphStyles);
   const [open, setOpen] = useState(() =>
     new Set(groups.filter(g => flat || g.items.length <= OPEN_BY_DEFAULT_MAX).map(g => g.predicate)));
   const [limits, setLimits] = useState<Record<string, number>>({});

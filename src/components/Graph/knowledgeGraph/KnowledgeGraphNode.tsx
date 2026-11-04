@@ -1,10 +1,10 @@
 import { ClickOutsideWrapper, Menu, useStyles2 } from "@grafana/ui";
 import React, { useContext, useState } from "react";
 import { Handle, NodeProps, Position } from "reactflow";
-import { getNodesStyles } from "../core/nodeCard.styles";
-import { GraphActionsContext } from "./ExplorerActionsContext";
+import { getNodeCardStyles } from "../core/nodeCard.styles";
+import { ExplorerActionsContext } from "./ExplorerActionsContext";
 
-export interface OntologyNodeData {
+export interface KnowledgeGraphNodeData {
   label: string;
   types: string[];
   expanded: boolean;
@@ -18,10 +18,13 @@ export interface OntologyNodeData {
   hasParents: boolean;
 }
 
-export const OntologyNode: React.FC<NodeProps<OntologyNodeData>> = ({ id, data, selected }) => {
-  const styles = useStyles2(getNodesStyles);
+/** Node type id of the knowledge graph nodes, set by the JSON-LD parser. */
+export const KNOWLEDGE_GRAPH_NODE = 'knowledgeGraphNode';
+
+export const KnowledgeGraphNode: React.FC<NodeProps<KnowledgeGraphNodeData>> = ({ id, data, selected }) => {
+  const styles = useStyles2(getNodeCardStyles);
   const nodeColor = data.color || '#999';
-  const { onExpand, onCollapse, onHide, collapsible, getHiddenByPredicate, hiddenPredicates } = useContext(GraphActionsContext);
+  const { onExpand, onCollapse, onHide, collapsible, getHiddenByPredicate, hiddenPredicates } = useContext(ExplorerActionsContext);
   const canCollapse = collapsible.has(id);
   const [expandMenu, setExpandMenu] = useState<Array<{ predicate: string; count: number }> | null>(null);
 
@@ -136,3 +139,5 @@ export const OntologyNode: React.FC<NodeProps<OntologyNodeData>> = ({ id, data, 
     </div>
   );
 };
+
+export const knowledgeGraphNodeTypes = { [KNOWLEDGE_GRAPH_NODE]: KnowledgeGraphNode };

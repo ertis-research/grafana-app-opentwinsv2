@@ -7,8 +7,8 @@ import { ListSplitScene, ListSplitSceneState, PaginatedList } from 'pages/listsp
 
 import React from 'react';
 import { TwinsListRenderer } from './TwinsListRenderer';
-import { GraphManager } from 'components/Graph/GraphManager';
-import { GraphScene } from 'components/Graph/GraphScene';
+import { KnowledgeGraphLoader } from 'components/Graph/knowledgeGraph/knowledgeGraphLoader';
+import { KnowledgeGraphScene } from 'components/Graph/knowledgeGraph/KnowledgeGraphScene';
 import { ExportFormat } from 'components/ExportButton/ExportButton';
 
 export interface TwinsListSceneState extends ListSplitSceneState {
@@ -17,20 +17,20 @@ export interface TwinsListSceneState extends ListSplitSceneState {
 
 export class TwinsListScene extends ListSplitScene {
 
-  private readonly GraphView: GraphScene;
+  private readonly GraphView: KnowledgeGraphScene;
 
   static override Component = ({model}: SceneComponentProps<any>) => {
     const typedModel = model as TwinsListScene;
     return <TwinsListRenderer model={typedModel} entity={'twin'} graphScene={typedModel.GraphView}/>
   };
 
-  private readonly GraphManager: GraphManager; 
+  private readonly graphLoader: KnowledgeGraphLoader; 
 
   constructor(initialState: Partial<TwinsListSceneState>, routeBasePath?: string){
     super('twin', initialState, routeBasePath);
-    this.GraphView = new GraphScene({});
-    this.GraphManager = new GraphManager(this.GraphView, this as unknown as ListSplitScene);
-    this.GraphView.setManager(this.GraphManager);
+    this.GraphView = new KnowledgeGraphScene({});
+    this.graphLoader = new KnowledgeGraphLoader(this.GraphView, this as unknown as ListSplitScene);
+    this.GraphView.setLoader(this.graphLoader);
   }
 
   override fetchItems = async (params?: { page?: number; pageSize?: number; search?: string; }): Promise<PaginatedList> => {
@@ -60,7 +60,7 @@ export class TwinsListScene extends ListSplitScene {
         list: this.state.list.filter(o => o.id !== selected),
         rawJsonLd: null
       });
-      this.GraphManager.emptyGraphElements();
+      this.graphLoader.emptyGraphElements();
       appEvents.publish({
         type: AppEvents.alertSuccess.name,
         payload: ['Twin deleted', `ID: ${selected}`],
@@ -79,14 +79,14 @@ export class TwinsListScene extends ListSplitScene {
    * Loads a specific twin and parses it into a graph layout using the external parser.
    */
   async loadTwin(twinId: string, signal: AbortSignal) {
-    this.GraphManager.emptyGraphElements();
+    this.graphLoader.emptyGraphElements();
 
     console.log('Loading twin with ID:', twinId);
     const jsonld: any = await twinsService.getTwinByIdJsonLd(twinId, signal);
     if (signal.aborted) { return; }
     console.log('Loaded twin JSON-LD:', jsonld);
 
-    await this.GraphManager.initializeGraphElementsFromJsonLd(jsonld, signal);
+    await this.graphLoader.initializeGraphElementsFromJsonLd(jsonld, signal);
     return jsonld;
   }
 

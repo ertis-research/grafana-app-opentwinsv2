@@ -1,8 +1,8 @@
 import { AppEvents } from "@grafana/data";
 import { getAppEvents } from "@grafana/runtime";
 import { SceneComponentProps } from "@grafana/scenes";
-import { GraphManager } from "components/Graph/GraphManager";
-import { GraphScene } from "components/Graph/GraphScene";
+import { KnowledgeGraphLoader } from "components/Graph/knowledgeGraph/knowledgeGraphLoader";
+import { KnowledgeGraphScene } from "components/Graph/knowledgeGraph/KnowledgeGraphScene";
 import { ExportFormat } from "components/ExportButton/ExportButton";
 import { ListSplitScene, ListSplitSceneState, PaginatedList } from "pages/listsplitview/ListSplitScene";
 import React from "react";
@@ -14,8 +14,8 @@ export interface OntologySceneState extends ListSplitSceneState {
 }
 
 export class OntologyScene extends ListSplitScene {
-  private readonly GraphView: GraphScene;
-  private readonly GraphManager: GraphManager;
+  private readonly GraphView: KnowledgeGraphScene;
+  private readonly graphLoader: KnowledgeGraphLoader;
 
   static override Component = ({ model }: SceneComponentProps<any>) => {
     const typedModel = model as OntologyScene;
@@ -24,9 +24,9 @@ export class OntologyScene extends ListSplitScene {
 
   constructor(initialState: Partial<OntologySceneState>, routeBasePath?: string) {
     super('ontology', initialState, routeBasePath);
-    this.GraphView = new GraphScene({});
-    this.GraphManager = new GraphManager(this.GraphView, this as unknown as ListSplitScene);
-    this.GraphView.setManager(this.GraphManager);
+    this.GraphView = new KnowledgeGraphScene({});
+    this.graphLoader = new KnowledgeGraphLoader(this.GraphView, this as unknown as ListSplitScene);
+    this.GraphView.setLoader(this.graphLoader);
   }
 
   override fetchItems = async (params?: { page?: number; pageSize?: number; search?: string; }): Promise<PaginatedList> => {
@@ -52,11 +52,11 @@ export class OntologyScene extends ListSplitScene {
    * Loads a specific ontology and parses it into a graph layout using the external parser.
    */
   async loadOntology(ontologyId: string, signal: AbortSignal) {
-    this.GraphManager.emptyGraphElements();
+    this.graphLoader.emptyGraphElements();
     const jsonld: any = await ontologyService.getOntologyByIdJsonLd(ontologyId, signal);
     if (signal.aborted) { return; }
 
-    await this.GraphManager.initializeGraphElementsFromJsonLd(jsonld, signal);
+    await this.graphLoader.initializeGraphElementsFromJsonLd(jsonld, signal);
     return jsonld;
   }
 
@@ -77,7 +77,7 @@ export class OntologyScene extends ListSplitScene {
         list: this.state.list.filter(o => o.id !== selected),
         rawJsonLd: null
       });
-      this.GraphManager.emptyGraphElements();
+      this.graphLoader.emptyGraphElements();
       appEvents.publish({
         type: AppEvents.alertSuccess.name,
         payload: ['Ontology deleted', `ID: ${selected}`],

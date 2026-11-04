@@ -1,12 +1,12 @@
-import { GraphScene } from "./KnowledgeGraphScene";
+import { KnowledgeGraphScene } from "./KnowledgeGraphScene";
 import { ListSplitScene } from "pages/listsplitview/ListSplitScene";
-import { parseOntologyGraph } from "./jsonLdGraphParser";
+import { parseJsonLdGraph } from "./jsonLdGraphParser";
 
-export class GraphManager {
-    private readonly graphModel: GraphScene;
+export class KnowledgeGraphLoader {
+    private readonly graphModel: KnowledgeGraphScene;
     private mainModel: ListSplitScene;
 
-    constructor(graphModel: GraphScene, mainModel: ListSplitScene) {
+    constructor(graphModel: KnowledgeGraphScene, mainModel: ListSplitScene) {
         this.graphModel = graphModel;
         this.mainModel = mainModel;
     }
@@ -30,7 +30,7 @@ export class GraphManager {
      */
     public initializeGraphElementsFromJsonLd = async (jsonld: any, signal?: AbortSignal) => {
         console.log('Initializing graph elements from JSON-LD');
-        const { allNodes, allEdges, initialNodes, initialEdges, index } = await parseOntologyGraph(jsonld);
+        const { allNodes, allEdges, initialNodes, initialEdges, index } = await parseJsonLdGraph(jsonld);
         if (signal?.aborted) { return; }
         console.log('Parsed graph elements:', { allNodes, allEdges, initialNodes, initialEdges, index });
         this.graphModel.setIndex(index);                                  // el índice sale del parser
