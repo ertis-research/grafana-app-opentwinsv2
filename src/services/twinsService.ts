@@ -59,6 +59,17 @@ class TwinsService extends BaseApiClient {
     return this.post(`${SERVICE_ID}/twins/${encodeURIComponent(id)}`, twin);
   }
 
+  /**
+   * Creates a twin straight from an RDF file. When `shapeId` is given, the backend validates
+   * the graph against that Shape Graph and rejects the import if it does not conform.
+   */
+  importTwin(id: string, format: 'ttl', file: File, shapeId?: string) {
+    const endpointByFormat = { ttl: 'ttl' };
+    const formData = new FormData();
+    formData.append('twinFile', file);
+    return this.requestWithNativeFetch('POST', `${SERVICE_ID}/twins/${encodeURIComponent(id)}/import/${endpointByFormat[format]}`, formData, { shapeId });
+  }
+
   deleteTwin(id: string) {
     return this.delete(`${SERVICE_ID}/twins/${encodeURIComponent(id)}`);
   }

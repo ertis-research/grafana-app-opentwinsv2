@@ -10,6 +10,7 @@ import { TwinsListRenderer } from './TwinsListRenderer';
 import { KnowledgeGraphLoader } from 'components/Graph/knowledgeGraph/knowledgeGraphLoader';
 import { KnowledgeGraphScene } from 'components/Graph/knowledgeGraph/KnowledgeGraphScene';
 import { ExportFormat } from 'components/ExportButton/ExportButton';
+import { ImportRequest } from 'components/ImportButton/ImportButton';
 
 export interface TwinsListSceneState extends ListSplitSceneState {
 
@@ -42,6 +43,20 @@ export class TwinsListScene extends ListSplitScene {
   override deleteSelected = async () => await this.deleteTwin();
 
   exportTwin = (twinId: string, format: ExportFormat) => twinsService.exportTwin(twinId, format);
+
+  /**
+   * Creates a twin from an uploaded file and selects it. Errors are rethrown so the
+   * import modal can show them and let the user fix the input (e.g. a duplicated id).
+   */
+  importTwin = async ({ id, format, file, shapeId }: ImportRequest) => {
+    await twinsService.importTwin(id, format, file, shapeId);
+    getAppEvents().publish({
+      type: AppEvents.alertSuccess.name,
+      payload: ['Twin imported', `ID: ${id}`],
+    });
+    this.fetch(true);
+    this.select(id);
+  };
 
   /**
    * Deletes the currently selected twin.
