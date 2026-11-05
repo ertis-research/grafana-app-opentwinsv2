@@ -54,8 +54,9 @@ class ThingService extends BaseApiClient {
     };
   }
 
-  getThingById(id: string) {
-    return this.get<any>(`${SERVICE_ID}/things/${encodeURIComponent(id)}`);
+  /** @param showErrorAlert `false` when the caller shows the failure itself (e.g. on a graph node). */
+  getThingById(id: string, { signal, showErrorAlert }: { signal?: AbortSignal; showErrorAlert?: boolean } = {}) {
+    return this.get<any>(`${SERVICE_ID}/things/${encodeURIComponent(id)}`, undefined, undefined, signal, showErrorAlert);
   }
 
   getThingByIdJsonLd(id: string) {

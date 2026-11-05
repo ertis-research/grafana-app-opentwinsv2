@@ -21,8 +21,9 @@ const overlaps = (a: Rect, b: Rect, margin = 20) =>
   a.x < b.x + b.w + margin && a.x + a.w + margin > b.x &&
   a.y < b.y + b.h + margin && a.y + a.h + margin > b.y;
 
-// Los nodos nuevos aún no están medidos: estimamos la altura por nº de propiedades (ajusta el 24)
-const estimateHeight = (n: Node) => DEFAULT_H + 24 * Object.keys(n.data.properties ?? {}).length;
+// Los nodos nuevos aún no están medidos: estimamos la altura por nº de propiedades (ajusta el 24),
+// salvo que el grafo ya traiga una estimación propia en `height`
+const estimateHeight = (n: Node) => n.height ?? DEFAULT_H + 24 * Object.keys(n.data.properties ?? {}).length;
 
 export function placeChildrenBelow(
   parent: Node, children: Node[], existing: Node[]
@@ -126,6 +127,12 @@ export function computeRemoval(
     patches.set(id, { hiddenChildren: hidden, expanded: hidden === 0 });
   }
   return { removed, patches };
+}
+
+/** Visible nodes whose "−" would hide something (children that no other visible parent keeps). */
+export function collapsibleNodes(visibleIds: string[], index: GraphIndex): Set<string> {
+  const visible = visibleIds.map(id => ({ id }));
+  return new Set(visibleIds.filter(id => computeRemoval(id, visible, index, 'children').removed.size > 0));
 }
 
 export function highlightGraphSelection(nodeId: string | null, nodes: Node[], edges: Edge[]) {

@@ -21,6 +21,7 @@ export class BaseApiClient {
     /**
      * Método central que maneja todas las peticiones HTTP a través del proxy.
      * Utiliza el genérico <T> para saber qué tipo de dato va a devolver.
+     * @param showErrorAlert `false` when the caller shows the failure itself (Grafana shows a toast otherwise).
      */
     protected async request<T>(
         method: string,
@@ -28,7 +29,8 @@ export class BaseApiClient {
         data?: any,
         params?: any,
         headers?: Record<string, string | undefined>,
-        signal?: AbortSignal
+        signal?: AbortSignal,
+        showErrorAlert = true
     ): Promise<T> {
         try {
             const options: any = {
@@ -36,6 +38,7 @@ export class BaseApiClient {
                 method,
                 data,
                 params,
+                showErrorAlert,
             };
             if (headers) {
                 options.headers = headers;
@@ -64,8 +67,8 @@ export class BaseApiClient {
         }
     }
 
-    protected get<T>(endpoint: string, params?: Record<string, any>, headers?: Record<string, string | undefined>, signal?: AbortSignal): Promise<T> {
-        return this.request<T>('GET', endpoint, undefined, params, headers, signal);
+    protected get<T>(endpoint: string, params?: Record<string, any>, headers?: Record<string, string | undefined>, signal?: AbortSignal, showErrorAlert?: boolean): Promise<T> {
+        return this.request<T>('GET', endpoint, undefined, params, headers, signal, showErrorAlert);
     }
 
     protected post<T>(endpoint: string, data?: any, headers?: Record<string, string | undefined>, signal?: AbortSignal): Promise<T> {

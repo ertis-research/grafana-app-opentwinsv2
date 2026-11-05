@@ -45,8 +45,11 @@ export function animateNodePositions<N extends Node>(
   });
 }
 
-/** Layered top-down layout (ELK) shared by every graph view. Nodes keep their order and data. */
-export async function applyElkLayout(nodes: Node[], edges: Edge[], dir = 'DOWN'): Promise<Node[]> {
+/**
+ * Layered top-down layout (ELK) shared by every graph view. Nodes keep their order and data.
+ * @param layoutOptions ELK options that override the defaults (e.g. another `elk.algorithm`).
+ */
+export async function applyElkLayout(nodes: Node[], edges: Edge[], dir = 'DOWN', layoutOptions: Record<string, string> = {}): Promise<Node[]> {
   const graph = {
     id: 'root',
     layoutOptions: {
@@ -57,7 +60,8 @@ export async function applyElkLayout(nodes: Node[], edges: Edge[], dir = 'DOWN')
       'nodePlacement.strategy': 'SIMPLE',
       'spacing.nodeNode': '80',
       'spacing.edgeNode': '50',
-      'layered.spacing.nodeNodeBetweenLayers': '120'
+      'layered.spacing.nodeNodeBetweenLayers': '120',
+      ...layoutOptions,
     },
     children: nodes.map((n) => ({ id: n.id, width: n.width ?? 180, height: n.height ?? 60 })),
     edges: edges.map((e) => ({ id: e.id, sources: [e.source], targets: [e.target] })),

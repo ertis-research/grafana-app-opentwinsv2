@@ -12,6 +12,12 @@ export interface PaginatedTwins extends Omit<PaginatedList, 'items'>{
   items: ItemTwin[];
 }
 
+/** Thing that belongs to a twin, as returned by `/twins/{id}/things`. */
+export interface TwinMember {
+  thingId: string;
+  name?: string;
+}
+
 const SERVICE_ID = '/twins';
 
 class TwinsService extends BaseApiClient {
@@ -39,6 +45,18 @@ class TwinsService extends BaseApiClient {
 
   getTwinById(id: string) {
     return this.get<any>(`${SERVICE_ID}/twins/${encodeURIComponent(id)}`);
+  }
+
+  /**
+   * Things of a twin with their real ids. Prefer it over `thingsOfTwin` of the list, which holds the
+   * node names (the TD titles) instead of the ids.
+   */
+  async getTwinThings(id: string, signal?: AbortSignal): Promise<TwinMember[]> {
+    const response = await this.get<any[]>(`${SERVICE_ID}/twins/${encodeURIComponent(id)}/things`, undefined, undefined, signal);
+    // Tolerate both camelCase and PascalCase serialization of the backend record
+    return (response ?? [])
+      .map((item) => ({ thingId: item.thingId ?? item.ThingId ?? '', name: item.name ?? item.Name ?? undefined }))
+      .filter((member) => member.thingId);
   }
 
   getTwinByIdJsonLd(id: string, signal?: AbortSignal) {

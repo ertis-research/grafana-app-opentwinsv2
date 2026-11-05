@@ -8,7 +8,7 @@ import { ExplorerActionsContext } from "./ExplorerActionsContext";
 import { EdgeBendContext } from "../core/EdgeBendContext";
 import { knowledgeGraphNodeTypes } from "./KnowledgeGraphNode";
 import { KnowledgeGraphSearch } from "./KnowledgeGraphSearch";
-import { computeRemoval, hiddenByPredicate } from "./graphExploration";
+import { collapsibleNodes, hiddenByPredicate } from "./graphExploration";
 import { toDisplayEdges } from "../core/edges/edgeRouting";
 import { applyViewFilters } from "./viewFilters";
 import { RelationGroup, RelationGroups } from "./RelationGroups";
@@ -43,13 +43,7 @@ export const KnowledgeGraphRenderer = ({ model }: SceneComponentProps<KnowledgeG
   const visibleKey = state.nodes.map(n => n.id).join('\n');
   const collapsible = useMemo(() => {
     const idx = model.getIndex();
-    const set = new Set<string>();
-    if (!idx || !visibleKey) { return set; }
-    const visible = visibleKey.split('\n').map(id => ({ id }));
-    for (const { id } of visible) {
-      if (computeRemoval(id, visible, idx, 'children').removed.size > 0) { set.add(id); }
-    }
-    return set;
+    return idx && visibleKey ? collapsibleNodes(visibleKey.split('\n'), idx) : new Set<string>();
   }, [model, visibleKey]);
 
   const hiddenPredicateSet = useMemo(() => new Set(state.hiddenPredicates), [state.hiddenPredicates]);

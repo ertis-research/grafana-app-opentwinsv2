@@ -9,6 +9,7 @@ import { buildIndex } from './graphIndex';
 import { countHidden } from './graphExploration';
 import { JsonLdArray } from 'jsonld/jsonld-spec';
 import { labelFromId } from './iri';
+import { typeColor } from '../core/typeColor';
 
 const AUTO_SHOW_ALL_MAX = 10;
 
@@ -90,19 +91,6 @@ export function extractProperties(node: JsonLdNode): Record<string, any> {
   return props;
 }
 
-export function typeColor(types: string[]): string {
-  if (!types.length) { return 'hsl(200, 15%, 70%)'; }
-
-  let hash = 0;
-  const typeStr = types[0];
-
-  for (let i = 0; i < typeStr.length; i++) {
-    hash = (hash * 31 + typeStr.charCodeAt(i)) & 0xffffffff;
-  }
-
-  const hue = Math.abs(hash) % 360;
-  return `hsl(${hue}, 75%, 65%)`;
-}
 function protectNullValues(doc: any): any {
   const text = JSON.stringify(doc);
   if (!text.includes('null')) { return doc; }   // camino rápido: nada que clonar ni parsear

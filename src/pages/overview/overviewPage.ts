@@ -2,18 +2,16 @@ import { EmbeddedScene, SceneAppPage, SceneFlexItem, SceneFlexLayout } from '@gr
 import { prefixRoute } from 'utils/utils.routing';
 import { ROUTES } from '../../app-constants';
 import { PageLayoutType } from '@grafana/data';
-import { OntologyScene } from 'pages/ontologies/OntologyScene';
+import { OverviewScene } from './OverviewScene';
 
 function getScene(): EmbeddedScene {
-    const graphScene = new OntologyScene({});
-
     return new EmbeddedScene({
         body: new SceneFlexLayout({
             direction: 'column',
             children: [
                 new SceneFlexItem({
                     ySizing: 'fill',
-                    body: graphScene,
+                    body: new OverviewScene(),
                 }),
             ],
         }),
