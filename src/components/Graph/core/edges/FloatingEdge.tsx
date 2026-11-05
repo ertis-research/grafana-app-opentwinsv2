@@ -1,10 +1,24 @@
-import React, { useCallback, useContext, useState } from 'react';
-import { BaseEdge, EdgeProps, useReactFlow, useStore } from 'reactflow';
+import React, { useCallback, useContext, useRef, useState } from 'react';
+import { BaseEdge, EdgeLabelRenderer, EdgeProps, useReactFlow, useStore } from 'reactflow';
+import { Icon, IconName, Tooltip, useTheme2 } from '@grafana/ui';
 import { EdgeBendContext } from '../EdgeBendContext';
 import { Bend, boxOf, center, edgeCurve, toBend } from './edgeGeometry';
 
 const DRAG_THRESHOLD = 4;
 const SNAP_STRAIGHT = 8;
+/** Vertical distance from the label to the row of badges, so both stay readable. */
+const BADGES_OFFSET = 16;
+
+/**
+ * Small icon under the label of an edge (`data.badges`), to flag a state without lengthening the
+ * label, e.g. a subscription no rule reacts to. The tooltip says what it means.
+ */
+export interface EdgeBadge {
+  icon: IconName;
+  tooltip: string;
+  /** A problem to notice: the icon and the whole bubble turn red. */
+  tone?: 'error';
+}
 
 /**
  * Arista recta entre los bordes de los nodos. Se puede arrastrar para curvarla
@@ -19,6 +33,9 @@ export const FloatingEdge: React.FC<EdgeProps> = ({
   const { screenToFlowPosition } = useReactFlow();
   const [dragBend, setDragBend] = useState<Bend | null>(null);
   const [hover, setHover] = useState(false);
+  const theme = useTheme2();
+  // Transparent wide path that receives the pointer: the badge bubble forwards right clicks to it
+  const interactionPathRef = useRef<SVGPathElement>(null);
 
   if (!sourceNode?.positionAbsolute || !targetNode?.positionAbsolute || source === target) {
     return null; // los auto-bucles no se dibujan (siguen apareciendo en el panel de detalles)
@@ -58,6 +75,8 @@ export const FloatingEdge: React.FC<EdgeProps> = ({
   };
 
   const showHandle = hover || selected || dragBend !== null;
+  const badges: EdgeBadge[] = data?.badges ?? [];
+  const hasError = badges.some((badge) => badge.tone === 'error');
 
   return (
     <g onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
@@ -74,6 +93,7 @@ export const FloatingEdge: React.FC<EdgeProps> = ({
         interactionWidth={0}
       />
       <path
+        ref={interactionPathRef}
         d={path}
         className="nopan"
         fill="none"
@@ -94,6 +114,52 @@ export const FloatingEdge: React.FC<EdgeProps> = ({
           onPointerDown={onPointerDown}
           onDoubleClick={(e) => { e.stopPropagation(); onEdgeBend(id, null); }}
         />
+      )}
+      {badges.length > 0 && (
+        <EdgeLabelRenderer>
+          {/*
+            The bubble sits over the middle of the edge, where its bend handle is, so it works as that
+            handle (drag to bend, double click to reset) and passes right clicks to the edge for its menu
+          */}
+          <div
+            className="nodrag nopan"
+            onPointerDown={onPointerDown}
+            onDoubleClick={(e) => { e.stopPropagation(); onEdgeBend(id, null); }}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              interactionPathRef.current?.dispatchEvent(
+                new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: e.clientX, clientY: e.clientY })
+              );
+            }}
+            style={{
+              cursor: dragBend ? 'grabbing' : 'grab',
+              position: 'absolute',
+              transform: `translate(-50%, -50%) translate(${h.x}px, ${h.y + (label ? BADGES_OFFSET : 0)}px)`,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 4,
+              // One bubble for the whole row, so the icons read as a single label of the edge
+              padding: '2px 6px',
+              borderRadius: theme.shape.radius.pill,
+              // The red tint is layered over the panel color: on its own it is translucent and the edge would show through
+              background: hasError
+                ? `linear-gradient(${theme.colors.error.transparent}, ${theme.colors.error.transparent}), ${theme.colors.background.primary}`
+                : theme.colors.background.primary,
+              border: `1px solid ${hasError ? theme.colors.error.border : theme.colors.border.medium}`,
+              boxShadow: theme.shadows.z1,
+              pointerEvents: 'all',
+            }}
+          >
+            {badges.map((badge) => (
+              <Tooltip key={badge.icon} content={badge.tooltip} placement="bottom">
+                <span style={{ display: 'flex', color: badge.tone === 'error' ? theme.colors.error.text : theme.colors.text.secondary }}>
+                  <Icon name={badge.icon} size="sm" />
+                </span>
+              </Tooltip>
+            ))}
+          </div>
+        </EdgeLabelRenderer>
       )}
     </g>
   );

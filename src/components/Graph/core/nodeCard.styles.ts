@@ -178,6 +178,11 @@ export function getNodeCardStyles(theme: GrafanaTheme2) {
             cursor: 'pointer',
             '&:hover': { background: theme.colors.background.secondary, borderColor: theme.colors.primary.border },
         }),
+        /** Hidden node action, shown while hovering the node (with the `hide-node-btn` class, see `nodeRoot`). */
+        revealOnHover: css({
+            opacity: 0,
+            transition: 'opacity 0.15s',
+        }),
         expandMenu: css({
             position: 'absolute',
             top: 'calc(100% + 4px)',

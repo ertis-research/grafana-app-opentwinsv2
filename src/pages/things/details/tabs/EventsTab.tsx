@@ -10,11 +10,11 @@ export const EventsTab: React.FC<{ thing: WoTThing }> = ({ thing }) => {
 
   return (
     <>
-      <TabHeader icon="bell" title="Events" subtitle="Notifications this Thing emits, which other Things can subscribe to." count={events.length} />
+      <TabHeader icon="bell" title="Emitted events" subtitle="Notifications this Thing emits, which other Things can subscribe to." count={events.length} />
       {events.length === 0 ? (
         <TabEmptyState
           icon="bell"
-          title="No events"
+          title="No emitted events"
           message="This Thing does not declare any event. Events are defined in its Thing Description, under events."
         />
       ) : (

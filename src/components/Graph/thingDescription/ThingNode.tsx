@@ -29,6 +29,8 @@ export interface ThingGraphActions {
   openThing?: (thingId: string) => void;
   loadingThings: ReadonlySet<string>;
   thingErrors: Readonly<Record<string, string>>;
+  /** Subscribes the root Thing to an event of another Thing. Only provided while the graph is editable. */
+  subscribeToEvent?: (ownerThingId: string, eventName: string) => void;
 }
 
 export const ThingGraphActionsContext = createContext<ThingGraphActions>({

@@ -242,6 +242,31 @@ export function getThingDetailsStyles(theme: GrafanaTheme2) {
       color: ${textPrimary};
       white-space: pre-wrap;
     `,
+    // === OVERVIEW: bar to save the changes made in the graph ===
+    draftBar: css`
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-width: 520px;
+    `,
+    draftBarRow: css`
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 8px 6px 12px;
+      background: ${panelBg};
+      border: 1px solid ${theme.colors.warning.border};
+      border-radius: ${theme.shape.radius.default};
+      box-shadow: ${theme.shadows.z2};
+      color: ${textPrimary};
+
+      & > svg {
+        color: ${theme.colors.warning.text};
+      }
+      & > span {
+        margin-right: 8px;
+      }
+    `,
     // === RELATIONS: one row per link, "rel → target" ===
     // A shared grid (rows are subgrids) so every target starts at the same x, whatever the rel length
     relationList: css`

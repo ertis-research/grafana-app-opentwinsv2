@@ -144,6 +144,8 @@ interface RuleEditorModalProps {
   thing: WoTThing;
   /** Name of the rule being edited; a new rule is created when it is absent. */
   ruleName?: string;
+  /** Event a new rule starts with, e.g. when it is created from a subscription in the graph. */
+  initialEvent?: string;
   rule?: ThingRule;
   isSaving: boolean;
   error?: string;
@@ -151,7 +153,7 @@ interface RuleEditorModalProps {
   onDismiss: () => void;
 }
 
-export const RuleEditorModal = ({ thing, ruleName, rule, isSaving, error, onSave, onDismiss }: RuleEditorModalProps) => {
+export const RuleEditorModal = ({ thing, ruleName, initialEvent, rule, isSaving, error, onSave, onDismiss }: RuleEditorModalProps) => {
   const styles = useStyles2(getStyles);
   const subscribedEvents = (thing['otv2:subscribedEvents'] ?? []).map((s) => s['otv2:event']);
   const properties = Object.keys(thing.properties ?? {});
@@ -161,7 +163,7 @@ export const RuleEditorModal = ({ thing, ruleName, rule, isSaving, error, onSave
   const [name, setName] = useState(ruleName ?? '');
   const [mode, setMode] = useState(rule && !initialSimpleRule ? EditorMode.ADVANCED : EditorMode.GUIDED);
   const [simpleRule, setSimpleRule] = useState<SimpleRule>(
-    initialSimpleRule ?? { description: '', event: subscribedEvents[0] ?? '', conditions: [], updates: [], emits: [] }
+    initialSimpleRule ?? { description: '', event: initialEvent ?? subscribedEvents[0] ?? '', conditions: [], updates: [], emits: [] }
   );
   const [advancedText, setAdvancedText] = useState(rule && !initialSimpleRule ? JSON.stringify(rule, null, 2) : '');
   const [modeError, setModeError] = useState<string>();

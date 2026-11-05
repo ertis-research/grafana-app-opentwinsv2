@@ -1,4 +1,6 @@
 import { StateWrapper, thingService } from 'services/thingService';
+import { describeApiError } from 'services/baseClient';
+import { applyGraphEdits, GraphEdit, withGraphEdit } from './tabs/overview/graphEdits';
 import { WoTThing } from 'types/wot.types';
 import { SceneComponentProps, SceneObjectBase, SceneObjectState } from '@grafana/scenes';
 import { ThingDetailsSceneRenderer } from './ThingDetailsRenderer';
@@ -13,6 +15,10 @@ export interface ThingDetailsSceneState extends SceneObjectState {
   thingState: StateWrapper;
   isLoading: boolean;
   activeTab: TabKey;
+  /** Changes made in the Overview graph and not saved yet (kept while switching tabs). */
+  graphEdits: GraphEdit[];
+  isSavingGraphEdits: boolean;
+  graphEditsError?: string;
 }
 
 
@@ -30,6 +36,8 @@ export class ThingDetailsScene<TState extends ThingDetailsSceneState = ThingDeta
       thingState: {},
       isLoading: true,
       activeTab: 'overview',
+      graphEdits: [] as GraphEdit[],
+      isSavingGraphEdits: false,
       ...childState,
     } as TState);
 
@@ -76,6 +84,40 @@ export class ThingDetailsScene<TState extends ThingDetailsSceneState = ThingDeta
     if (this.isActive) {
       this.setState({ thing } as TState);
     }
+  };
+
+  public addGraphEdit = (edit: GraphEdit): void => {
+    this.setState({ graphEdits: withGraphEdit(this.state.graphEdits, edit), graphEditsError: undefined } as TState);
+  };
+
+  public discardGraphEdits = (): void => {
+    this.setState({ graphEdits: [] as GraphEdit[], graphEditsError: undefined } as TState);
+  };
+
+  /**
+   * Saves the graph draft with a single PUT of the whole Thing Description: the only edit path that
+   * also registers the subscriptions in the event router. The draft is kept if the save fails.
+   */
+  public saveGraphEdits = async (): Promise<void> => {
+    const { thing, graphEdits } = this.state;
+    if (!thing || graphEdits.length === 0) {
+      return;
+    }
+    this.setState({ isSavingGraphEdits: true, graphEditsError: undefined } as TState);
+    try {
+      await thingService.updateThing(applyGraphEdits(thing, graphEdits));
+    } catch (error) {
+      this.setState({ isSavingGraphEdits: false, graphEditsError: describeApiError(error, 'Could not save the changes.') } as TState);
+      return;
+    }
+    // Reloaded before dropping the draft, so the graph never shows the old description in between
+    let reloadError: string | undefined;
+    try {
+      await this.reloadThing();
+    } catch (error) {
+      reloadError = describeApiError(error, 'The changes were saved, but the Thing could not be reloaded. Refresh the page to see them.');
+    }
+    this.setState({ graphEdits: [] as GraphEdit[], isSavingGraphEdits: false, graphEditsError: reloadError } as TState);
   };
 
   public handleBackToList = (): void => {

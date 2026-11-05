@@ -17,7 +17,7 @@ export type ThingTabKey = TabKey & (typeof THING_TAB_KEYS[number])
 const EMPTY_STATE: StateWrapper = { meta: { isUpdating: false, lastUpdate: "" }, data: {} };
 
 export const ThingTabComponents: Record<ThingTabKey, TabComponent> = {
-    overview: (thing, thingState = EMPTY_STATE) => <OverviewTab thing={thing} thingState={thingState} />,
+    overview: (thing, thingState = EMPTY_STATE, extendedState, scene) => <OverviewTab thing={thing} thingState={thingState} scene={scene} />,
     properties: (thing, thingState = EMPTY_STATE) => <PropertiesTab thing={thing} thingState={thingState} />,
     relations: (thing, thingState, extendedState, scene) => <RelationsTab thing={thing} scene={scene} />,
     actions: (thing) => <ActionsTab thing={thing} />,
@@ -45,7 +45,7 @@ export const ThingTabLabels: Record<ThingTabKey, string> = {
     properties: "Properties",
     relations: "Relations",
     actions: "Actions",
-    events: "Events",
+    events: "Emitted events",
     subscribedEvents: "Subscribed events",
     rules: "Rules & Logic",
     raw: "Raw JSON"
