@@ -30,7 +30,12 @@
     },
     {
       "path": "opentrack-api/*",
-      "url": "{{ .JsonData.mlApiUrl }}",
+      "url": "{{ .JsonData.opentrackApiUrl }}",
+      "method": "*"
+    },
+    {
+      "path": "bentloy-api/*",
+      "url": "{{ .JsonData.bentloyApiUrl }}",
       "method": "*"
     }
   ],

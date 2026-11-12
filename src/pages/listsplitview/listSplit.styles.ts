@@ -20,10 +20,12 @@ export function getStyles(theme: GrafanaTheme2) {
             min-height: 700px;
             flex: 1 1 0;
             
-            @media (max-width: 768px) {
-            grid-template-columns: 1fr;
-            display: flex;
-            flex-direction: column;
+            ${theme.breakpoints.down('md')} {
+                grid-template-columns: 1fr;
+                grid-template-rows: 300px 1fr;
+                // display: flex;
+                // flex-direction: column;
+                
             }
         `,
         sidebar: css`
@@ -69,8 +71,11 @@ export function getStyles(theme: GrafanaTheme2) {
             font-size: 13px;
             color: ${textPrimary};
             transition: background 0.2s, border-color 0.2s;
-            word-break: break-all;
-            min-height: auto !important;
+            min-height: fit-content !important;
+            white-space: no-wrap;
+            text-overflow: ellipsis;
+            overflow-x: hidden;
+            height: auto;
     
             &:hover { background: ${hoverBg}; }
         `,
@@ -104,7 +109,11 @@ export function getStyles(theme: GrafanaTheme2) {
             border: 1px solid ${border};
             border-radius: ${theme.shape.radius.default};
             flex-shrink: 0;
-            // max-height: 70%;
+
+            ${theme.breakpoints.down('lg')}{
+                flex-direction: column;
+                gap: 10px;
+            }
         `,
         fullgraphHeader: css`
             flex-grow: 1;
@@ -118,11 +127,35 @@ export function getStyles(theme: GrafanaTheme2) {
             font-size: 14px;
             font-weight: bold;
             color: ${textPrimary};
+            ${theme.breakpoints.down('lg')}{
+                width: 100%;
+                overflow-x: hidden;
+                text-overflow: ellipsis;
+            }
         `,
         graphActions: css`
             display: flex;
             align-items: center;
             gap: 8px;
+
+            ${theme.breakpoints.down('lg')}{
+                width: 100%;
+
+                > button {
+                    flex-grow: 1; 
+                    flex-shrink: 1;
+                    justify-content: center;
+                }
+            }
+
+            ${theme.breakpoints.down('sm')}{
+                flex-direction: column;
+                gap: 10px;
+
+                > button {
+                    width: 100%; 
+                }
+            }
         `,
         canvasContainer: css`
             position: relative;

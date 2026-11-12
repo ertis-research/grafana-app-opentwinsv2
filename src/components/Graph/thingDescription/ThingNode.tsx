@@ -48,15 +48,15 @@ interface AffordanceRow {
   isMuted: boolean;
 }
 
-const formatValue = (value: any) => (typeof value === 'object' ? JSON.stringify(value) : String(value));
-
-const formatDate = (isoString: string) => {
+export const formatDate = (isoString: string) => {
   try {
     return new Date(isoString).toLocaleString();
   } catch (e) {
     return isoString;
   }
 };
+
+const formatValue = (value: any) => (typeof value === 'object' ? JSON.stringify(value) : String(value));
 
 const AffordanceSection = ({ title, rows }: { title: string; rows: AffordanceRow[] }) => {
   const styles = useStyles2(getNodeCardStyles);

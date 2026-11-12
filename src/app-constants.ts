@@ -9,7 +9,8 @@ export enum ROUTES {
   Twins = 'twins',
   MachineLearning = 'machine-learning',
   Connections = 'connections',
-  SPARQL = 'sparql'
+  SPARQL = 'sparql',
+  MachineLearningNEW = "Machine-Learning-New"
 }
 
 export const DATASOURCE_REF = {
@@ -38,6 +39,10 @@ export const THING_FORM_TAB_KEYS = [
 
 export const CONNECTION_FORM_TAB_KEYS = [
   ...THING_FORM_TAB_KEYS, 'kafka', 'mqtt'
+]
+
+export const ML_TAB_KEYS = [
+  'machineLearning', 'aflow'
 ]
 
 export type TabKey = string | number | symbol;

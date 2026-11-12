@@ -73,7 +73,7 @@ export const AflowRenderer: React.FC<SceneComponentProps<AflowScene>> = ({ model
                   placeholder="*/5 * * * *" 
                 />
               </Field>
-              <Field label="Intelligence Model" description="Select the AI brain to use">
+              <Field label="Intelligence Run" description="Select the AI brain to use">
                 <Combobox
                   options={state.modelOptions}
                   value={state.selectedModel}

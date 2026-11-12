@@ -19,6 +19,7 @@ import { connectionsPage } from 'pages/connections/list/connectionsListPage';
 import { connectionDetailsPage } from 'pages/connections/details/connectionDetailsPage';
 import { connectionNewPage } from 'pages/connections/form/connectionNewFormPage';
 import { sparqlPage } from 'pages/sparql/SPARQLPage';
+import { machineLearningNEWPage } from 'pages/MachineLearning/general/MachineLearningPage';
 // --- Layout Styles ---
 const getStyles = (theme: GrafanaTheme2) => ({
   appLayout: css`
@@ -78,6 +79,7 @@ function getSceneApp() {
       thingsDetailsPage,
 
       machineLearningPage,
+      machineLearningNEWPage,
 
       twinsListPage,
       twinNewFormPage,

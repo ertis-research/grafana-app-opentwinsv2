@@ -6,7 +6,26 @@ import { getStyles } from "./listSplit.styles";
 import { useParams } from "react-router-dom";
 import { LIST_SPLIT_ITEM_ROUTE_PARAM } from "./listSplitPage";
 
-export const ListSplitRenderer = ( {model, inputComponent, viewComponent, headerComponent, headerActions, entityName, showUnselectedMessage = true, loadingMessage = "Building Graph"}:  SceneComponentProps<ListSplitScene> & {inputComponent: React.JSX.Element} & {viewComponent: React.JSX.Element} & {entityName: string} & {headerComponent?: React.JSX.Element} & {headerActions?: React.JSX.Element} & {showUnselectedMessage?: boolean} & {loadingMessage?: string}) => {
+export const ListSplitRenderer = ( {
+  model, 
+  inputComponent, 
+  viewComponent, 
+  headerComponent, 
+  headerActions,
+  entityName, 
+  showUnselectedMessage = true, 
+  showReloadButton = false, 
+  loadingMessage = "Building Graph"
+}:  
+  SceneComponentProps<ListSplitScene> & 
+  {inputComponent: React.JSX.Element} & 
+  {viewComponent: React.JSX.Element} & 
+  {entityName: string} & 
+  {headerComponent?: React.JSX.Element} & 
+  {headerActions?: React.JSX.Element} &
+  {showUnselectedMessage?: boolean} & 
+  {showReloadButton?: boolean} & 
+  {loadingMessage?: string}) => {
     const state = model.useState();
     const styles = useStyles2(getStyles);
 
@@ -62,6 +81,13 @@ export const ListSplitRenderer = ( {model, inputComponent, viewComponent, header
             {state.selected ? `Viewing: ${state.selected}` : `No ${entityName} selected`}
           </div>
           <div className={styles.graphActions}>
+            {state.selected && showReloadButton && <Button
+              variant="secondary"
+              icon="sync"
+              fill="outline"
+              disabled={!(!state.error && !state.loadingView && !state.loadingList)}
+              onClick={() => model.load(state.selected!)}
+            >Reload {entityName}</Button>}
             <Button
               variant={showJsonLd ? "primary" : "secondary"}
               fill={showJsonLd ? "solid" : "outline"}

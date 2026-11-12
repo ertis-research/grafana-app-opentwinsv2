@@ -4,6 +4,8 @@ import { SceneComponentProps } from '@grafana/scenes';
 import { getThingFormStyles } from './thingForm.styles';
 import { ThingFormScene } from './ThingFormScene';
 import { TabElement } from 'pages/TabManager';
+import { dummyThing } from 'types/wot.types';
+import { dummyState } from 'services/thingService';
 
 export const ThingFormSceneRenderer = (entityName = "Thing", tabs: TabElement[]) =>{
   const ThingFormRenderer = ({ model }: SceneComponentProps<ThingFormScene>) => {
@@ -37,7 +39,7 @@ export const ThingFormSceneRenderer = (entityName = "Thing", tabs: TabElement[])
             </div>)
           }
           <form className={styles.formGroup} onSubmit={(e) => {e.preventDefault(); model.handleSaveClick(selectedTab === "thingDescription");}}>
-              {tabs.map((tab: TabElement) => (selectedTab === tab.tabId && tab.component({id: "urn:prueba", title: "da"}, {meta:{isUpdating: false, lastUpdate: ""}, data:{}}, model)))}
+              {tabs.map((tab: TabElement) => (selectedTab === tab.tabId && tab.component(dummyThing, dummyState, model)))}
               <div className={styles.buttonMenu}>
                 <button type="submit" className={styles.primaryBtn}>Save {entityName}</button>
                 <button className={styles.secondaryBtn} onClick={model.handleBackToList}>Cancel</button>

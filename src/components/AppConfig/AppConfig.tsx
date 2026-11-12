@@ -10,6 +10,7 @@ type JsonData = {
   apiUrl?: string;
   mlApiUrl?: string;
   opentrackApiUrl?: string;
+  bentloyApiUrl?: string;
   isApiKeySet?: boolean;
 };
 
@@ -20,6 +21,7 @@ type State = {
   mlApiUrl: string;
   // The URL to reach our OpenTrack API.
   opentrackApiUrl: string;
+  bentloyApiUrl: string;
   // Tells us if the API key secret is set.
   // Set to `true` ONLY if it has already been set and haven't been changed.
   // (We unfortunately need an auxiliray variable for this, as `secureJsonData` is never exposed to the browser after it is set)
@@ -38,6 +40,7 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
     mlApiUrl: jsonData?.mlApiUrl || '',
     opentrackApiUrl: jsonData?.opentrackApiUrl || '',
     apiKey: '',
+    bentloyApiUrl: jsonData?.bentloyApiUrl || '',
     isApiKeySet: Boolean(jsonData?.isApiKeySet),
   });
 
@@ -78,6 +81,13 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
     });
   };
 
+  const onChangeBentloyApiUrl = (event: ChangeEvent<HTMLInputElement>) => {
+    setState({
+      ...state,
+      bentloyApiUrl: event.target.value.trim(),
+    });
+  };
+
   const onSubmit = () => {
     updatePluginAndReload(plugin.meta.id, {
       enabled,
@@ -86,6 +96,7 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
         apiUrl: state.apiUrl,
         mlApiUrl: state.mlApiUrl,
         opentrackApiUrl: state.opentrackApiUrl,
+        bentloyApiUrl: state.bentloyApiUrl,
         isApiKeySet: true,
       },
       // This cannot be queried later by the frontend.
@@ -129,7 +140,7 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
         </Field>
 
         {/* ML API Url */}
-        <Field label="Machine Learning API Url" description="" className={s.marginTop}>
+        <Field label="DFlow API Url" description="" className={s.marginTop}>
           <Input
             width={60}
             id="ml-api-url"
@@ -149,6 +160,17 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
             value={state?.opentrackApiUrl}
             placeholder={`E.g.: http://opentrack-service.com/api`}
             onChange={onChangeOpenTrackApiUrl}
+          />
+        </Field>
+
+        <Field label="Bentloy API Url" description="" className={s.marginTop}>
+          <Input
+            width={60}
+            id="bentloy-api-url"
+            label={`Bentloy API Url`}
+            value={state?.bentloyApiUrl}
+            placeholder={`E.g.: http://bentloy-service.com/api`}
+            onChange={onChangeBentloyApiUrl}
           />
         </Field>
 

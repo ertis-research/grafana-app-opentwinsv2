@@ -131,10 +131,10 @@ export function MachineLearningRender({ model }: SceneComponentProps<MachineLear
           <strong>Operation ID:</strong> {obj.operation_id || 'N/A'}
         </div>
         <div>
-          <strong>Model Name:</strong> {obj.model_name || 'N/A'}
+          <strong>Run Name:</strong> {obj.model_name || 'N/A'}
         </div>
         <div>
-          <strong>Model Version:</strong> {obj.model_version || 'N/A'}
+          <strong>Run Version:</strong> {obj.model_version || 'N/A'}
         </div>
         <div>
           <strong>Namespace:</strong> {obj.namespace || 'N/A'}
@@ -176,7 +176,7 @@ export function MachineLearningRender({ model }: SceneComponentProps<MachineLear
         {obj.details && (
           <>
             <div>
-              <strong>Model Output:</strong> {obj.details.model_name || 'N/A'}
+              <strong>Run Output:</strong> {obj.details.model_name || 'N/A'}
             </div>
             <div>
               <strong>Architecture:</strong> {obj.details.model || 'N/A'}
@@ -566,7 +566,7 @@ export function MachineLearningRender({ model }: SceneComponentProps<MachineLear
       {/* MODEL SELECTION (Shared) */}
       <div className={styles.sectionContainer}>
         <div className={styles.sectionHeader}>
-          <Icon name="apps" size="xl" /> Active AI Model
+          <Icon name="apps" size="xl" /> Active AI Run
         </div>
         <div style={{ display: 'flex', gap: '16px', alignItems: 'flex-end', marginTop: '15px' }}>
           <div style={{ flex: 1 }}>
@@ -673,8 +673,8 @@ export function MachineLearningRender({ model }: SceneComponentProps<MachineLear
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
           <div style={{ padding: '15px', border: '1px solid #444', borderRadius: '4px' }}>
-            <h4>Launch Model</h4>
-            <Field label="Model Name">
+            <h4>Launch Run</h4>
+            <Field label="Run Name">
               <Input
                 value={state.deployModelName}
                 onChange={(e) => model.onDeployModelNameChange(e.currentTarget.value)}
@@ -735,7 +735,7 @@ export function MachineLearningRender({ model }: SceneComponentProps<MachineLear
           {/* LEFT COLUMN: Data & Configuration */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
             <h4 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '8px', color: '#5794f2' }}>
-              <Icon name="database" /> Dataset & Model Info
+              <Icon name="database" /> Dataset & Run Info
             </h4>
 
             <Field label="Dataset (CSV File)" description="Upload the training data in CSV format.">
@@ -797,7 +797,7 @@ export function MachineLearningRender({ model }: SceneComponentProps<MachineLear
                 />
               </Field>
 
-              <Field label="Model Name">
+              <Field label="Run Name">
                 <Input
                   value={state.trainModelName}
                   onChange={(e) => model.onTrainModelNameChange(e.currentTarget.value)}

@@ -1,7 +1,7 @@
 import { SceneObjectBase } from '@grafana/scenes';
-import { MachineLearningSceneState, Experiment, ExperimentsResponse } from './machineLearningTypes';
+import { MachineLearningSceneState, Experiment } from './machineLearningTypes';
 import { MachineLearningRender } from './MachineLearningRender';
-import { mlService } from '../../services/mlServices';
+import { mlService, PaginatedExperiments } from '../../services/mlServices';
 
 export class MachineLearningScene extends SceneObjectBase<MachineLearningSceneState> {
   static Component = MachineLearningRender;
@@ -240,7 +240,7 @@ export class MachineLearningScene extends SceneObjectBase<MachineLearningSceneSt
   deployModel = async () => {
     const { deployModelName, deployVersion } = this.state;
     if (!deployModelName || !deployVersion) {
-      this.setState({ deployResult: 'Error: Model name and version are required for deployment.' });
+      this.setState({ deployResult: 'Error: Run name and version are required for deployment.' });
       return;
     }
 
@@ -262,15 +262,15 @@ export class MachineLearningScene extends SceneObjectBase<MachineLearningSceneSt
         append_date: false,
       };
 
-      const data = await mlService.deployModel(payload);
+      // const data = await mlService.deployModel(payload);
 
-      const newOpId = data?.operation_id || this.state.operationId;
-      this.setState({
-        isDeployingModel: false,
-        operationId: newOpId,
-        deployResponseObj: data,
-        deployResult: `Model deployed successfully!\nResponse: ${JSON.stringify(data, null, 2)}`,
-      });
+      // const newOpId = data?.operation_id || this.state.operationId;
+      // this.setState({
+      //   isDeployingModel: false,
+      //   operationId: newOpId,
+      //   deployResponseObj: data,
+      //   deployResult: `Run deployed successfully!\nResponse: ${JSON.stringify(data, null, 2)}`,
+      // });
     } catch (error: any) {
       console.error('Deployment Error:', error);
       const detailedError = error.data?.detail || error.data || String(error);
@@ -438,15 +438,15 @@ export class MachineLearningScene extends SceneObjectBase<MachineLearningSceneSt
     });
 
     try {
-      const data: ExperimentsResponse = await mlService.getExperiments();
+      const data: PaginatedExperiments = await mlService.getExperiments();
 
       // We transform the Python dictionary into a React-friendly Array
       let formattedList: Experiment[] = [];
 
       // Check if data follows the expected format: {"experiments": { "id": {...} }}
-      if (data && data.experiments && typeof data.experiments === 'object') {
-        formattedList = Object.entries(data.experiments).map(([key, val]: [string, any]) => ({
-          experiment_id: key,
+      if (data && data.items && typeof data.items === 'object') {
+        formattedList = Object.entries(data.items).map(([key, val]: [string, any]) => ({
+          id: key,
           ...val,
         }));
       } else if (Array.isArray(data)) {

@@ -31,3 +31,8 @@ export interface WoTThing {
   // Allow any extra custom properties like otv2:rules
   [key: string]: any;
 }
+
+export const dummyThing: WoTThing = {
+  id: 'urn:sth',
+  title: 'dummy'
+}

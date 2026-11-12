@@ -28,6 +28,14 @@ export interface StateWrapper {
   data: Record<string, any>
 }
 
+export const dummyState: StateWrapper = {
+  meta: {
+    isUpdating: false,
+    lastUpdate: ''
+  },
+  data: {}
+}
+
 const SERVICE_ID = '/things';
 
 /**
