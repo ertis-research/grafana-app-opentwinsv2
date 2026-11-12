@@ -116,6 +116,26 @@ class BentloyService extends BaseApiClient{
         }
         await this.post<any>("/delete_operation", payload);
     }
+
+    async postPredict(model: DeployedModel, input: Record<string,any>){
+        const payload = {
+            "model_name": model.id,
+            "data": input,
+            "model_url": model.predictEndpoint
+        }
+        return await this.post<any>(`/predict`, payload);
+    }
+
+    async postBatchPredict(model: DeployedModel, input: Record<string,any>[]){
+        const payload = {
+            "requests": input.map((inputData) => {return {
+                "model_name": model.id,
+                "data": inputData,
+                "model_url": model.predictEndpoint
+            }})
+        }
+        return await this.post<any>(`/batch_predict`, payload);
+    }
 }
 
 

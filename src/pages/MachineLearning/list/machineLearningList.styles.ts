@@ -57,6 +57,8 @@ export function getMLListStyles(theme: GrafanaTheme2){
         `,
         inferenceWrapper: css`
             flex: 1 1 0;
+            display: flex;
+            flex-direction: column;
         `,
         // card: css`
         //     background-color: ${theme.colors.background.primary};
@@ -371,6 +373,10 @@ export function getMLListStyles(theme: GrafanaTheme2){
         inputRow: css`
             display: flex;
             width: 100%;
+
+            > div{
+                height: auto; 
+            }
         `,
         getStatusStyle: (status: string) => {
             const normalized = (status || '').toLowerCase();

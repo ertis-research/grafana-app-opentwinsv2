@@ -26,8 +26,7 @@ export const AppHeader = ({basePath}: AppHeaderProps) => {
     { path: `${basePath}/ontologies`, label: 'Ontologies' },
     { path: `${basePath}/sparql`, label: 'SPARQL' },
     { path: `${basePath}/connections`, label: 'Connections' },
-    { path: `${basePath}/machine-learning`, label: 'Machine Learning' },
-    { path: `${basePath}/machine-learning-new`, label: 'Machine Learning NEW' },
+    { path: `${basePath}/machine-learning`, label: 'Machine Learning' }
   ];
 
   // Helper to handle SPA routing via Grafana's location service

@@ -9,8 +9,7 @@ export enum ROUTES {
   Twins = 'twins',
   MachineLearning = 'machine-learning',
   Connections = 'connections',
-  SPARQL = 'sparql',
-  MachineLearningNEW = "Machine-Learning-New"
+  SPARQL = 'sparql'
 }
 
 export const DATASOURCE_REF = {

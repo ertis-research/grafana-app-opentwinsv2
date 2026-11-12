@@ -50,16 +50,8 @@ class DFlowService extends BaseApiClient {
     return this.get<any>(`${this.API_CORE}/healthz`);
   }
 
-  predict(payload: { model_name: string; data: { features: number[] } }) {
-    return this.post<any>(`${this.API_CORE}/predict`, payload);
-  }
-
   checkDeployStatus(operationId: string) {
     return this.post<any>(`${this.API_CORE}/deploy_status`, { operation_id: operationId });
-  }
-
-  batchPredict(payload: { requests: any[] }) {
-    return this.post<any>(`${this.API_CORE}/batch_predict`, payload);
   }
 
   // MLOps related methods

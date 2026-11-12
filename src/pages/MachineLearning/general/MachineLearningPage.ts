@@ -21,10 +21,10 @@ function getScene(): EmbeddedScene {
   });
 }
 
-export const machineLearningNEWPage = new SceneAppPage({
+export const machineLearningPage = new SceneAppPage({
   title: 'Machine Learning NEW',
-  url: prefixRoute(ROUTES.MachineLearningNEW),
-  routePath: ROUTES.MachineLearningNEW,
+  url: prefixRoute(ROUTES.MachineLearning),
+  routePath: ROUTES.MachineLearning,
   getScene: () => getScene(),
   layout: PageLayoutType.Canvas,
 });

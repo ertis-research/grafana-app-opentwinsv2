@@ -18,8 +18,10 @@ export interface MachineLearningListSceneState extends ListSplitSceneState{
     deploying: boolean,
     isDeleteOpen: boolean,
     idDelete: string | undefined,
+    inferring: boolean,
     inputStructure?: Record<string, string>,
-    emptyInput?: Record<string, any>
+    emptyInput?: Record<string, any>,
+    inferenceResult?: Record<string, any>,
 }
 
 export class MachineLearningListScene extends ListSplitScene{
@@ -178,9 +180,22 @@ export class MachineLearningListScene extends ListSplitScene{
         this.setState({isDeleteOpen: false} as MachineLearningListSceneState);
     }
 
-    async handlePredict(inputData: Record<string, any>[]){
-        //TODO     
-        console.log(inputData)
+    async handlePredict(inputData: Record<string, any>[], structure: Record<string, string>){
+        const {models, selectedModel} = this.state as unknown as MachineLearningListSceneState
+        this.setState({inferring: true} as MachineLearningListSceneState)
+
+        try{
+            const selectedModelObject = models.filter((model:DeployedModel) => model.inferredModelName === selectedModel)[0]
+            console.log(selectedModelObject)
+            const response = inputData.length === 1 ? bentloyService.postPredict(selectedModelObject, inputData[0]) : bentloyService.postBatchPredict(selectedModelObject, inputData) as Record<string, any>
+            
+            this.setState({
+                inferenceResult: await response,
+                inferring: false
+            } as MachineLearningListSceneState)
+        }catch (err){
+            this.setState({inferring: false, error: err} as MachineLearningListSceneState)
+        }        
     }
 
     getInputDataStructure(run: Run): Record<string, string> | undefined {

@@ -327,8 +327,9 @@ export const InferenceComponent: React.FC<{model: SceneComponentProps<any>}> = (
     const styles = useStyles2(getMLListStyles);
     const typedModel = model as MachineLearningListScene;
     const state = typedModel.useState() as unknown as MachineLearningListSceneState;
-    const { selectedModel, inputStructure, emptyInput } = state;
+    const { selectedModel, inputStructure, emptyInput, inferenceResult } = state;
     const [inputData, setInputData] = useState<Record<string, any>[]>(emptyInput ? [emptyInput] : []);
+    const [isDataExpanded, setIsDataExpanded] = useState(false)
 
     const updateInput = (index: number, key: string, newValue: any) => {
       const newInput = [...inputData];
@@ -338,51 +339,81 @@ export const InferenceComponent: React.FC<{model: SceneComponentProps<any>}> = (
 
     return <form 
         className={`${styles.inferenceWrapper} ${styles.card}`}
-        onSubmit={(e) => {e.preventDefault(); typedModel.handlePredict(inputData)}}
+        onSubmit={(e) => {e.preventDefault(); typedModel.handlePredict(inputData, inputStructure ?? {}); setIsDataExpanded(true)}}
       >
         <div className={styles.header}>
           <h2 className={styles.title}>Inference</h2>
         </div>
-        {(!selectedModel || selectedModel === undefined) && <span style={{width:'100%', height: '100%'}}>There is no deployed model selected</span>}
-        {selectedModel && selectedModel.length > 0 && 
-        <>
-          <div style={{padding: '10px'}}>
-            <IncrementableListInputComponent
-              value={inputData}
-              setFunction={setInputData}
-              inputComponent={(val, func) => { 
-                return (
-                <div style={{width: '100%'}}>
-                  {Object.entries(val).map(([key, value]) => {
-                    const index = inputData.indexOf(val);
-                    const id = `${index}_${key}`
-                    return <div className={styles.inputRow}>
-                      <label className={styles.inputLabel} htmlFor={id}>{key}</label>
-                      {value !== "checkbox" && <Input
-                        label={key}
-                        value={value}
-                        id={id}
-                        onChange={(e) => updateInput(index, key, e.currentTarget.value)}
-                        type={inputStructure ? inputStructure[key] : "text"}
-                        placeholder={`Enter a ${inputStructure ? inputStructure[key] : "text"}`}
-                      />}
-                    </div>}
-                  )}
-                </div>)
-              }}
-              defaultNewElement={emptyInput ?? {}}
-              notEmpty={true}
-            />
-          </div>
-          <div style={{padding: '10px'}}>
-            <Button
-              type="submit"
-              variant="primary"
-              icon="play"
-              style={{width: '100%', justifyContent: 'center'}}
-            >{inputData.length>1 ? "Batch predict" : "Predict"}</Button>
-          </div>
-        </>}
+        <div style={{display: 'flex', flexDirection: 'column', flex: '1 1 0', justifyContent: 'space-between'}}>
+          {(!selectedModel || selectedModel === undefined) && <span style={{height:'100%', textAlign: 'center', alignContent: 'center'}}>There is no deployed model selected</span>}
+          {selectedModel && selectedModel.length > 0 && 
+            <>
+              <div style={{padding: '10px', overflowY: 'auto'}}>
+                <IncrementableListInputComponent
+                  value={inputData}
+                  setFunction={setInputData}
+                  inputComponent={(val, func) => { 
+                    return (
+                    <div style={{width: '100%'}}>
+                      {Object.entries(val).map(([key, value]) => {
+                        const index = inputData.indexOf(val);
+                        const id = `${index}_${key}`
+                        return <div className={styles.inputRow}>
+                          <label className={styles.inputLabel} htmlFor={id}>{key}</label>
+                          {value !== "checkbox" && <Input
+                            label={key}
+                            value={value}
+                            id={id}
+                            onChange={(e) => updateInput(index, key, e.currentTarget.value)}
+                            type={inputStructure ? inputStructure[key] : "text"}
+                            placeholder={`Enter a ${inputStructure ? inputStructure[key] : "text"}`}
+                            required
+                          />}
+                        </div>}
+                      )}
+                    </div>)
+                  }}
+                  defaultNewElement={emptyInput ?? {}}
+                  notEmpty={true}
+                />
+              </div>
+              <div style={{padding: '10px', display: 'flex', flexDirection: 'column'}}>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  icon="play"
+                  style={{width: '100%', justifyContent: 'center'}}
+                >{inputData.length>1 ? "Batch predict" : "Predict"}</Button>
+
+                {/* Toggle for Collapsible Section */}
+                <div 
+                    style={{
+                        display: 'flex', 
+                        justifyContent: 'center', 
+                        cursor: 'pointer',
+                        fontSize: '12px',
+                        padding: '10px',
+                        color: 'gray',
+                        flexShrink: 0
+                    }}
+                    onClick={() => setIsDataExpanded(!isDataExpanded)}
+                >
+                    {isDataExpanded ? "▼ Hide Data" : "▶ Show Data"}
+                </div>
+
+                {/* Collapsible Content */}
+                {isDataExpanded && (
+                    <div className={styles.dataSection}>
+                        <h3 className={styles.sectionTitle}>Payload Data</h3>
+                        <pre className={styles.dataPayload}>
+                            {JSON.stringify(inferenceResult, null, 2)}
+                        </pre>
+                    </div>
+                )}
+              </div>
+              
+            </>}
+        </div>
     </form>
 }
 

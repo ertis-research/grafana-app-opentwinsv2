@@ -11,7 +11,7 @@ import { TabElement, TabManager } from "pages/TabManager";
 export type MLTabKey = TabKey & (typeof ML_TAB_KEYS[number]);
 
 export const MLTabComponents: Record<MLTabKey, () => React.JSX.Element> = {
-    machineLearning: () => <MachineLearningListRenderer model={new MachineLearningListScene({runs: [], models: [], operations: [], isOperationsOpen: false, isDeleteOpen: false, deploying: false})}/>,
+    machineLearning: () => <MachineLearningListRenderer model={new MachineLearningListScene({runs: [], models: [], operations: [], isOperationsOpen: false, isDeleteOpen: false, deploying: false, inferring: false})}/>,
     aflow: () => <AflowRenderer model={new AflowScene()}/>
     // aflow: () => <AutomationFormRenderer model={new AutomationFormScene()}/>
 }
