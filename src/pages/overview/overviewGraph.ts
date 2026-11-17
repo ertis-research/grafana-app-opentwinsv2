@@ -5,9 +5,10 @@ import { typeColor } from 'components/Graph/core/typeColor';
 import { WoTThing } from 'types/wot.types';
 
 /**
- * Pure model of the Overview graph: from what the user put on the canvas and what has been fetched,
- * derives the nodes, the relations among them and what a selection highlights. Kept free of React and
- * of the API so it can be tested on its own.
+ * Pure model of the Overview entities: from what the user put on the canvas and what has been
+ * fetched, derives one node per entity (twin, Thing, contextual node, ontology) and the relations
+ * among them. `overviewView.ts` turns it into what is drawn (twin boxes and copies). Kept free of
+ * React and of the API so it can be tested on its own.
  */
 
 /**
@@ -16,8 +17,12 @@ import { WoTThing } from 'types/wot.types';
  */
 export type OverviewNodeKind = 'twin' | 'thing' | 'connection' | 'context' | 'ontology';
 
-/** `relation`: an edge of a twin graph between two of its members (e.g. `monitors`, `hasPart`). */
-export type OverviewEdgeKind = 'member' | 'relation' | 'link' | 'subscription' | 'invokes' | 'typedBy';
+/**
+ * `relation`: an edge of a twin graph between two of its members (e.g. `monitors`, `hasPart`).
+ * `sameEntity`: joins the copies of one Thing in different twin boxes (only drawn on hover/selection).
+ * `reference`: joins the reference card of a twin, inside one of its parents, to the box of that twin.
+ */
+export type OverviewEdgeKind = 'member' | 'relation' | 'link' | 'subscription' | 'invokes' | 'typedBy' | 'sameEntity' | 'reference';
 
 /** What the JSON-LD export of a twin says about its members, contextual nodes included. */
 export interface TwinGraph {
@@ -45,6 +50,8 @@ export interface OverviewData {
   ontologyClasses: Record<string, string[]>;
   /** Graph of each twin, from its JSON-LD export. */
   twinGraphs: Record<string, TwinGraph>;
+  /** Ids of every twin of the platform, to tell which members of a twin are twins themselves. */
+  knownTwinIds: Record<string, true>;
 }
 
 export interface OverviewNodeData {
@@ -56,7 +63,7 @@ export interface OverviewNodeData {
   types: string[];
   /** Literal properties of the node in its twin graph, or the property affordances of its TD (with their type). */
   properties: Record<string, any>;
-  /** Canvas twins this node belongs to, so shared Things can be told apart without selecting them. */
+  /** Canvas twins this node belongs to (listed in the details panel). */
   memberOf: Array<{ twinId: string; color: string }>;
   /** Related Things that are not on the canvas at all (their TDs are not loaded), listed in the details. */
   hiddenRelated: string[];
@@ -68,8 +75,6 @@ export interface OverviewNodeData {
   error?: string;
   dimmed: boolean;
   highlighted: boolean;
-  /** Colour of the highlight halo (the twin's colour when its members are lit), set while painting. */
-  highlightColor?: string;
 }
 
 export type OverviewNode = Node<OverviewNodeData>;
@@ -82,13 +87,13 @@ export const OVERVIEW_NODE = 'overviewNode';
 
 export const EMPTY_CANVAS: OverviewCanvas = { twins: [], things: [], ontologies: [] };
 export const EMPTY_DATA: OverviewData = {
-  thingDescriptions: {}, twinMembers: {}, memberNames: {}, contextualIds: {}, ontologyClasses: {}, twinGraphs: {},
+  thingDescriptions: {}, twinMembers: {}, memberNames: {}, contextualIds: {}, ontologyClasses: {}, twinGraphs: {}, knownTwinIds: {},
 };
 
 /** Ontology ids are short names that could clash with Thing ids, so their nodes get a prefix. */
 export const ontologyNodeId = (ontologyId: string) => `ontology::${ontologyId}`;
 
-/** Stable colour of a twin, used for its node and for the membership dots of its Things. */
+/** Stable colour of a twin, used to tell twins apart in the details panel. */
 export const twinColor = (twinId: string) => typeColor([twinId]);
 
 const asArray = <T>(value: T | T[] | undefined): T[] => (value === undefined ? [] : Array.isArray(value) ? value : [value]);
@@ -149,9 +154,25 @@ export function thingReferences(thingId: string, thing?: WoTThing): ThingReferen
   return references;
 }
 
-/** The node of a Thing in the graph of the first canvas twin that describes it. */
-function twinGraphNodeOf(thingId: string, canvas: OverviewCanvas, data: OverviewData) {
-  for (const twinId of canvas.twins) {
+/**
+ * Twins drawn on the canvas: the added ones and, recursively, the members of those that are twins
+ * themselves (embedded twins), whether or not their own members have been loaded yet.
+ */
+export function drawnTwinIds(canvas: OverviewCanvas, data: Pick<OverviewData, 'twinMembers' | 'knownTwinIds'>): string[] {
+  const drawn = [...new Set(canvas.twins)];
+  for (let i = 0; i < drawn.length; i++) {
+    for (const member of data.twinMembers[drawn[i]] ?? []) {
+      if (data.knownTwinIds[member] && !drawn.includes(member)) {
+        drawn.push(member);
+      }
+    }
+  }
+  return drawn;
+}
+
+/** The node of a Thing in the graph of the first drawn twin that describes it. */
+function twinGraphNodeOf(thingId: string, twins: string[], data: OverviewData) {
+  for (const twinId of twins) {
     const node = data.twinGraphs[twinId]?.nodes[thingId];
     if (node) {
       return node;
@@ -165,25 +186,44 @@ function affordanceTypes(thing?: WoTThing): Record<string, string> {
   return Object.fromEntries(Object.entries(thing?.properties ?? {}).map(([name, affordance]) => [name, affordance?.type ?? '-']));
 }
 
-/** A Thing is typed by an ontology when one of its `@type`s is a class of it, with or without the ontology prefix. */
+/**
+ * A node is typed by an ontology when one of its types is a class of it. Classes come as
+ * `<ontologyId>:<name>` while twin graphs give the bare name (their own prefix is dropped when the
+ * export is read), so both are compared without the ontology prefix.
+ */
 function isTypedBy(types: string[], ontologyId: string, classIds: string[]): boolean {
-  return types.some((type) => classIds.some((cls) => type === cls || type === `${ontologyId}:${cls}`));
+  const withoutPrefix = (id: string) => (id.startsWith(`${ontologyId}:`) ? id.slice(ontologyId.length + 1) : id);
+  const classNames = new Set(classIds.map(withoutPrefix));
+  return types.some((type) => classNames.has(withoutPrefix(type)));
 }
 
-const EDGE_STYLE: Record<OverviewEdgeKind, CSSProperties> = {
+/**
+ * Types of a node: those of its Thing Description and those it has in the graph of each drawn twin.
+ * Contextual nodes, and Things whose TD cannot be read (e.g. instantiated from an ontology), only
+ * have the latter.
+ */
+function typesOfNode(thingId: string, twins: string[], data: OverviewData): string[] {
+  const inTwins = twins.flatMap((twinId) => data.twinGraphs[twinId]?.nodes[thingId]?.types ?? []);
+  return [...new Set([...typesOfThing(data.thingDescriptions[thingId]), ...inTwins])];
+}
+
+/** Stroke of each kind of edge, so each kind reads apart from the others. */
+export const EDGE_STYLE: Record<OverviewEdgeKind, CSSProperties> = {
   member: { strokeDasharray: '6 4' },
   relation: {},
   link: {},
   subscription: { stroke: '#d97732' },
   invokes: { strokeDasharray: '2 4' },
   typedBy: { stroke: '#56a64b', strokeDasharray: '1 4' },
+  sameEntity: { strokeDasharray: '6 4' },
+  reference: { strokeDasharray: '6 4' },
 };
 
-/** Ids of the things on the canvas: added ones plus members of the canvas twins. Twins are excluded (they have their own node). */
-function visibleThingIds(canvas: OverviewCanvas, data: OverviewData): string[] {
-  const twins = new Set(canvas.twins);
+/** Ids of the things on the canvas: added ones plus members of the drawn twins. Twins are excluded (they have their own node). */
+function visibleThingIds(canvas: OverviewCanvas, twinIds: string[], data: OverviewData): string[] {
+  const twins = new Set(twinIds);
   const ids = new Set<string>();
-  for (const twinId of canvas.twins) {
+  for (const twinId of twinIds) {
     for (const member of data.twinMembers[twinId] ?? []) {
       ids.add(member);
     }
@@ -210,12 +250,13 @@ export function buildOverviewGraph(
   data: OverviewData,
   { loadingIds = new Set(), errors = {} }: BuildOverviewGraphOptions = {}
 ): { nodes: OverviewNode[]; edges: Array<Edge<OverviewEdgeData>> } {
-  const thingIds = visibleThingIds(canvas, data);
-  const thingNodeIds = new Set([...canvas.twins, ...thingIds]);
+  const twins = drawnTwinIds(canvas, data);
+  const thingIds = visibleThingIds(canvas, twins, data);
+  const thingNodeIds = new Set([...twins, ...thingIds]);
   const added = new Set([...canvas.twins, ...canvas.things]);
 
   const memberOf = new Map<string, Array<{ twinId: string; color: string }>>();
-  for (const twinId of canvas.twins) {
+  for (const twinId of twins) {
     for (const member of data.twinMembers[twinId] ?? []) {
       if (member !== twinId) {
         memberOf.set(member, [...(memberOf.get(member) ?? []), { twinId, color: twinColor(twinId) }]);
@@ -247,7 +288,7 @@ export function buildOverviewGraph(
     hiddenRelated.get(nodeId)!.add(entityId);
   };
 
-  for (const twinId of canvas.twins) {
+  for (const twinId of twins) {
     for (const member of data.twinMembers[twinId] ?? []) {
       if (member !== twinId) {
         addEdge('member', twinId, member, 'member');
@@ -266,7 +307,7 @@ export function buildOverviewGraph(
     }
   }
 
-  for (const twinId of canvas.twins) {
+  for (const twinId of twins) {
     for (const { source, target, label } of data.twinGraphs[twinId]?.relations ?? []) {
       if (thingNodeIds.has(source) && thingNodeIds.has(target)) {
         addEdge('relation', source, target, label);
@@ -277,7 +318,7 @@ export function buildOverviewGraph(
   for (const ontologyId of canvas.ontologies) {
     const classIds = data.ontologyClasses[ontologyId] ?? [];
     for (const thingId of thingNodeIds) {
-      if (isTypedBy(typesOfThing(data.thingDescriptions[thingId]), ontologyId, classIds)) {
+      if (isTypedBy(typesOfNode(thingId, twins, data), ontologyId, classIds)) {
         addEdge('typedBy', thingId, ontologyNodeId(ontologyId), 'typed by');
       }
     }
@@ -286,7 +327,7 @@ export function buildOverviewGraph(
   const baseData = { dimmed: false, highlighted: false, hiddenChildren: 0 };
   const thingNode = (id: string, kind: OverviewNodeKind): OverviewNode => {
     const thing = data.thingDescriptions[id];
-    const inTwin = twinGraphNodeOf(id, canvas, data);
+    const inTwin = twinGraphNodeOf(id, twins, data);
     return {
       id,
       type: OVERVIEW_NODE,
@@ -308,7 +349,7 @@ export function buildOverviewGraph(
   };
 
   const nodes: OverviewNode[] = [
-    ...canvas.twins.map((id) => thingNode(id, 'twin')),
+    ...twins.map((id) => thingNode(id, 'twin')),
     ...thingIds.map((id) => thingNode(id, thingKindOf(id, data))),
     ...canvas.ontologies.map((ontologyId) => ({
       id: ontologyNodeId(ontologyId),
@@ -330,13 +371,12 @@ export function buildOverviewGraph(
     })),
   ];
 
-  // A first estimate of the height, replaced by React Flow once it measures the node
-  return { nodes: nodes.map((n) => ({ ...n, height: estimateNodeHeight(n.data) })), edges };
+  return { nodes, edges };
 }
 
 /**
- * Rough height of a node before React Flow measures it, so the children placed in a grid below
- * their parent do not overlap: header lines plus one row per property.
+ * Rough height of a node card before React Flow measures it, used by the first layout: header lines
+ * plus one row per property. The layout is redone with the measured size afterwards.
  */
 export function estimateNodeHeight({ types, label, entityId, properties, isLoading, error }: OverviewNodeData): number {
   const header = 16 + 16 + 20 + (types.length ? 16 : 0) + (label !== entityId ? 14 : 0);
@@ -344,67 +384,4 @@ export function estimateNodeHeight({ types, label, entityId, properties, isLoadi
   const table = propertyCount ? 8 + 27 * propertyCount : 0;
   const status = isLoading || error ? 26 : 0;
   return header + table + status + 4;
-}
-
-/** A twin with every member, recursively through the nested twins on the canvas. */
-function wholeTwin(twinId: string, membersByTwin: Map<string, string[]>, into: Set<string>) {
-  if (into.has(twinId)) {
-    return;
-  }
-  into.add(twinId);
-  for (const member of membersByTwin.get(twinId) ?? []) {
-    if (membersByTwin.has(member)) {
-      wholeTwin(member, membersByTwin, into);
-    } else {
-      into.add(member);
-    }
-  }
-}
-
-/**
- * Nodes lit up around a node: a twin lights up all its members, and anything else its direct
- * neighbours. With `wholeTwinsOfMembers` (when a node is selected, not just hovered) a Thing also
- * lights up every whole twin it belongs to: each twin has its own view of the Thing, so the point
- * is seeing all the twins that share it.
- */
-export function computeOverviewHighlight(
-  selectedId: string | null,
-  nodes: OverviewNode[],
-  edges: Edge[],
-  { wholeTwinsOfMembers = true }: { wholeTwinsOfMembers?: boolean } = {}
-): Set<string> | null {
-  if (!selectedId || !nodes.some((n) => n.id === selectedId)) {
-    return null;
-  }
-  const membersByTwin = new Map<string, string[]>();
-  for (const node of nodes) {
-    if (node.data.kind === 'twin') {
-      membersByTwin.set(node.id, []);
-    }
-  }
-  for (const edge of edges) {
-    if (edge.data?.kind === 'member') {
-      membersByTwin.get(edge.source)?.push(edge.target);
-    }
-  }
-
-  const lit = new Set<string>([selectedId]);
-  if (membersByTwin.has(selectedId)) {
-    wholeTwin(selectedId, membersByTwin, lit);
-  }
-  if (wholeTwinsOfMembers) {
-    for (const [twinId, members] of membersByTwin) {
-      if (members.includes(selectedId)) {
-        wholeTwin(twinId, membersByTwin, lit);
-      }
-    }
-  }
-  for (const edge of edges) {
-    if (edge.source === selectedId) {
-      lit.add(edge.target);
-    } else if (edge.target === selectedId) {
-      lit.add(edge.source);
-    }
-  }
-  return lit;
 }

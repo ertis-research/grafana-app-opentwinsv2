@@ -162,21 +162,65 @@ export function getOverviewStyles(theme: GrafanaTheme2) {
       fontSize: 11,
       color: theme.colors.text.secondary,
     }),
-    // Twins the node belongs to, on its top-left corner
-    memberDots: css({
-      position: 'absolute',
-      top: -6,
-      left: 8,
-      display: 'flex',
-      gap: 3,
-      zIndex: 5,
-    }),
-    memberDot: css({ width: 12, height: 12, borderRadius: '50%', border: `2px solid ${panelBg}` }),
     nodeStatus: css({ display: 'inline-flex', alignItems: 'center', gap: 4 }),
     nodeError: css({ color: theme.colors.error.text }),
+    statusOnColor: css({ color: 'white', fontSize: 11, fontWeight: 600 }),
+
+    // Twin boxes: the React Flow node is sized by the layout, so the box fills it
+    twinBoxRoot: css({ width: '100%', height: '100%' }),
+    // Over the coloured header of a reference card, next to its kind bubble
+    goToBoxButton: css({
+      display: 'inline-flex',
+      alignItems: 'center',
+      gap: 4,
+      marginTop: 4,
+      border: 'none',
+      color: 'white',
+      cursor: 'pointer',
+      '&:hover': { background: 'rgba(255,255,255,0.45)' },
+    }),
+    // Controls layer of a twin box: it fills the box but only its buttons and resize strips take the pointer
+    twinBoxControls: css({
+      position: 'relative',
+      width: '100%',
+      height: '100%',
+      pointerEvents: 'none',
+      '& .nodrag, & button, & .react-flow__resize-control': { pointerEvents: 'auto' },
+    }),
+    // Resize strips of a twin box: invisible, only the cursor (set by React Flow) and a hint on hover tell them apart
+    twinBoxResizeArea: css({
+      '&&': { zIndex: 1 },
+      '&&:hover': { background: theme.colors.primary.transparent },
+    }),
+    twinBox: css({
+      width: '100%',
+      height: '100%',
+      minWidth: 260,
+      border: '2px solid',
+      borderRadius: theme.shape.radius.default,
+      // Translucent, so the cards inside stand out and nested boxes get a darker tone
+      background: theme.isDark ? 'rgba(224, 117, 45, 0.10)' : 'rgba(224, 117, 45, 0.05)',
+      overflow: 'hidden',
+      transition: 'box-shadow 0.2s, opacity 0.2s',
+    }),
+    twinBoxSelected: css({ background: theme.colors.primary.transparent }),
+    twinBoxHeader: css({
+      padding: '8px 12px',
+      color: 'white',
+      display: 'flex',
+      flexDirection: 'column',
+      justifyContent: 'center',
+      gap: 2,
+      boxSizing: 'border-box',
+      overflow: 'hidden',
+    }),
+    twinBoxHeaderLine: css({ display: 'flex', alignItems: 'center', gap: 12, overflow: 'hidden', whiteSpace: 'nowrap' }),
 
     // Details panel
+    detailsTopActions: css({ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 16 }),
     detailsActions: css({ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }),
+    // Kind and types, id and description of the selected entity, each on its own line
+    detailsSummary: css({ display: 'flex', flexDirection: 'column', gap: theme.spacing(1), '& > p': { margin: 0 } }),
     entityId: css({ fontFamily: theme.typography.fontFamilyMonospace, fontSize: 12, wordBreak: 'break-all', color: theme.colors.text.secondary }),
   };
 }

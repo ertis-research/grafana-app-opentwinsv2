@@ -1,5 +1,5 @@
 import { WoTThing } from 'types/wot.types';
-import { EMPTY_CANVAS, OverviewCanvas, OverviewData, buildOverviewGraph, computeOverviewHighlight, ontologyNodeId } from './overviewGraph';
+import { EMPTY_CANVAS, OverviewCanvas, OverviewData, buildOverviewGraph, ontologyNodeId } from './overviewGraph';
 
 const thing = (id: string, overrides: Partial<WoTThing> = {}): WoTThing => ({ id, title: id, ...overrides });
 
@@ -10,6 +10,7 @@ const data = (overrides: Partial<OverviewData> = {}): OverviewData => ({
   contextualIds: {},
   ontologyClasses: {},
   twinGraphs: {},
+  knownTwinIds: {},
   ...overrides,
 });
 
@@ -61,6 +62,21 @@ describe('buildOverviewGraph', () => {
     expect(edgeKinds(edges)).toEqual([`typedBy:urn:pump->${ontologyNodeId('plant')}`]);
   });
 
+  it('relates the members of a twin instantiated from an ontology through their types in the twin graph', () => {
+    const { edges } = buildOverviewGraph(
+      canvas({ twins: ['urn:ward'], ontologies: ['care'] }),
+      data({
+        twinMembers: { 'urn:ward': ['urn:bed', 'urn:note'] },
+        // The instances have no Thing Description: only the twin graph knows their class
+        contextualIds: { 'urn:bed': true, 'urn:note': true },
+        twinGraphs: { 'urn:ward': { nodes: { 'urn:bed': { types: ['Bed'], properties: {} } }, relations: [] } },
+        ontologyClasses: { care: ['care:Bed', 'care:Ward'] },
+      })
+    );
+
+    expect(edgeKinds(edges).filter((e) => e.startsWith('typedBy'))).toEqual([`typedBy:urn:bed->${ontologyNodeId('care')}`]);
+  });
+
   it('labels twin members without a Thing as contextual nodes with their name in the twin', () => {
     const { nodes } = buildOverviewGraph(
       canvas({ twins: ['urn:twin:a'] }),
@@ -92,34 +108,5 @@ describe('buildOverviewGraph', () => {
     const { nodes } = buildOverviewGraph(canvas({ twins: ['urn:twin:a'], things: ['urn:tank'] }), data({ twinMembers: { 'urn:twin:a': ['urn:pump'] } }));
 
     expect(Object.fromEntries(nodes.map((n) => [n.id, n.data.removable]))).toEqual({ 'urn:twin:a': true, 'urn:pump': false, 'urn:tank': true });
-  });
-});
-
-describe('computeOverviewHighlight', () => {
-  const graph = buildOverviewGraph(
-    canvas({ twins: ['urn:twin:a', 'urn:twin:b'], things: ['urn:alone'] }),
-    data({ twinMembers: { 'urn:twin:a': ['urn:pump', 'urn:tank'], 'urn:twin:b': ['urn:pump', 'urn:valve'] } })
-  );
-
-  it('lights up every whole twin a shared Thing belongs to', () => {
-    const lit = computeOverviewHighlight('urn:pump', graph.nodes, graph.edges)!;
-
-    expect([...lit].sort()).toEqual(['urn:pump', 'urn:tank', 'urn:twin:a', 'urn:twin:b', 'urn:valve']);
-  });
-
-  it('lights up only the direct neighbours of a hovered Thing', () => {
-    const lit = computeOverviewHighlight('urn:pump', graph.nodes, graph.edges, { wholeTwinsOfMembers: false })!;
-
-    expect([...lit].sort()).toEqual(['urn:pump', 'urn:twin:a', 'urn:twin:b']);
-  });
-
-  it('lights up a twin with its members only', () => {
-    const lit = computeOverviewHighlight('urn:twin:a', graph.nodes, graph.edges)!;
-
-    expect([...lit].sort()).toEqual(['urn:pump', 'urn:tank', 'urn:twin:a']);
-  });
-
-  it('highlights nothing without a selection', () => {
-    expect(computeOverviewHighlight(null, graph.nodes, graph.edges)).toBeNull();
   });
 });

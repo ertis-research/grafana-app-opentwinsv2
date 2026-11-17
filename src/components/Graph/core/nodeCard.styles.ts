@@ -54,7 +54,8 @@ export function getNodeCardStyles(theme: GrafanaTheme2) {
         /** Tells what the node is (Thing, Event...), so the «stereotype» line is left for its `@type`s. */
         kindBubble: css({
             display: 'inline-block',
-            marginBottom: 2,
+            // Room before the «stereotype» line that follows it
+            marginBottom: 6,
             padding: '0 8px',
             borderRadius: 8,
             background: 'rgba(255,255,255,0.25)',

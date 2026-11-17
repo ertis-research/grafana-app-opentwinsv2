@@ -2,9 +2,9 @@ import { SceneObjectBase } from '@grafana/scenes';
 import { AflowSceneState } from './aflowTypes';
 import { AflowRenderer } from './AflowRenderer';
 import { opentrackService, PropertyMapping, TargetEvent } from '../../services/opentrackService';
-import { mlService } from '../../services/mlServices';
 import { twinsService } from '../../services/twinsService';
 import { ComboboxOption } from '@grafana/ui';
+import { bentloyService } from 'services/bentloyService';
 
 export class AflowScene extends SceneObjectBase<AflowSceneState> {
   static Component = AflowRenderer;
@@ -34,7 +34,7 @@ export class AflowScene extends SceneObjectBase<AflowSceneState> {
     try {
       const results = await Promise.allSettled([
         opentrackService.listThings(),
-        mlService.listModels(),
+        bentloyService.getModels(),
         opentrackService.listAutomations(),
         twinsService.getTwins({ page: 1, pageSize: 100 }),
       ]);
@@ -59,28 +59,10 @@ export class AflowScene extends SceneObjectBase<AflowSceneState> {
 
       // 2. Handling Models
       if (modelsRes.status === 'fulfilled') {
-        const modelsData = modelsRes.value;
-        let allModels: string[] = [];
-
-        if (Array.isArray(modelsData)) {
-          allModels = modelsData.map((m) => m.inferred_model_name || m.model_slug || m.name || String(m));
-        } else if (modelsData && typeof modelsData === 'object') {
-          const extractNames = (arr: any) => {
-            if (!Array.isArray(arr)) {
-              return [];
-            }
-            return arr.map((m) => {
-              if (typeof m === 'string') {
-                return m;
-              }
-              return m.inferred_model_name || m.model_slug || m.name || String(m);
-            });
-          };
-          const configured = extractNames(modelsData.configured_models);
-          const discovered = extractNames(modelsData.discovered_models);
-          const recentlyRouted = extractNames(modelsData.recently_routed_models);
-          allModels = [...new Set([...configured, ...discovered, ...recentlyRouted])];
-        }
+        const deployedModels = modelsRes.value.deployed?.items ?? [];
+        let allModels: string[] = [
+          ...new Set(deployedModels.map((model) => model.inferredModelName || model.modelSlug || model.id)),
+        ];
 
         // Final fallback if empty
         if (allModels.length === 0) {

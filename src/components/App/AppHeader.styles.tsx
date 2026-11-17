@@ -84,7 +84,7 @@ export const getAppHeaderStyles = (theme: GrafanaTheme2) => ({
      padding: 8px;
   `,
   logoImage: css`
-    height: 24px; 
+    height: 30px;
     width: auto; 
     display: block; 
   `,
