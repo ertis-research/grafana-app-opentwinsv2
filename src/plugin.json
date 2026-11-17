@@ -29,8 +29,8 @@
       "method": "*"
     },
     {
-      "path": "opentrack-api/*",
-      "url": "{{ .JsonData.opentrackApiUrl }}",
+      "path": "inference-pipelines-api/*",
+      "url": "{{ .JsonData.inferencePipelinesApiUrl }}",
       "method": "*"
     },
     {

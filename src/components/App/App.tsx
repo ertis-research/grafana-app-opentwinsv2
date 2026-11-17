@@ -13,12 +13,12 @@ import pluginJson from 'plugin.json';
 import { thingsDetailsPage } from 'pages/things/details/thingsDetailsPage';
 import { thingNewFormPage } from 'pages/things/form/thingNewFormPage';
 import { twinNewFormPage } from 'pages/twins/form/twinNewFormPage';
-import { aflowPage } from 'pages/aflow/aflowPage';
+import { inferencePipelinesPage } from 'pages/machineLearning/inferencePipelines/inferencePipelinesPage';
 import { connectionsPage } from 'pages/connections/list/connectionsListPage';
 import { connectionDetailsPage } from 'pages/connections/details/connectionDetailsPage';
 import { connectionNewPage } from 'pages/connections/form/connectionNewFormPage';
 import { sparqlPage } from 'pages/sparql/SPARQLPage';
-import { machineLearningPage } from 'pages/MachineLearning/general/MachineLearningPage';
+import { machineLearningPage } from 'pages/machineLearning/models/general/MachineLearningPage';
 // --- Layout Styles ---
 const getStyles = (theme: GrafanaTheme2) => ({
   appLayout: css`
@@ -80,7 +80,7 @@ function getSceneApp() {
 
       twinsListPage,
       twinNewFormPage,
-      aflowPage,
+      inferencePipelinesPage,
 
       connectionsPage,
       connectionDetailsPage,

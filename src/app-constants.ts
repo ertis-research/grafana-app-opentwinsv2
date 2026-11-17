@@ -8,6 +8,7 @@ export enum ROUTES {
   Things = 'things',
   Twins = 'twins',
   MachineLearning = 'machine-learning',
+  InferencePipelines = 'machine-learning/inference-pipelines',
   Connections = 'connections',
   SPARQL = 'sparql'
 }
@@ -41,7 +42,7 @@ export const CONNECTION_FORM_TAB_KEYS = [
 ]
 
 export const ML_TAB_KEYS = [
-  'machineLearning', 'aflow'
+  'machineLearning', 'inferencePipelines'
 ]
 
 export type TabKey = string | number | symbol;

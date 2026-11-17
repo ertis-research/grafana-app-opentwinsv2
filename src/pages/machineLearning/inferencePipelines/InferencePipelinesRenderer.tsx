@@ -73,9 +73,10 @@ export const InferencePipelinesRenderer: React.FC<SceneComponentProps<InferenceP
                   placeholder="*/5 * * * *" 
                 />
               </Field>
-              <Field label="Model Run" description="Select the trained model run to use">
+              <Field label="Deployed Model" description="Select the deployed model that will make the predictions">
                 <Combobox
                   options={state.modelOptions}
+                  placeholder={state.modelOptions.length === 0 ? 'No deployed models: deploy one in the Machine Learning tab' : 'Select a deployed model'}
                   value={state.selectedModel}
                   onChange={(val: ComboboxOption<string> | null) => model.onModelChange(val)}
                 />

@@ -18,23 +18,26 @@ export interface AutomationCreate {
   target_events: TargetEvent[];
 }
 
-class OpenTrackService extends BaseApiClient {
+/**
+ * Client of the inference pipelines service (opentwinsv2-inference-pipelines), which runs ML models
+ * on Thing properties on a schedule and publishes their predictions to Kafka.
+ * The backend still names pipelines "automations" (`/api/v1/automations`) and is reached through the
+ * `inference-pipelines-api` plugin route. Things are not listed here: use `thingService` (OpenTwins API).
+ */
+class InferencePipelinesService extends BaseApiClient {
   constructor() {
-    super('opentrack-api');
+    super('inference-pipelines-api');
   }
 
   API_V1 = '/api/v1/automations';
-
-  listThings() {
-    return this.get<any[]>(`${this.API_V1}/things`);
-  }
 
   createAutomation(payload: AutomationCreate) {
     return this.post<any>(`${this.API_V1}/`, payload);
   }
 
-  listAutomations() {
-    return this.get<any[]>(`${this.API_V1}/`);
+  /** @param showErrorAlert `false` when the caller shows the failure itself. */
+  listAutomations(showErrorAlert?: boolean) {
+    return this.get<any[]>(`${this.API_V1}/`, undefined, undefined, undefined, showErrorAlert);
   }
 
   deleteAutomation(id: number) {
@@ -54,4 +57,4 @@ class OpenTrackService extends BaseApiClient {
   }
 }
 
-export const opentrackService = new OpenTrackService();
+export const inferencePipelinesService = new InferencePipelinesService();

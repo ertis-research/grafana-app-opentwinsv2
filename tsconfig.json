@@ -1,3 +1,8 @@
 {
-  "extends": "./.config/tsconfig.json"
+  "extends": "./.config/tsconfig.json",
+  "compilerOptions": {
+    // The scaffolded config limits rootDir/include to src; tests live in tests/
+    "rootDir": "."
+  },
+  "include": ["src", ".config/types", "tests"]
 }

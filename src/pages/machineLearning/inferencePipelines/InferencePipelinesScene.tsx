@@ -1,10 +1,14 @@
 import { SceneObjectBase } from '@grafana/scenes';
+import { ComboboxOption } from '@grafana/ui';
 import { InferencePipelinesSceneState } from './inferencePipelines.types';
 import { InferencePipelinesRenderer } from './InferencePipelinesRenderer';
-import { opentrackService, PropertyMapping, TargetEvent } from 'services/opentrackService';
-import { twinsService } from 'services/twinsService';
-import { ComboboxOption } from '@grafana/ui';
+import { inferencePipelinesService, PropertyMapping, TargetEvent } from 'services/inferencePipelinesService';
+import { thingService } from 'services/thingService';
+import { describeApiError } from 'services/baseClient';
 import { bentloyService } from 'services/bentloyService';
+
+/** Things offered as pipeline sources; the selector is not searchable, so it lists a single large page. */
+const SOURCE_THINGS_PAGE_SIZE = 100;
 
 export class InferencePipelinesScene extends SceneObjectBase<InferencePipelinesSceneState> {
   static Component = InferencePipelinesRenderer;
@@ -32,52 +36,33 @@ export class InferencePipelinesScene extends SceneObjectBase<InferencePipelinesS
 
   loadAllInitialData = async () => {
     try {
+      // Things and pipelines are reported inside the page (see below) instead of as global Grafana alerts
       const results = await Promise.allSettled([
-        opentrackService.listThings(),
+        thingService.getThingsSummary({ page: 1, pageSize: SOURCE_THINGS_PAGE_SIZE }, undefined, false),
         bentloyService.getModels(),
-        opentrackService.listAutomations(),
-        twinsService.getTwins({ page: 1, pageSize: 100 }),
+        inferencePipelinesService.listAutomations(false),
       ]);
 
-      const [thingsRes, modelsRes, autosRes, twinsRes] = results;
+      const [thingsRes, modelsRes, autosRes] = results;
 
-      // 1. Handling Things (Sensors)
-      let thingOpts: Array<ComboboxOption<string>> = [];
-      if (thingsRes.status === 'fulfilled' && Array.isArray(thingsRes.value)) {
-        thingOpts = thingsRes.value.map((t: any) => ({
-          label: String(t.title || t.id || t),
-          value: String(t.id || t),
-        }));
+      // 1. Source Things: the same WoT Things the backend validates the pipeline sources against
+      if (thingsRes.status === 'fulfilled') {
+        this.setState({
+          thingOptions: thingsRes.value.items.map((thing) => ({
+            label: thing.title || thing.id,
+            value: thing.id,
+            description: thing.title ? thing.id : undefined,
+          })),
+        });
       }
 
-      // Fallback to twins if opentrack fails or returns empty
-      if (thingOpts.length === 0 && twinsRes.status === 'fulfilled' && twinsRes.value?.items) {
-        thingOpts = twinsRes.value.items.map((i: any) => ({ label: i.thingId, value: i.thingId }));
-      }
-
-      this.setState({ thingOptions: thingOpts });
-
-      // 2. Handling Models
+      // 2. Models: only deployed ones, since the backend rejects pipelines whose model Bentloy does not serve
       if (modelsRes.status === 'fulfilled') {
         const deployedModels = modelsRes.value.deployed?.items ?? [];
-        let allModels: string[] = [
+        const deployedModelNames: string[] = [
           ...new Set(deployedModels.map((model) => model.inferredModelName || model.modelSlug || model.id)),
         ];
-
-        // Final fallback if empty
-        if (allModels.length === 0) {
-          allModels = ['anomaly-detector', 'linear-regression', 'random-forest'];
-        }
-
-        this.setState({ modelOptions: allModels.map((name) => ({ label: name, value: name })) });
-      } else {
-        // Hard fallback for development/demo
-        this.setState({
-          modelOptions: [
-            { label: 'anomaly-detector', value: 'anomaly-detector' },
-            { label: 'linear-regression', value: 'linear-regression' },
-          ],
-        });
+        this.setState({ modelOptions: deployedModelNames.map((name) => ({ label: name, value: name })) });
       }
 
       // 3. Handling Automations
@@ -89,6 +74,14 @@ export class InferencePipelinesScene extends SceneObjectBase<InferencePipelinesS
           this.onSelectAutomation(automations[0]);
         }
       }
+
+      const loadErrors = [
+        thingsRes.status === 'rejected' ? `Things: ${describeApiError(thingsRes.reason, 'request failed')}` : null,
+        autosRes.status === 'rejected' ? `Pipelines: ${describeApiError(autosRes.reason, 'request failed')}` : null,
+      ].filter((error): error is string => error !== null);
+      if (loadErrors.length > 0) {
+        this.setState({ message: { type: 'error', text: `Could not load ${loadErrors.join(' · ')}` } });
+      }
     } catch (err) {
       console.error('Unexpected error loading initial data:', err);
     }
@@ -96,7 +89,7 @@ export class InferencePipelinesScene extends SceneObjectBase<InferencePipelinesS
 
   loadExecutions = async (id: number) => {
     try {
-      const data = await opentrackService.getExecutions(id);
+      const data = await inferencePipelinesService.getExecutions(id);
       this.setState({ executions: data });
     } catch (err) {
       console.error('Error loading executions:', err);
@@ -138,10 +131,10 @@ export class InferencePipelinesScene extends SceneObjectBase<InferencePipelinesS
     };
 
     try {
-      const result = await opentrackService.createAutomation(payload);
+      const result = await inferencePipelinesService.createAutomation(payload);
       this.setState({ message: { type: 'success', text: 'Inference pipeline created successfully!' } });
       this.resetForm();
-      const updatedList = await opentrackService.listAutomations();
+      const updatedList = await inferencePipelinesService.listAutomations();
       this.setState({ automations: updatedList });
       this.onSelectAutomation(result);
     } catch (err) {
@@ -164,7 +157,7 @@ export class InferencePipelinesScene extends SceneObjectBase<InferencePipelinesS
   handleTrigger = async (id: number) => {
     this.setState({ isActionLoading: true });
     try {
-      await opentrackService.triggerAutomation(id);
+      await inferencePipelinesService.triggerAutomation(id);
       this.setState({ message: { type: 'success', text: 'Manual execution triggered!' } });
       this.loadExecutions(id);
     } catch (err) {
@@ -177,8 +170,8 @@ export class InferencePipelinesScene extends SceneObjectBase<InferencePipelinesS
   handleToggleStatus = async (auto: any) => {
     const newStatus = auto.status === 'active' ? 'paused' : 'active';
     try {
-      await opentrackService.updateStatus(auto.id, newStatus);
-      const updatedList = await opentrackService.listAutomations();
+      await inferencePipelinesService.updateStatus(auto.id, newStatus);
+      const updatedList = await inferencePipelinesService.listAutomations();
       this.setState({
         automations: updatedList,
         selectedAutomation: { ...auto, status: newStatus },
@@ -193,8 +186,8 @@ export class InferencePipelinesScene extends SceneObjectBase<InferencePipelinesS
       return;
     }
     try {
-      await opentrackService.deleteAutomation(id);
-      const updatedList = await opentrackService.listAutomations();
+      await inferencePipelinesService.deleteAutomation(id);
+      const updatedList = await inferencePipelinesService.listAutomations();
       this.setState({ automations: updatedList });
       this.onSelectAutomation(updatedList[0] || null);
     } catch (err) {

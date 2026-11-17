@@ -1,6 +1,6 @@
 import { ComboboxOption } from '@grafana/ui';
 import { SceneObjectState } from '@grafana/scenes';
-import { PropertyMapping, TargetEvent } from 'services/opentrackService';
+import { PropertyMapping, TargetEvent } from 'services/inferencePipelinesService';
 
 export interface SourceThingUI {
   id: string;

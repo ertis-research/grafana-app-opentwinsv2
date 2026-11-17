@@ -9,6 +9,8 @@ import { lastValueFrom } from 'rxjs';
 type JsonData = {
   apiUrl?: string;
   mlApiUrl?: string;
+  inferencePipelinesApiUrl?: string;
+  /** Former name of `inferencePipelinesApiUrl`; only read so that saving the form migrates it. */
   opentrackApiUrl?: string;
   bentloyApiUrl?: string;
   isApiKeySet?: boolean;
@@ -19,8 +21,8 @@ type State = {
   apiUrl: string;
   // The URL to reach our Machine Learning API.
   mlApiUrl: string;
-  // The URL to reach our OpenTrack API.
-  opentrackApiUrl: string;
+  // The URL to reach the Inference Pipelines API (service root, without `/api/v1`).
+  inferencePipelinesApiUrl: string;
   bentloyApiUrl: string;
   // Tells us if the API key secret is set.
   // Set to `true` ONLY if it has already been set and haven't been changed.
@@ -38,13 +40,13 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
   const [state, setState] = useState<State>({
     apiUrl: jsonData?.apiUrl || '',
     mlApiUrl: jsonData?.mlApiUrl || '',
-    opentrackApiUrl: jsonData?.opentrackApiUrl || '',
+    inferencePipelinesApiUrl: jsonData?.inferencePipelinesApiUrl || jsonData?.opentrackApiUrl || '',
     apiKey: '',
     bentloyApiUrl: jsonData?.bentloyApiUrl || '',
     isApiKeySet: Boolean(jsonData?.isApiKeySet),
   });
 
-  const isSubmitDisabled = Boolean(!state.apiUrl || !state.mlApiUrl || !state.opentrackApiUrl || (!state.isApiKeySet && !state.apiKey));
+  const isSubmitDisabled = Boolean(!state.apiUrl || !state.mlApiUrl || !state.inferencePipelinesApiUrl || (!state.isApiKeySet && !state.apiKey));
 
   const onResetApiKey = () =>
     setState({
@@ -74,10 +76,10 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
     });
   };
 
-  const onChangeOpenTrackApiUrl = (event: ChangeEvent<HTMLInputElement>) => {
+  const onChangeInferencePipelinesApiUrl = (event: ChangeEvent<HTMLInputElement>) => {
     setState({
       ...state,
-      opentrackApiUrl: event.target.value.trim(),
+      inferencePipelinesApiUrl: event.target.value.trim(),
     });
   };
 
@@ -95,7 +97,7 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
       jsonData: {
         apiUrl: state.apiUrl,
         mlApiUrl: state.mlApiUrl,
-        opentrackApiUrl: state.opentrackApiUrl,
+        inferencePipelinesApiUrl: state.inferencePipelinesApiUrl,
         bentloyApiUrl: state.bentloyApiUrl,
         isApiKeySet: true,
       },
@@ -151,15 +153,19 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
           />
         </Field>
 
-        {/* OpenTrack API Url */}
-        <Field label="OpenTrack API Url" description="" className={s.marginTop}>
+        {/* Inference Pipelines API Url */}
+        <Field
+          label="Inference Pipelines API Url"
+          description="Root URL of the service, without a path: the plugin adds /api/v1/automations itself."
+          className={s.marginTop}
+        >
           <Input
             width={60}
-            id="opentrack-api-url"
-            label={`OpenTrack API Url`}
-            value={state?.opentrackApiUrl}
-            placeholder={`E.g.: http://opentrack-service.com/api`}
-            onChange={onChangeOpenTrackApiUrl}
+            id="inference-pipelines-api-url"
+            label={`Inference Pipelines API Url`}
+            value={state?.inferencePipelinesApiUrl}
+            placeholder={`E.g.: http://inference-pipelines-service:8000`}
+            onChange={onChangeInferencePipelinesApiUrl}
           />
         </Field>
 

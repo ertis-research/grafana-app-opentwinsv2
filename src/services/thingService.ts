@@ -50,8 +50,9 @@ class ThingService extends BaseApiClient {
     return this.get<PaginatedThings>(`${SERVICE_ID}/things`, params, undefined, signal);
   }
 
-  async getThingsSummary(params?: { page?: number; pageSize?: number; search?: string }, signal?: AbortSignal): Promise<PaginatedThingSummaries> {
-    const response = await this.get<any>(`${SERVICE_ID}/things/summary`, params, undefined, signal);
+  /** @param showErrorAlert `false` when the caller shows the failure itself. */
+  async getThingsSummary(params?: { page?: number; pageSize?: number; search?: string }, signal?: AbortSignal, showErrorAlert?: boolean): Promise<PaginatedThingSummaries> {
+    const response = await this.get<any>(`${SERVICE_ID}/things/summary`, params, undefined, signal, showErrorAlert);
     // Tolerate both camelCase and PascalCase serialization of the backend ThingSummary record
     const rawItems: any[] = response?.items ?? response?.Items ?? [];
     return {
