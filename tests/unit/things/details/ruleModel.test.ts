@@ -1,4 +1,4 @@
-import { describeRule, parseLiteral, SimpleRule, toSimpleRule, toThingRule, validateJsonLogic, validateThingRule } from './ruleModel';
+import { describeRule, parseLiteral, SimpleRule, toSimpleRule, toThingRule, validateJsonLogic, validateThingRule } from 'pages/things/details/tabs/rules/ruleModel';
 
 const powerRule: SimpleRule = {
   description: 'Copy the power of device 2',

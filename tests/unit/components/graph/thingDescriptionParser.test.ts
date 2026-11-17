@@ -1,4 +1,4 @@
-import { buildThingGraph, eventsHandledByRules, LoadedThing, SubscriptionEdgeData, thingKeyFromReference } from './thingDescriptionParser';
+import { buildThingGraph, eventsHandledByRules, LoadedThing, SubscriptionEdgeData, thingKeyFromReference } from 'components/Graph/thingDescription/thingDescriptionParser';
 import { WoTThing } from 'types/wot.types';
 
 const loaded = (description: Partial<WoTThing> & { id: string }): LoadedThing => ({

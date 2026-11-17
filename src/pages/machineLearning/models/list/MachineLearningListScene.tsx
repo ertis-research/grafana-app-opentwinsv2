@@ -7,6 +7,7 @@ import { getAppEvents, locationService } from "@grafana/runtime";
 import { Experiment, mlService, Run } from "services/mlServices";
 import { bentloyService, DeployedModel, DeployingOp } from "services/bentloyService";
 import { AppEvents } from "@grafana/data";
+import { describeApiError } from "services/baseClient";
 
 export interface MachineLearningListSceneState extends ListSplitSceneState{
     experiment: Experiment | undefined,
@@ -22,6 +23,8 @@ export interface MachineLearningListSceneState extends ListSplitSceneState{
     inputStructure?: Record<string, string>,
     emptyInput?: Record<string, any>,
     inferenceResult?: Record<string, any>,
+    /** Set when the deployments service (Bentloy) could not be reached; the rest of the view still works. */
+    deploymentsError?: string,
 }
 
 export class MachineLearningListScene extends ListSplitScene{
@@ -48,20 +51,34 @@ export class MachineLearningListScene extends ListSplitScene{
     }
 
     override loadItem = async (id: string) => {
-        const { deployed , ops } = await this.loadModels();
+        // Deployments come from Bentloy, a separate service: if it is down or misconfigured,
+        // the experiment and its runs (served by the ML API) must still be shown.
+        const deploymentsPromise = this.loadDeployments();
         const experiment = await this.loadExperiment(id); //return this because this is the main itenm + it shows the json
         const runs = (await this.loadRun(id)) ?? [] ;
         const inputStructure = runs.items.length > 0 ? this.getInputDataStructure(runs.items[0]) : undefined;
         const emptyInput = inputStructure !== undefined ? this.getEmptyInputSample(inputStructure) : undefined
         this.setState({
-            experiment: experiment, 
-            models: deployed.items, 
-            runs: runs.items, 
-            operations: ops.items,
+            experiment: experiment,
+            runs: runs.items,
             inputStructure: inputStructure,
-            emptyInput: emptyInput
+            emptyInput: emptyInput,
+            ...(await deploymentsPromise),
         } as MachineLearningListSceneState)
         return experiment;
+    }
+
+    /**
+     * Loads deployed models and deploy operations without ever throwing, so a Bentloy
+     * failure only affects the deployments panel.
+     */
+    private async loadDeployments(): Promise<Pick<MachineLearningListSceneState, 'models' | 'operations' | 'deploymentsError'>> {
+        try {
+            const { deployed, ops } = await this.loadModels();
+            return { models: deployed.items, operations: ops.items, deploymentsError: undefined };
+        } catch (err) {
+            return { models: [], operations: [], deploymentsError: describeApiError(err, 'Could not load deployed models') };
+        }
     }
 
     loadRun = async (experimentName: string) => {
@@ -98,7 +115,7 @@ export class MachineLearningListScene extends ListSplitScene{
         this.setState({deploying: true} as MachineLearningListSceneState);
         const { experiment, runs } = this.state as unknown as MachineLearningListSceneState;
         if(!experiment || runs.length === 0)
-            return;
+            {return;}
         const response = await bentloyService.postDeploy(deployedName, runs[0].id, experiment.experimentName);
 
         // Successful response is of form:
@@ -180,12 +197,12 @@ export class MachineLearningListScene extends ListSplitScene{
         this.setState({isDeleteOpen: false} as MachineLearningListSceneState);
     }
 
-    async handlePredict(inputData: Record<string, any>[], structure: Record<string, string>){
+    async handlePredict(inputData: Array<Record<string, any>>, structure: Record<string, string>){
         const {models, selectedModel} = this.state as unknown as MachineLearningListSceneState
         this.setState({inferring: true} as MachineLearningListSceneState)
 
         try{
-            const selectedModelObject = models.filter((model:DeployedModel) => model.inferredModelName === selectedModel)[0]
+            const selectedModelObject = models.filter((model: DeployedModel) => model.inferredModelName === selectedModel)[0]
             console.log(selectedModelObject)
             const response = inputData.length === 1 ? bentloyService.postPredict(selectedModelObject, inputData[0]) : bentloyService.postBatchPredict(selectedModelObject, inputData) as Record<string, any>
             
@@ -205,7 +222,7 @@ export class MachineLearningListScene extends ListSplitScene{
             return undefined;
         }
 
-        let inputs: Record<string, any>[];
+        let inputs: Array<Record<string, any>>;
 
         try {
             // Parse the string into an array of objects

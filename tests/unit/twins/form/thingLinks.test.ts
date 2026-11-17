@@ -1,5 +1,5 @@
-import { addLinkToThing, dropLinksTo, getPendingThingLinkUpdates, removeLinkFromThing, retargetLinks } from './thingLinks';
-import { ExistingThingNodeData, NewThingNodeData, TwinFlowNode, TwinNodeKind } from './twinForm.types';
+import { addLinkToThing, dropLinksTo, getPendingThingLinkUpdates, removeLinkFromThing, retargetLinks } from 'pages/twins/form/thingLinks';
+import { ExistingThingNodeData, NewThingNodeData, TwinFlowNode, TwinNodeKind } from 'pages/twins/form/twinForm.types';
 
 const existingThing = (overrides: Partial<ExistingThingNodeData> = {}): ExistingThingNodeData => ({
   kind: TwinNodeKind.EXISTING_THING,

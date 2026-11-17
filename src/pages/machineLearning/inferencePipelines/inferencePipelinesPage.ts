@@ -1,12 +1,11 @@
 import { EmbeddedScene, SceneAppPage, SceneFlexItem, SceneFlexLayout } from '@grafana/scenes';
 import { prefixRoute } from 'utils/utils.routing';
 import { PageLayoutType } from '@grafana/data';
-import { AflowScene } from './AflowScene';
-
-const AFLOW_ROUTE = 'automation-new';
+import { ROUTES } from 'app-constants';
+import { InferencePipelinesScene } from './InferencePipelinesScene';
 
 function getScene(): EmbeddedScene {
-  const scene = new AflowScene();
+  const scene = new InferencePipelinesScene();
 
   return new EmbeddedScene({
     body: new SceneFlexLayout({
@@ -21,10 +20,10 @@ function getScene(): EmbeddedScene {
   });
 }
 
-export const aflowPage = new SceneAppPage({
-  title: 'New Automation Rule',
-  url: prefixRoute(AFLOW_ROUTE),
-  routePath: AFLOW_ROUTE,
+export const inferencePipelinesPage = new SceneAppPage({
+  title: 'Inference Pipelines',
+  url: prefixRoute(ROUTES.InferencePipelines),
+  routePath: ROUTES.InferencePipelines,
   getScene: () => getScene(),
   layout: PageLayoutType.Canvas,
 });

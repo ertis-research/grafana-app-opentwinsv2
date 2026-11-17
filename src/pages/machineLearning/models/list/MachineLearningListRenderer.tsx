@@ -155,7 +155,7 @@ export const DeploymentsComponent: React.FC<{model: SceneComponentProps<any>}> =
     const [deployName, setDeployName] = useState("");
     const typedModel = model as MachineLearningListScene;
     const state = typedModel.useState() as MachineLearningListSceneState;
-    const { selected, runs, models, selectedModel, operations, isOperationsOpen, isDeleteOpen, deploying, idDelete, deleting } = state
+    const { selected, runs, models, selectedModel, operations, isOperationsOpen, isDeleteOpen, deploying, idDelete, deleting, deploymentsError } = state
 
     return <div className={`${styles.deployWrapper} ${styles.card}`}>
         <div className={styles.header}>
@@ -168,39 +168,38 @@ export const DeploymentsComponent: React.FC<{model: SceneComponentProps<any>}> =
           >See operations</Button>
         </div>
         
-        <Field 
-          children={
-            <form 
-              onSubmit={(e) => {e.preventDefault(); typedModel.deployModel(deployName);}}
-              className={styles.deployForm}
-            >
-              <Input
-                type="text"
-                placeholder="Set the deployment name"
-                value={deployName}
-                onChange={(e) => setDeployName(e.currentTarget.value)}
-                className={styles.deployInput}
-              />
-              <Button
-                icon={`${deploying ? "spinner" : "rocket" }`}
-                variant="primary"
-                type="submit"
-                className={styles.deployButton}
-                disabled={deploying || runs.length===0 || !deployName || deployName.length === 0}
-              >Deploy Model</Button>
-            </form>
-            
-          }
+        <Field
           label="Deployment name"
           description={`The name of the deployment of the model '${selected}'`}
           className={styles.deployField}
-        />
+        >
+          <form
+            onSubmit={(e) => {e.preventDefault(); typedModel.deployModel(deployName);}}
+            className={styles.deployForm}
+          >
+            <Input
+              type="text"
+              placeholder="Set the deployment name"
+              value={deployName}
+              onChange={(e) => setDeployName(e.currentTarget.value)}
+              className={styles.deployInput}
+            />
+            <Button
+              icon={`${deploying ? "spinner" : "rocket" }`}
+              variant="primary"
+              type="submit"
+              className={styles.deployButton}
+              disabled={deploying || runs.length===0 || !deployName || deployName.length === 0}
+            >Deploy Model</Button>
+          </form>
+        </Field>
 
         {/* This should not lock the deploy button, as it's run in background */}
         {/* A collapsable menu where the user can show the on-going deployments  */}
         <h4 className={styles.currentDeploysTitle}>Available deployments for inference</h4>
         <div className={styles.modelsWrapper}>
-          {!models || models.length===0 && <span className={styles.emptyMessage}>Currently there are no deployed models</span>}
+          {deploymentsError && <span className={styles.emptyMessage}>Deployed models are unavailable: {deploymentsError}</span>}
+          {!deploymentsError && (!models || models.length === 0) && <span className={styles.emptyMessage}>Currently there are no deployed models</span>}
           {(models!).map((model) => (
             <div 
               key={model.inferredModelName} 
@@ -249,7 +248,7 @@ export const DeploymentsComponent: React.FC<{model: SceneComponentProps<any>}> =
             onDismiss={typedModel.closeOperations}
             onClickBackdrop={typedModel.closeOperations}
           >
-            {!operations || operations.length == 0  && 
+            {!operations || operations.length === 0  && 
                 <span style={{width: '100%', display: 'flex', justifyContent: 'center'}}>There are no current deploying operations</span> 
             }
             {operations.length>0 && (
@@ -328,7 +327,7 @@ export const InferenceComponent: React.FC<{model: SceneComponentProps<any>}> = (
     const typedModel = model as MachineLearningListScene;
     const state = typedModel.useState() as unknown as MachineLearningListSceneState;
     const { selectedModel, inputStructure, emptyInput, inferenceResult } = state;
-    const [inputData, setInputData] = useState<Record<string, any>[]>(emptyInput ? [emptyInput] : []);
+    const [inputData, setInputData] = useState<Array<Record<string, any>>>(emptyInput ? [emptyInput] : []);
     const [isDataExpanded, setIsDataExpanded] = useState(false)
 
     const updateInput = (index: number, key: string, newValue: any) => {
@@ -358,7 +357,7 @@ export const InferenceComponent: React.FC<{model: SceneComponentProps<any>}> = (
                       {Object.entries(val).map(([key, value]) => {
                         const index = inputData.indexOf(val);
                         const id = `${index}_${key}`
-                        return <div className={styles.inputRow}>
+                        return <div key={key} className={styles.inputRow}>
                           <label className={styles.inputLabel} htmlFor={id}>{key}</label>
                           {value !== "checkbox" && <Input
                             label={key}
@@ -417,7 +416,7 @@ export const InferenceComponent: React.FC<{model: SceneComponentProps<any>}> = (
     </form>
 }
 
-export const MachineLearningListRenderer = ({model} : SceneComponentProps<any>) => {
+export const MachineLearningListRenderer = ({model}: SceneComponentProps<any>) => {
     const typedModel = model as MachineLearningListScene;
     const state = typedModel.useState() as unknown as MachineLearningListSceneState;
     const { experiment, runs } = state;

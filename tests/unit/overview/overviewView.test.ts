@@ -1,6 +1,6 @@
 import { WoTThing } from 'types/wot.types';
-import { EMPTY_CANVAS, EMPTY_DATA, OverviewCanvas, OverviewData, buildOverviewGraph } from './overviewGraph';
-import { TWIN_BOX, buildCanvasView, computeViewHighlight, copyId, sameEntityEdges } from './overviewView';
+import { EMPTY_CANVAS, EMPTY_DATA, OverviewCanvas, OverviewData, buildOverviewGraph } from 'pages/overview/overviewGraph';
+import { TWIN_BOX, buildCanvasView, computeViewHighlight, copyId, sameEntityEdges } from 'pages/overview/overviewView';
 
 const view = (canvas: Partial<OverviewCanvas>, data: Partial<OverviewData>) => {
   const fullCanvas = { ...EMPTY_CANVAS, ...canvas };

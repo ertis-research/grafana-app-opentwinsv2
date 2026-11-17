@@ -17,10 +17,10 @@ import {
   Icon,
   Card
 } from '@grafana/ui';
-import { AflowScene } from './AflowScene';
-import { getStyles } from './aflowStyles';
+import { InferencePipelinesScene } from './InferencePipelinesScene';
+import { getStyles } from './inferencePipelines.styles';
 
-export const AflowRenderer: React.FC<SceneComponentProps<AflowScene>> = ({ model }) => {
+export const InferencePipelinesRenderer: React.FC<SceneComponentProps<InferencePipelinesScene>> = ({ model }) => {
   const state = model.useState();
   const styles = useStyles2(getStyles);
 
@@ -31,8 +31,8 @@ export const AflowRenderer: React.FC<SceneComponentProps<AflowScene>> = ({ model
       {/* HEADER */}
       <div className={styles.topHeader}>
         <div>
-          <h1 style={{ margin: 0, fontSize: '28px' }}>IIoT Smart Logic Designer</h1>
-          <span style={{ color: 'gray' }}>Connect your IoT devices with AI intelligence automatically.</span>
+          <h1 style={{ margin: 0, fontSize: '28px' }}>Inference Pipelines</h1>
+          <span style={{ color: 'gray' }}>Feed Thing properties into trained models and publish their predictions to Kafka.</span>
         </div>
         <div className={styles.statusBadge}>
           <Icon name="bolt" color="orange" />
@@ -59,7 +59,7 @@ export const AflowRenderer: React.FC<SceneComponentProps<AflowScene>> = ({ model
             )}
             
             <FieldSet label="1. General Identity">
-              <Field label="Rule Name" description="Give a clear name to this automation task.">
+              <Field label="Pipeline Name" description="Give a clear name to this inference pipeline.">
                 <Input 
                   value={state.name} 
                   onChange={(e) => model.onNameChange(e.currentTarget.value)} 
@@ -73,7 +73,7 @@ export const AflowRenderer: React.FC<SceneComponentProps<AflowScene>> = ({ model
                   placeholder="*/5 * * * *" 
                 />
               </Field>
-              <Field label="Intelligence Run" description="Select the AI brain to use">
+              <Field label="Model Run" description="Select the trained model run to use">
                 <Combobox
                   options={state.modelOptions}
                   value={state.selectedModel}
@@ -205,7 +205,7 @@ export const AflowRenderer: React.FC<SceneComponentProps<AflowScene>> = ({ model
                 onClick={() => model.handleCreateAutomation()} 
                 style={{width: '100%'}}
               >
-                {state.isLoading ? 'Deploying Logic...' : 'Activate Smart Rule'}
+                {state.isLoading ? 'Deploying Logic...' : 'Create Pipeline'}
               </Button>
             </Box>
           </div>
@@ -217,7 +217,7 @@ export const AflowRenderer: React.FC<SceneComponentProps<AflowScene>> = ({ model
           {/* REGISTRY */}
           <div className={styles.sectionContainer} style={{ flex: 1, minHeight: 0 }}>
             <div className={styles.sectionHeader}>
-              <Icon name="list-ul" size="xl" /> Active Rules Registry
+              <Icon name="list-ul" size="xl" /> Pipelines
             </div>
             <div className={styles.scrollContainer} style={{ padding: '4px' }}>
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: '100%' }}>
@@ -247,7 +247,7 @@ export const AflowRenderer: React.FC<SceneComponentProps<AflowScene>> = ({ model
                   ))
                 ) : (
                   <div className={styles.emptyState} style={{ height: '100px' }}>
-                    <p>No active rules found.</p>
+                    <p>No pipelines found.</p>
                   </div>
                 )}
               </div>
@@ -271,7 +271,7 @@ export const AflowRenderer: React.FC<SceneComponentProps<AflowScene>> = ({ model
                   </div>
                 ))
               ) : (
-                <div className={styles.emptyState}>No executions yet for this rule.</div>
+                <div className={styles.emptyState}>No executions yet for this pipeline.</div>
               )}
             </div>
           </div>
@@ -281,14 +281,14 @@ export const AflowRenderer: React.FC<SceneComponentProps<AflowScene>> = ({ model
         {/* COLUMN 3: LIVE INSIGHT */}
         <div className={styles.sectionContainer}>
           <div className={styles.sectionHeader}>
-            <Icon name="info-circle" size="xl" /> Live Rule Insight
+            <Icon name="info-circle" size="xl" /> Pipeline Details
           </div>
           {state.selectedAutomation ? (
             <div className={styles.scrollContainer}>
               <div className={styles.prettyBox} style={{ position: 'relative' }}>
                 <div style={{ position: 'absolute', top: '10px', right: '10px' }}>
                   <IconButton 
-                    aria-label="Delete automation" 
+                    aria-label="Delete pipeline" 
                     name="trash-alt" 
                     variant="destructive" 
                     size="sm"
@@ -297,7 +297,7 @@ export const AflowRenderer: React.FC<SceneComponentProps<AflowScene>> = ({ model
                 </div>
 
                 <div style={{ textAlign: 'center', marginBottom: '15px', paddingRight: '30px', paddingLeft: '30px' }}>
-                  <h4 style={{ margin: 0, color: '#8e8e8e', fontSize: '14px', textTransform: 'uppercase', letterSpacing: '1px' }}>Active Rule</h4>
+                  <h4 style={{ margin: 0, color: '#8e8e8e', fontSize: '14px', textTransform: 'uppercase', letterSpacing: '1px' }}>Selected Pipeline</h4>
                   <h3 style={{ margin: '5px 0 0 0', fontSize: '18px' }}>{state.selectedAutomation.name}</h3>
                 </div>
                 
@@ -316,7 +316,7 @@ export const AflowRenderer: React.FC<SceneComponentProps<AflowScene>> = ({ model
                       icon={state.selectedAutomation.status === 'active' ? 'pause' : 'play'} 
                       onClick={() => model.handleToggleStatus(state.selectedAutomation)}
                     >
-                      {state.selectedAutomation.status === 'active' ? 'Pause Rule' : 'Resume Rule'}
+                      {state.selectedAutomation.status === 'active' ? 'Pause Pipeline' : 'Resume Pipeline'}
                     </Button>
                   </Stack>
                 </div>
@@ -353,7 +353,7 @@ export const AflowRenderer: React.FC<SceneComponentProps<AflowScene>> = ({ model
           ) : (
             <div className={styles.emptyState}>
               <Icon name="arrow-left" size="xl" />
-              <p>Select a rule to analyze or control it.</p>
+              <p>Select a pipeline to inspect or control it.</p>
             </div>
           )}
         </div>

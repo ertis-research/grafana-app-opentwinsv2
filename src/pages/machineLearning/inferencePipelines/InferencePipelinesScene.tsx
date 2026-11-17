@@ -1,15 +1,15 @@
 import { SceneObjectBase } from '@grafana/scenes';
-import { AflowSceneState } from './aflowTypes';
-import { AflowRenderer } from './AflowRenderer';
-import { opentrackService, PropertyMapping, TargetEvent } from '../../services/opentrackService';
-import { twinsService } from '../../services/twinsService';
+import { InferencePipelinesSceneState } from './inferencePipelines.types';
+import { InferencePipelinesRenderer } from './InferencePipelinesRenderer';
+import { opentrackService, PropertyMapping, TargetEvent } from 'services/opentrackService';
+import { twinsService } from 'services/twinsService';
 import { ComboboxOption } from '@grafana/ui';
 import { bentloyService } from 'services/bentloyService';
 
-export class AflowScene extends SceneObjectBase<AflowSceneState> {
-  static Component = AflowRenderer;
+export class InferencePipelinesScene extends SceneObjectBase<InferencePipelinesSceneState> {
+  static Component = InferencePipelinesRenderer;
 
-  constructor(initialState: Partial<AflowSceneState> = {}) {
+  constructor(initialState: Partial<InferencePipelinesSceneState> = {}) {
     super({
       name: '',
       cron: '',
@@ -139,13 +139,13 @@ export class AflowScene extends SceneObjectBase<AflowSceneState> {
 
     try {
       const result = await opentrackService.createAutomation(payload);
-      this.setState({ message: { type: 'success', text: 'IIoT Rule created successfully!' } });
+      this.setState({ message: { type: 'success', text: 'Inference pipeline created successfully!' } });
       this.resetForm();
       const updatedList = await opentrackService.listAutomations();
       this.setState({ automations: updatedList });
       this.onSelectAutomation(result);
     } catch (err) {
-      this.setState({ message: { type: 'error', text: 'Failed to create rule. Verify your parameters.' } });
+      this.setState({ message: { type: 'error', text: 'Failed to create pipeline. Verify your parameters.' } });
     } finally {
       this.setState({ isLoading: false });
     }
@@ -189,7 +189,7 @@ export class AflowScene extends SceneObjectBase<AflowSceneState> {
   };
 
   handleDelete = async (id: number) => {
-    if (!window.confirm('Are you sure you want to delete this rule?')) {
+    if (!window.confirm('Are you sure you want to delete this pipeline?')) {
       return;
     }
     try {

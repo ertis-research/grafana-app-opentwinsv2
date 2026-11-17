@@ -1,5 +1,5 @@
 import { Node } from 'reactflow';
-import { applyElkCompoundLayout } from './layout';
+import { applyElkCompoundLayout } from 'components/Graph/core/layout';
 
 const node = (id: string, parentId?: string): Node => ({ id, parentId, position: { x: 0, y: 0 }, data: {} });
 const SIZE = { width: 200, height: 80 };

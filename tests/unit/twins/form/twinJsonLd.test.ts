@@ -6,7 +6,7 @@ import {
   thingDescriptionToDraft,
   toOntologyPredicate,
   toOntologyTypeId,
-} from './twinJsonLd';
+} from 'pages/twins/form/twinJsonLd';
 import {
   NewThingNodeData,
   RelationType,
@@ -16,7 +16,7 @@ import {
   TwinFormMode,
   TwinNodeData,
   TwinNodeKind,
-} from './twinForm.types';
+} from 'pages/twins/form/twinForm.types';
 
 const node =(id: string, data: TwinNodeData): TwinFlowNode => ({ id, position: { x: 0, y: 0 }, data });
 

@@ -1,4 +1,4 @@
-import { parseTwinGraph } from './twinGraphParser';
+import { parseTwinGraph } from 'pages/overview/twinGraphParser';
 
 // jsonld cannot be loaded under jsdom: the documents below are already in the expanded form it returns
 jest.mock('jsonld', () => ({ expand: async (doc: { '@graph': unknown[] }) => doc['@graph'] }));

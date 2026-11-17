@@ -1,13 +1,13 @@
 import { ComboboxOption } from '@grafana/ui';
 import { SceneObjectState } from '@grafana/scenes';
-import { PropertyMapping, TargetEvent } from '../../services/opentrackService';
+import { PropertyMapping, TargetEvent } from 'services/opentrackService';
 
 export interface SourceThingUI {
   id: string;
   mappings: PropertyMapping[];
 }
 
-export interface AflowSceneState extends SceneObjectState {
+export interface InferencePipelinesSceneState extends SceneObjectState {
   // Form States
   name: string;
   cron: string;

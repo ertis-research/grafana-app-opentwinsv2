@@ -1,5 +1,5 @@
 import { WoTThing } from 'types/wot.types';
-import { applyGraphEdits, GraphEdit, pendingSubscriptionKeys, withGraphEdit } from './graphEdits';
+import { applyGraphEdits, GraphEdit, pendingSubscriptionKeys, withGraphEdit } from 'pages/things/details/tabs/overview/graphEdits';
 
 const thing = (subscriptions: WoTThing['otv2:subscribedEvents'] = []): WoTThing =>
   ({ id: 'urn:meter', title: 'Meter', 'otv2:subscribedEvents': subscriptions }) as WoTThing;

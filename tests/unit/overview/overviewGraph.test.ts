@@ -1,5 +1,5 @@
 import { WoTThing } from 'types/wot.types';
-import { EMPTY_CANVAS, OverviewCanvas, OverviewData, buildOverviewGraph, ontologyNodeId } from './overviewGraph';
+import { EMPTY_CANVAS, OverviewCanvas, OverviewData, buildOverviewGraph, ontologyNodeId } from 'pages/overview/overviewGraph';
 
 const thing = (id: string, overrides: Partial<WoTThing> = {}): WoTThing => ({ id, title: id, ...overrides });
 

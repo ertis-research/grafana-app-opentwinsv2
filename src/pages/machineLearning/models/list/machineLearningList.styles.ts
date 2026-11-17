@@ -82,7 +82,7 @@ export function getMLListStyles(theme: GrafanaTheme2){
             flex-shrink: 0;
         `,
         title: css`
-            font-size: ${theme.typography.size.lg};
+            font-size: ${theme.typography.h4.fontSize};
             font-weight: ${theme.typography.fontWeightMedium};
             color: ${theme.colors.text.primary};
             margin: 0;
@@ -124,12 +124,12 @@ export function getMLListStyles(theme: GrafanaTheme2){
             padding-bottom: 0px;
         `,
         detailLabel: css`
-            font-size: ${theme.typography.size.sm};
+            font-size: ${theme.typography.bodySmall.fontSize};
             color: ${theme.colors.text.secondary};
             font-weight: ${theme.typography.fontWeightMedium};
         `,
         detailValue: css`
-            font-size: ${theme.typography.size.sm};
+            font-size: ${theme.typography.bodySmall.fontSize};
             color: ${theme.colors.text.secondary};
             font-weight: ${theme.typography.fontWeightMedium};
             padding-left: ${theme.spacing(2)};
@@ -150,14 +150,14 @@ export function getMLListStyles(theme: GrafanaTheme2){
             }
         `,
         sectionTitle: css`
-            font-size: ${theme.typography.size.md};
+            font-size: ${theme.typography.body.fontSize};
             font-weight: ${theme.typography.fontWeightMedium};
             margin-bottom: ${theme.spacing(1)};
             flex-shrink: 0;
         `,
         dataPayload: css`
             font-family: ${theme.typography.fontFamilyMonospace};
-            font-size: ${theme.typography.size.sm};
+            font-size: ${theme.typography.bodySmall.fontSize};
             background-color: ${theme.colors.background.canvas};
             border: 1px solid ${theme.colors.border.medium};
             border-radius: ${theme.shape.radius.default};
@@ -181,7 +181,7 @@ export function getMLListStyles(theme: GrafanaTheme2){
             color: ${theme.colors.text.secondary};
             padding: 2px ${theme.spacing(1)};
             border-radius: ${theme.shape.radius.pill};
-            font-size: ${theme.typography.size.xs};
+            font-size: ${theme.typography.pxToRem(10)};
         `,
         deployField: css`
 
@@ -404,7 +404,7 @@ export function getMLListStyles(theme: GrafanaTheme2){
                 border: 1px solid ${borderColor};
                 padding: 2px ${theme.spacing(1)};
                 border-radius: ${theme.shape.radius.default};
-                font-size: ${theme.typography.size.sm};
+                font-size: ${theme.typography.bodySmall.fontSize};
                 font-weight: ${theme.typography.fontWeightMedium};
                 text-transform: capitalize;
                 text-align: center;

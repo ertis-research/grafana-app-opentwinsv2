@@ -2,18 +2,15 @@ import { ML_TAB_KEYS, TabKey } from "app-constants";
 import { MachineLearningListRenderer } from "../list/MachineLearningListRenderer";
 import { MachineLearningListScene } from "../list/MachineLearningListScene";
 import React from "react";
-import { AflowScene } from "pages/aflow/AflowScene";
-import { AflowRenderer } from "pages/aflow/AflowRenderer";
+import { InferencePipelinesScene } from "pages/machineLearning/inferencePipelines/InferencePipelinesScene";
+import { InferencePipelinesRenderer } from "pages/machineLearning/inferencePipelines/InferencePipelinesRenderer";
 import { TabElement, TabManager } from "pages/TabManager";
-// import { AutomationFormRenderer } from "../form/AutomationFormRenderer";
-// import { AutomationFormScene } from "../form/AutomationFormScene";
 
 export type MLTabKey = TabKey & (typeof ML_TAB_KEYS[number]);
 
 export const MLTabComponents: Record<MLTabKey, () => React.JSX.Element> = {
     machineLearning: () => <MachineLearningListRenderer model={new MachineLearningListScene({runs: [], models: [], operations: [], isOperationsOpen: false, isDeleteOpen: false, deploying: false, inferring: false})}/>,
-    aflow: () => <AflowRenderer model={new AflowScene()}/>
-    // aflow: () => <AutomationFormRenderer model={new AutomationFormScene()}/>
+    inferencePipelines: () => <InferencePipelinesRenderer model={new InferencePipelinesScene()}/>
 }
 
 export const MLTabConditions = ML_TAB_KEYS.reduce((acc: any, tabKey: TabKey) => {
@@ -24,7 +21,7 @@ export const MLTabConditions = ML_TAB_KEYS.reduce((acc: any, tabKey: TabKey) => 
 
 export const MLTabLabels: Record<MLTabKey, string> = {
     machineLearning: "Machine Learning",
-    aflow: "Automations"
+    inferencePipelines: "Inference Pipelines"
 }
 
 export class MLTabsManager extends TabManager{
