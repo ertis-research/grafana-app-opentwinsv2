@@ -8,10 +8,21 @@ export enum ROUTES {
   Things = 'things',
   Twins = 'twins',
   MachineLearning = 'machine-learning',
-  InferencePipelines = 'machine-learning/inference-pipelines',
+  MLPipelines = 'machine-learning/pipelines',
+  MLModels = 'machine-learning/models',
   Connections = 'connections',
   SPARQL = 'sparql'
 }
+
+/**
+ * Pages that grow with their content and scroll with the browser (forms). The rest of the app keeps a
+ * fixed height with inner scroll, which the graph and split views need.
+ */
+export const BROWSER_SCROLL_ROUTES = [
+  `${ROUTES.Things}/new`,
+  `${ROUTES.Connections}/new`,
+  `${ROUTES.MLPipelines}/new`,
+];
 
 export const DATASOURCE_REF = {
   uid: 'gdev-testdata',
@@ -33,16 +44,8 @@ export const CONNECTION_TAB_KEYS = [
   ...THING_TAB_KEYS, 'kubernetes'
 ];
 
-export const THING_FORM_TAB_KEYS = [
-  'thingDescription'
+export const ML_PIPELINE_TAB_KEYS = [
+  'pipeline', ...THING_TAB_KEYS
 ];
-
-export const CONNECTION_FORM_TAB_KEYS = [
-  ...THING_FORM_TAB_KEYS, 'kafka', 'mqtt'
-]
-
-export const ML_TAB_KEYS = [
-  'machineLearning', 'inferencePipelines'
-]
 
 export type TabKey = string | number | symbol;

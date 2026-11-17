@@ -1,27 +1,70 @@
-import { SceneMode, ThingFormScene } from "pages/things/form/ThingFormScene";
-import { ConnectionFormTabManager } from "./ConnectionFormTabs";
-import { ConnectionFormRenderer } from "./ConnectionFormRenderer";
-import { connectionService } from "services/connectionService";
-import { WoTThing } from "types/wot.types";
+import React from 'react';
+import { createFormPage, FormInputMode } from 'components/forms';
+import { SceneMode, ThingFormScene, ThingFormSceneState } from 'pages/things/form/ThingFormScene';
+import { connectionService } from 'services/connectionService';
+import { describeApiError } from 'services/baseClient';
+import { WoTThing } from 'types/wot.types';
+import { buildConnectionThing, connectionFormIssue, ConnectionFormFields, jsonIssue } from './connectionPayload';
+import { ConnectionFormTab } from './ConnectionFormTab';
 
-export class ConnectionFormScene extends ThingFormScene{
-    public static override tabManager = new ConnectionFormTabManager();
-    public static override tabs = this.tabManager.getTabs();
-    public static override Component = ConnectionFormRenderer(this.tabs);
-    public static override service = connectionService;
-    
-    public constructor(mode: SceneMode, thingId?: string){
-        super(mode, thingId);
-    }
+/** What the form tab keeps in the scene `jsonForm`; the JSON text lives in `jsonString`. */
+export interface ConnectionFormDraft {
+  inputMode: FormInputMode;
+  fields: ConnectionFormFields;
+}
 
-    public override submitThing = async (thing: WoTThing) => {
-        const { mode } = this.state;
-        if (mode === 'create') {
-            console.log(JSON.stringify(thing)) 
-            await ConnectionFormScene.service.postConnection(thing);
-        } else if (mode === 'edit' && thing.id) {
-            // Descomenta tu función put:
-            // await ConnectionFormScene.service.putConnection(thing.id, thing);
-        }
+/** Why the connection cannot be created yet, or null; shared by the disabled Create button and the submit. */
+export function connectionSubmitIssue(state: ThingFormSceneState): string | null {
+  const draft = state.jsonForm as Partial<ConnectionFormDraft>;
+  if (!draft.fields) {
+    return 'The form is still loading.';
+  }
+  return draft.inputMode === 'json' ? jsonIssue(state.jsonString) : connectionFormIssue(draft.fields);
+}
+
+/**
+ * Creation form of connections: a guided form for MQTT, Kafka or any other Benthos input, or the whole
+ * Thing Description written as JSON.
+ */
+export class ConnectionFormScene extends ThingFormScene {
+  public static override Component = createFormPage<ThingFormScene>({
+    entityName: 'Connection',
+    subtitle: 'Bring data from an MQTT broker, a Kafka cluster or any other Benthos input into OpenTwins as a Resource Thing.',
+    maxWidth: 1200,
+    framed: false,
+    showCancel: false,
+    // The preview (or the JSON editor) explains what is missing while the button is disabled
+    isSubmitDisabled: (state) => connectionSubmitIssue(state) !== null,
+    renderForm: (model) => <ConnectionFormTab model={model} />,
+  });
+
+  private isSubmitting = false;
+
+  public constructor(mode: SceneMode, thingId?: string) {
+    super(mode, thingId);
+  }
+
+  public override handleSaveClick = async () => {
+    const issue = connectionSubmitIssue(this.state);
+    if (issue) {
+      this.setState({ error: issue });
+      return;
     }
+    if (this.isSubmitting) {
+      return;
+    }
+    const draft = this.state.jsonForm as ConnectionFormDraft;
+    const thing: WoTThing = draft.inputMode === 'json' ? JSON.parse(this.state.jsonString) : buildConnectionThing(draft.fields);
+
+    this.isSubmitting = true;
+    this.setState({ error: null });
+    try {
+      await connectionService.postConnection(thing);
+      this.handleBackToList();
+    } catch (error) {
+      this.setState({ error: describeApiError(error, 'Could not create the connection.') });
+    } finally {
+      this.isSubmitting = false;
+    }
+  };
 }

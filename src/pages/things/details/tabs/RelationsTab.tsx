@@ -1,6 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { getThingDetailsStyles } from '../thingDetails.styles';
-import { Alert, Button, Combobox, ComboboxOption, ConfirmModal, Field, Icon, IconButton, Input, Modal, useStyles2 } from '@grafana/ui';
+import { Alert, Button, ConfirmModal, Icon, IconButton, useStyles2 } from '@grafana/ui';
 import { thingKeyFromReference } from 'components/Graph/thingDescription/thingDescriptionParser';
 import { thingOverviewUrl } from 'utils/utils.routing';
 import { WoTLink, WoTThing } from 'types/wot.types';
@@ -8,10 +8,9 @@ import { thingService } from 'services/thingService';
 import type { ThingDetailsScene } from '../ThingDetailsScene';
 import { useThingEdit } from './useThingEdit';
 import { TabEmptyState, TabHeader } from './TabLayout';
-import { searchThingOptions } from './thingSearch';
+import { LinkFormModal, THING_DESCRIPTION_TYPE } from './LinkFormModal';
 
 
-const THING_DESCRIPTION_TYPE = 'application/td+json';
 
 /** Links are addressed by `rel` + `href` in the Things service, so one without `rel` cannot be edited. */
 const isAddressable = (link: WoTLink): link is WoTLink & { rel: string } => !!link.rel;
@@ -46,72 +45,6 @@ function useLinkedThingTitles(links: WoTLink[]): Record<string, string | null> {
   return titles;
 }
 
-const LinkFormModal = ({ initial, isSaving, error, onSave, onDismiss }: {
-  /** Link being edited; a new link is created when it is absent. */
-  initial?: WoTLink;
-  isSaving: boolean;
-  error?: string;
-  onSave: (link: WoTLink) => void;
-  onDismiss: () => void;
-}) => {
-  const [rel, setRel] = useState(initial?.rel ?? '');
-  const [href, setHref] = useState(initial?.href ?? '');
-  const [type, setType] = useState(initial?.type ?? '');
-  const isValid = rel.trim() !== '' && href.trim() !== '';
-  // Ids offered by the search, to tell a registered Thing from a value typed by hand
-  const registeredThingIds = useRef(new Set<string>());
-
-  const searchTargets = async (query: string): Promise<Array<ComboboxOption<string>>> => {
-    const options = await searchThingOptions(query);
-    options.forEach((option) => registeredThingIds.current.add(option.value));
-    return options;
-  };
-
-  const changeTarget = (option: ComboboxOption<string> | null) => {
-    const target = option?.value ?? '';
-    setHref(target);
-    // A registered Thing is a Thing Description, so the content type can be filled in for the user
-    if (registeredThingIds.current.has(target) && !type.trim()) {
-      setType(THING_DESCRIPTION_TYPE);
-    }
-  };
-
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (isValid) {
-      onSave({ rel: rel.trim(), href: href.trim(), ...(type.trim() ? { type: type.trim() } : {}) });
-    }
-  };
-
-  return (
-    <Modal title={initial ? 'Edit link' : 'Add link'} isOpen onDismiss={onDismiss}>
-      <form onSubmit={submit}>
-        {error && <Alert severity="error" title="The link could not be saved">{error}</Alert>}
-        <Field label="Relation (rel)" description="Name of the relationship, e.g. feeds or otv2:hasPart." required>
-          <Input autoFocus value={rel} onChange={(e) => setRel(e.currentTarget.value)} placeholder="e.g. feeds" />
-        </Field>
-        <Field label="Target (href)" description="Search a registered Thing by title or id, or type any id or URI." required>
-          <Combobox<string>
-            options={searchTargets}
-            createCustomValue
-            customValueDescription="Use this id or URI"
-            isClearable
-            value={href || null}
-            onChange={changeTarget}
-            placeholder="e.g. urn:dev:ops:pump-1"
-          />
-        </Field>
-        <Field label="Content type" description={`Optional. ${THING_DESCRIPTION_TYPE} when the target is another Thing.`}>
-          <Input value={type} onChange={(e) => setType(e.currentTarget.value)} placeholder={THING_DESCRIPTION_TYPE} />
-        </Field>
-        <Modal.ButtonRow>
-          <Button variant="secondary" fill="outline" onClick={onDismiss}>Cancel</Button>
-          <Button type="submit" disabled={!isValid || isSaving} icon={isSaving ? 'spinner' : undefined}>Save</Button>
-        </Modal.ButtonRow>
-      </form>
-    </Modal>
-  );
-};
 
 export const RelationsTab: React.FC<{ thing: WoTThing; scene?: ThingDetailsScene }> = ({ thing, scene }) => {
   const styles = useStyles2(getThingDetailsStyles);

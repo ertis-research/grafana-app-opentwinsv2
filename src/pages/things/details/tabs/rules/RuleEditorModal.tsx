@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { css } from '@emotion/css';
 import { GrafanaTheme2 } from '@grafana/data';
 import {
@@ -140,20 +140,30 @@ enum EditorMode {
   ADVANCED = 'advanced',
 }
 
-interface RuleEditorModalProps {
+/** State of the rule being edited, reported on every change. */
+export interface RuleEditorState {
+  name: string;
+  /** The rule, or null while it cannot be built (invalid JSON). */
+  rule: ThingRule | null;
+  /** What keeps it from being saved, the name included; empty when it can be saved. */
+  problems: string[];
+}
+
+interface RuleEditorProps {
   thing: WoTThing;
   /** Name of the rule being edited; a new rule is created when it is absent. */
   ruleName?: string;
   /** Event a new rule starts with, e.g. when it is created from a subscription in the graph. */
   initialEvent?: string;
   rule?: ThingRule;
-  isSaving: boolean;
-  error?: string;
-  onSave: (name: string, rule: ThingRule) => void;
-  onDismiss: () => void;
+  onChange: (state: RuleEditorState) => void;
 }
 
-export const RuleEditorModal = ({ thing, ruleName, initialEvent, rule, isSaving, error, onSave, onDismiss }: RuleEditorModalProps) => {
+/**
+ * Rule editor, guided or as JSON. Shared by the rule modal (Rules tab, Overview graph) and the Thing form.
+ * It keeps its own state from the initial rule and reports every change through `onChange`.
+ */
+export const RuleEditor = ({ thing, ruleName, initialEvent, rule, onChange }: RuleEditorProps) => {
   const styles = useStyles2(getStyles);
   const subscribedEvents = (thing['otv2:subscribedEvents'] ?? []).map((s) => s['otv2:event']);
   const properties = Object.keys(thing.properties ?? {});
@@ -205,168 +215,208 @@ export const RuleEditorModal = ({ thing, ruleName, initialEvent, rule, isSaving,
     }
   };
 
+  const eventOptions = [...new Set([...subscribedEvents, simpleRule.event].filter(Boolean))].map((event) => ({ value: event, label: event }));
+
+  // Reported after each change; the callback is read from a ref so a new function on every render does not loop
+  const onChangeRef = useRef(onChange);
+  useEffect(() => {
+    onChangeRef.current = onChange;
+  });
+  useEffect(() => {
+    let builtRule: ThingRule | null = null;
+    try {
+      builtRule = mode === EditorMode.GUIDED ? toThingRule(simpleRule) : JSON.parse(advancedText);
+    } catch {
+      builtRule = null;
+    }
+    onChangeRef.current({ name: name.trim(), rule: builtRule, problems: [...(nameProblem ? [nameProblem] : []), ...problems] });
+    // problems and nameProblem are derived from the values listed
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [name, mode, simpleRule, advancedText, otherRuleNames.join('\n')]);
+
+  return (
+    <>
+      <Field label="Name" required invalid={!!name && !!nameProblem} error={name ? nameProblem : undefined}>
+        <Input autoFocus={!ruleName} value={name} onChange={(e) => setName(e.currentTarget.value)} placeholder="e.g. copyDevicePower" />
+      </Field>
+
+      <Field label="Editor">
+        <RadioButtonGroup
+          options={[
+            { label: 'Guided', value: EditorMode.GUIDED, description: 'Build the rule step by step' },
+            { label: 'Advanced (JSON)', value: EditorMode.ADVANCED, description: 'Write any JSONLogic' },
+          ]}
+          value={mode}
+          onChange={changeMode}
+        />
+      </Field>
+      {modeError && <Alert severity="warning" title={modeError} />}
+
+      {mode === EditorMode.GUIDED ? (
+        <>
+          <Field label="Description">
+            <Input value={simpleRule.description} onChange={(e) => patch({ description: e.currentTarget.value })} placeholder="What the rule is for" />
+          </Field>
+
+          <div className={styles.section}>
+            <div className={styles.sectionTitle}>When</div>
+            <div className={styles.sectionHint}>The rule runs every time this event arrives.</div>
+            {subscribedEvents.length === 0 ? (
+              <Alert severity="info" title="This Thing is not subscribed to any event">
+                Rules only run on subscribed events. Subscribe to one in the Subscribed events tab first.
+              </Alert>
+            ) : (
+              <Combobox<string> options={eventOptions} value={simpleRule.event || null} onChange={(option) => patch({ event: option.value })} />
+            )}
+            {simpleRule.event && !subscribedEvents.includes(simpleRule.event) && (
+              <Alert severity="warning" title={`This Thing is not subscribed to ${simpleRule.event}, so the rule will never run.`} />
+            )}
+          </div>
+
+          <div className={styles.section}>
+            <div className={styles.sectionTitle}>Only if</div>
+            <div className={styles.sectionHint}>Optional. All the conditions must hold. For OR or calculations, use the advanced editor.</div>
+            {simpleRule.conditions.map((condition, index) => {
+              const update = (changes: Partial<typeof condition>) =>
+                patch({ conditions: simpleRule.conditions.map((c, i) => (i === index ? { ...c, ...changes } : c)) });
+              return (
+                <div key={index} className={styles.row}>
+                  <OperandInput operand={condition.left} onChange={(left) => update({ left })} eventFields={eventFields} properties={properties} allowValue={false} />
+                  <div className={styles.operator}>
+                    <Combobox<ComparisonOperator>
+                      options={COMPARISON_OPERATORS.map((op) => ({ value: op, label: op }))}
+                      value={condition.operator}
+                      onChange={(option) => update({ operator: option.value })}
+                    />
+                  </div>
+                  <OperandInput operand={condition.right} onChange={(right) => update({ right })} eventFields={eventFields} properties={properties} />
+                  <IconButton name="trash-alt" tooltip="Remove condition" onClick={() => patch({ conditions: simpleRule.conditions.filter((_, i) => i !== index) })} />
+                </div>
+              );
+            })}
+            <Button
+              variant="secondary"
+              size="sm"
+              icon="plus"
+              onClick={() => patch({ conditions: [...simpleRule.conditions, { left: emptyOperand('eventField'), operator: '>', right: emptyOperand('value') }] })}
+            >
+              Add condition
+            </Button>
+          </div>
+
+          <div className={styles.section}>
+            <div className={styles.sectionTitle}>Then</div>
+            {simpleRule.updates.map((update, index) => {
+              const change = (changes: Partial<typeof update>) =>
+                patch({ updates: simpleRule.updates.map((u, i) => (i === index ? { ...u, ...changes } : u)) });
+              return (
+                <div key={`update-${index}`} className={styles.row}>
+                  <span className={styles.rowLabel}>Set</span>
+                  <Combobox<string>
+                    options={properties.map((p) => ({ value: p, label: p }))}
+                    value={update.property || null}
+                    onChange={(option) => change({ property: option.value })}
+                    placeholder="Property"
+                  />
+                  <span className={styles.rowLabel}>to</span>
+                  <OperandInput operand={update.value} onChange={(value) => change({ value })} eventFields={eventFields} properties={properties} />
+                  <IconButton name="trash-alt" tooltip="Remove" onClick={() => patch({ updates: simpleRule.updates.filter((_, i) => i !== index) })} />
+                </div>
+              );
+            })}
+            {simpleRule.emits.map((event, index) => (
+              <div key={`emit-${index}`} className={styles.row}>
+                <span className={styles.rowLabel}>Emit event</span>
+                <Input
+                  value={event}
+                  onChange={(e) => {
+                    const value = e.currentTarget.value;
+                    patch({ emits: simpleRule.emits.map((current, i) => (i === index ? value : current)) });
+                  }}
+                  placeholder="e.g. power.updated"
+                />
+                <IconButton name="trash-alt" tooltip="Remove" onClick={() => patch({ emits: simpleRule.emits.filter((_, i) => i !== index) })} />
+              </div>
+            ))}
+            <Button
+              variant="secondary"
+              size="sm"
+              icon="plus"
+              disabled={properties.length === 0}
+              tooltip={properties.length === 0 ? 'This Thing has no properties to set' : undefined}
+              onClick={() => patch({ updates: [...simpleRule.updates, { property: '', value: emptyOperand('eventField') }] })}
+            >
+              Set a property
+            </Button>{' '}
+            <Button variant="secondary" size="sm" icon="plus" onClick={() => patch({ emits: [...simpleRule.emits, ''] })}>
+              Emit an event
+            </Button>
+          </div>
+
+          {problems.length === 0 && <div className={styles.preview}>{describeRule(simpleRule)}</div>}
+        </>
+      ) : (
+        <Field
+          label="Rule (JSON)"
+          description="otv2:if is JSONLogic over eventName, payload and the current property values. Each otv2:updateState value is JSONLogic too."
+        >
+          <CodeEditor
+            language="json"
+            value={advancedText}
+            height={320}
+            showLineNumbers
+            showMiniMap={false}
+            onChange={setAdvancedText}
+            onBlur={setAdvancedText}
+          />
+        </Field>
+      )}
+
+      {problems.length > 0 && (mode === EditorMode.ADVANCED || simpleRule.event) && (
+        <Alert severity={mode === EditorMode.ADVANCED ? 'error' : 'info'} title={mode === EditorMode.ADVANCED ? 'The rule is not valid' : 'To save the rule'}>
+          <ul style={{ margin: 0, paddingLeft: 16 }}>
+            {problems.map((problem) => <li key={problem}>{problem}</li>)}
+          </ul>
+        </Alert>
+      )}
+
+    </>
+  );
+};
+
+interface RuleEditorModalProps {
+  thing: WoTThing;
+  /** Name of the rule being edited; a new rule is created when it is absent. */
+  ruleName?: string;
+  /** Event a new rule starts with, e.g. when it is created from a subscription in the graph. */
+  initialEvent?: string;
+  rule?: ThingRule;
+  isSaving: boolean;
+  error?: string;
+  onSave: (name: string, rule: ThingRule) => void;
+  onDismiss: () => void;
+}
+
+/** Rule editor in a modal, used by the Rules tab and the Overview graph. */
+export const RuleEditorModal = ({ thing, ruleName, initialEvent, rule, isSaving, error, onSave, onDismiss }: RuleEditorModalProps) => {
+  const [editorState, setEditorState] = useState<RuleEditorState>({ name: ruleName ?? '', rule: rule ?? null, problems: [] });
+  const canSave = editorState.rule !== null && editorState.problems.length === 0;
+
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (nameProblem || problems.length > 0) {
-      return;
+    if (canSave && editorState.rule) {
+      onSave(editorState.name, editorState.rule);
     }
-    onSave(name.trim(), mode === EditorMode.GUIDED ? toThingRule(simpleRule) : JSON.parse(advancedText));
   };
-
-  const eventOptions = [...new Set([...subscribedEvents, simpleRule.event].filter(Boolean))].map((event) => ({ value: event, label: event }));
 
   return (
     <Modal title={ruleName ? `Edit rule ${ruleName}` : 'New rule'} isOpen onDismiss={onDismiss} className={css({ width: 760, maxWidth: '95vw' })}>
       <form onSubmit={submit}>
         {error && <Alert severity="error" title="The rule could not be saved">{error}</Alert>}
-
-        <Field label="Name" required invalid={!!name && !!nameProblem} error={name ? nameProblem : undefined}>
-          <Input autoFocus={!ruleName} value={name} onChange={(e) => setName(e.currentTarget.value)} placeholder="e.g. copyDevicePower" />
-        </Field>
-
-        <Field label="Editor">
-          <RadioButtonGroup
-            options={[
-              { label: 'Guided', value: EditorMode.GUIDED, description: 'Build the rule step by step' },
-              { label: 'Advanced (JSON)', value: EditorMode.ADVANCED, description: 'Write any JSONLogic' },
-            ]}
-            value={mode}
-            onChange={changeMode}
-          />
-        </Field>
-        {modeError && <Alert severity="warning" title={modeError} />}
-
-        {mode === EditorMode.GUIDED ? (
-          <>
-            <Field label="Description">
-              <Input value={simpleRule.description} onChange={(e) => patch({ description: e.currentTarget.value })} placeholder="What the rule is for" />
-            </Field>
-
-            <div className={styles.section}>
-              <div className={styles.sectionTitle}>When</div>
-              <div className={styles.sectionHint}>The rule runs every time this event arrives.</div>
-              {subscribedEvents.length === 0 ? (
-                <Alert severity="info" title="This Thing is not subscribed to any event">
-                  Rules only run on subscribed events. Subscribe to one in the Subscribed events tab first.
-                </Alert>
-              ) : (
-                <Combobox<string> options={eventOptions} value={simpleRule.event || null} onChange={(option) => patch({ event: option.value })} />
-              )}
-              {simpleRule.event && !subscribedEvents.includes(simpleRule.event) && (
-                <Alert severity="warning" title={`This Thing is not subscribed to ${simpleRule.event}, so the rule will never run.`} />
-              )}
-            </div>
-
-            <div className={styles.section}>
-              <div className={styles.sectionTitle}>Only if</div>
-              <div className={styles.sectionHint}>Optional. All the conditions must hold. For OR or calculations, use the advanced editor.</div>
-              {simpleRule.conditions.map((condition, index) => {
-                const update = (changes: Partial<typeof condition>) =>
-                  patch({ conditions: simpleRule.conditions.map((c, i) => (i === index ? { ...c, ...changes } : c)) });
-                return (
-                  <div key={index} className={styles.row}>
-                    <OperandInput operand={condition.left} onChange={(left) => update({ left })} eventFields={eventFields} properties={properties} allowValue={false} />
-                    <div className={styles.operator}>
-                      <Combobox<ComparisonOperator>
-                        options={COMPARISON_OPERATORS.map((op) => ({ value: op, label: op }))}
-                        value={condition.operator}
-                        onChange={(option) => update({ operator: option.value })}
-                      />
-                    </div>
-                    <OperandInput operand={condition.right} onChange={(right) => update({ right })} eventFields={eventFields} properties={properties} />
-                    <IconButton name="trash-alt" tooltip="Remove condition" onClick={() => patch({ conditions: simpleRule.conditions.filter((_, i) => i !== index) })} />
-                  </div>
-                );
-              })}
-              <Button
-                variant="secondary"
-                size="sm"
-                icon="plus"
-                onClick={() => patch({ conditions: [...simpleRule.conditions, { left: emptyOperand('eventField'), operator: '>', right: emptyOperand('value') }] })}
-              >
-                Add condition
-              </Button>
-            </div>
-
-            <div className={styles.section}>
-              <div className={styles.sectionTitle}>Then</div>
-              {simpleRule.updates.map((update, index) => {
-                const change = (changes: Partial<typeof update>) =>
-                  patch({ updates: simpleRule.updates.map((u, i) => (i === index ? { ...u, ...changes } : u)) });
-                return (
-                  <div key={`update-${index}`} className={styles.row}>
-                    <span className={styles.rowLabel}>Set</span>
-                    <Combobox<string>
-                      options={properties.map((p) => ({ value: p, label: p }))}
-                      value={update.property || null}
-                      onChange={(option) => change({ property: option.value })}
-                      placeholder="Property"
-                    />
-                    <span className={styles.rowLabel}>to</span>
-                    <OperandInput operand={update.value} onChange={(value) => change({ value })} eventFields={eventFields} properties={properties} />
-                    <IconButton name="trash-alt" tooltip="Remove" onClick={() => patch({ updates: simpleRule.updates.filter((_, i) => i !== index) })} />
-                  </div>
-                );
-              })}
-              {simpleRule.emits.map((event, index) => (
-                <div key={`emit-${index}`} className={styles.row}>
-                  <span className={styles.rowLabel}>Emit event</span>
-                  <Input
-                    value={event}
-                    onChange={(e) => {
-                      const value = e.currentTarget.value;
-                      patch({ emits: simpleRule.emits.map((current, i) => (i === index ? value : current)) });
-                    }}
-                    placeholder="e.g. power.updated"
-                  />
-                  <IconButton name="trash-alt" tooltip="Remove" onClick={() => patch({ emits: simpleRule.emits.filter((_, i) => i !== index) })} />
-                </div>
-              ))}
-              <Button
-                variant="secondary"
-                size="sm"
-                icon="plus"
-                disabled={properties.length === 0}
-                tooltip={properties.length === 0 ? 'This Thing has no properties to set' : undefined}
-                onClick={() => patch({ updates: [...simpleRule.updates, { property: '', value: emptyOperand('eventField') }] })}
-              >
-                Set a property
-              </Button>{' '}
-              <Button variant="secondary" size="sm" icon="plus" onClick={() => patch({ emits: [...simpleRule.emits, ''] })}>
-                Emit an event
-              </Button>
-            </div>
-
-            {problems.length === 0 && <div className={styles.preview}>{describeRule(simpleRule)}</div>}
-          </>
-        ) : (
-          <Field
-            label="Rule (JSON)"
-            description="otv2:if is JSONLogic over eventName, payload and the current property values. Each otv2:updateState value is JSONLogic too."
-          >
-            <CodeEditor
-              language="json"
-              value={advancedText}
-              height={320}
-              showLineNumbers
-              showMiniMap={false}
-              onChange={setAdvancedText}
-              onBlur={setAdvancedText}
-            />
-          </Field>
-        )}
-
-        {problems.length > 0 && (mode === EditorMode.ADVANCED || simpleRule.event) && (
-          <Alert severity={mode === EditorMode.ADVANCED ? 'error' : 'info'} title={mode === EditorMode.ADVANCED ? 'The rule is not valid' : 'To save the rule'}>
-            <ul style={{ margin: 0, paddingLeft: 16 }}>
-              {problems.map((problem) => <li key={problem}>{problem}</li>)}
-            </ul>
-          </Alert>
-        )}
-
+        <RuleEditor thing={thing} ruleName={ruleName} initialEvent={initialEvent} rule={rule} onChange={setEditorState} />
         <Modal.ButtonRow>
           <Button variant="secondary" fill="outline" onClick={onDismiss}>Cancel</Button>
-          <Button type="submit" disabled={!!nameProblem || problems.length > 0 || isSaving} icon={isSaving ? 'spinner' : undefined}>Save</Button>
+          <Button type="submit" disabled={!canSave || isSaving} icon={isSaving ? 'spinner' : undefined}>Save</Button>
         </Modal.ButtonRow>
       </form>
     </Modal>

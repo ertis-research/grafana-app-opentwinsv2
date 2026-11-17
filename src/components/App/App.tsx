@@ -1,4 +1,5 @@
 import React from 'react';
+import { useLocation } from 'react-router-dom';
 import { SceneApp, useSceneApp } from '@grafana/scenes';
 import { AppRootProps, GrafanaTheme2 } from '@grafana/data';
 import { PluginPropsContext } from '../../utils/utils.plugin';
@@ -10,15 +11,18 @@ import { overviewPage } from 'pages/overview/overviewPage';
 import { thingsListPage } from 'pages/things/list/thingsListPage';
 import { twinsListPage } from 'pages/twins/list/twinsListPage';
 import pluginJson from 'plugin.json';
+import { BROWSER_SCROLL_ROUTES } from 'app-constants';
 import { thingsDetailsPage } from 'pages/things/details/thingsDetailsPage';
 import { thingNewFormPage } from 'pages/things/form/thingNewFormPage';
 import { twinNewFormPage } from 'pages/twins/form/twinNewFormPage';
-import { inferencePipelinesPage } from 'pages/machineLearning/inferencePipelines/inferencePipelinesPage';
 import { connectionsPage } from 'pages/connections/list/connectionsListPage';
 import { connectionDetailsPage } from 'pages/connections/details/connectionDetailsPage';
 import { connectionNewPage } from 'pages/connections/form/connectionNewFormPage';
 import { sparqlPage } from 'pages/sparql/SPARQLPage';
-import { machineLearningPage } from 'pages/machineLearning/models/general/MachineLearningPage';
+import { pipelinesListPage } from 'pages/machineLearning/pipelines/list/pipelinesListPage';
+import { pipelineNewFormPage } from 'pages/machineLearning/pipelines/form/pipelineNewFormPage';
+import { pipelineDetailsPage } from 'pages/machineLearning/pipelines/details/pipelineDetailsPage';
+import { modelsPage } from 'pages/machineLearning/models/modelsPage';
 // --- Layout Styles ---
 const getStyles = (theme: GrafanaTheme2) => ({
   appLayout: css`
@@ -63,8 +67,18 @@ const getStyles = (theme: GrafanaTheme2) => ({
       /* Ensure they don't have their own overflow rules hiding things early */
       // overflow: hidden; 
     }
-  `
+  `,
+  // Pages in BROWSER_SCROLL_ROUTES: no fixed height, so the page grows and the browser scrolls it
+  browserScroll: css`
+    height: auto;
+    flex: 0 0 auto;
+    overflow: visible;
+  `,
 });
+
+/** Whether the current page is one of BROWSER_SCROLL_ROUTES (Grafana may be served under a sub path). */
+const isBrowserScrollPage = (pathname: string, basePath: string) =>
+  BROWSER_SCROLL_ROUTES.some((route) => pathname.replace(/\/$/, '').endsWith(`${basePath}/${route}`));
 
 function getSceneApp() {
   return new SceneApp({
@@ -76,15 +90,18 @@ function getSceneApp() {
       thingsListPage,
       thingNewFormPage,
       thingsDetailsPage,
-      machineLearningPage,
 
       twinsListPage,
       twinNewFormPage,
-      inferencePipelinesPage,
 
       connectionsPage,
       connectionDetailsPage,
       connectionNewPage,
+
+      pipelinesListPage,
+      pipelineNewFormPage,
+      pipelineDetailsPage,
+      modelsPage,
 
       sparqlPage
     ],
@@ -99,15 +116,17 @@ function AppWithScenes() {
   const scene = useSceneApp(getSceneApp);
   const styles = useStyles2(getStyles);
   const basePath = `/a/${pluginJson.id}`;
+  const { pathname } = useLocation();
+  const browserScroll = isBrowserScrollPage(pathname, basePath) ? styles.browserScroll : '';
 
   return (
-    <div className={`${styles.appContainer} otv2-intial`}>
-      <div className={styles.appLayout}>
+    <div className={`${styles.appContainer} ${browserScroll} otv2-intial`}>
+      <div className={`${styles.appLayout} ${browserScroll}`}>
         {/* Custom Global Navbar */}
         <AppHeader basePath={basePath} />
 
         {/* Scene Render Area */}
-        <div className={`${styles.sceneContainer} scene-initial`}>
+        <div className={`${styles.sceneContainer} ${browserScroll} scene-initial`}>
           <scene.Component model={scene} />
         </div>
       </div>

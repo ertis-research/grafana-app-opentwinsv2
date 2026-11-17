@@ -6,7 +6,7 @@ import { Button, Field, IconButton, Input, Modal, useStyles2 } from "@grafana/ui
 import { getMLListStyles } from "./machineLearningList.styles";
 import { Experiment, Run } from "services/mlServices";
 import { formatDate } from "components/Graph/thingDescription/ThingNode";
-import { IncrementableListInputComponent } from "pages/connections/form/tabs/ConnectionBaseTab";
+import { IncrementableListInputComponent } from "components/IncrementableListInput";
 
 
 export const RunDetails: React.FC<{ run: Run }> = ({ run }) => {

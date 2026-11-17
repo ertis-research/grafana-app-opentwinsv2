@@ -2,7 +2,7 @@ import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useRef,
 import QueryBuilder, { ActionProps, CombinatorSelectorProps, Field, FieldSelectorProps, formatQuery, NotToggleProps, OperatorSelectorProps, RuleGroupType, ShiftActionsProps, ValueEditorProps, ValueSelectorProps } from "react-querybuilder";
 import { Combobox, useStyles2, Button, ComboboxOption, MultiCombobox, Input, IconButton, FieldSet, InlineField} from "@grafana/ui";
 import { getSPARQLStyles } from "./SPARQL.styles";
-import { IncrementableListInputComponent } from "pages/connections/form/tabs/ConnectionBaseTab";
+import { IncrementableListInputComponent } from "components/IncrementableListInput";
 
 // ------------------------------ Form Components ------------------------------
 

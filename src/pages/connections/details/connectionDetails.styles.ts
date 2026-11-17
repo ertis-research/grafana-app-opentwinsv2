@@ -389,11 +389,11 @@ export const getStatusStyle = (status: string, theme: GrafanaTheme2) => {
   let textColor = theme.colors.text.primary;
   let borderColor = theme.colors.border.medium;
 
-  if (['running', 'succeeded', 'ready'].includes(normalized)) {
+  if (['running', 'succeeded', 'ready', 'active'].includes(normalized)) {
     bgColor = theme.colors.success.transparent;
     textColor = theme.colors.success.text;
     borderColor = theme.colors.success.border;
-  } else if (['pending', 'creating'].includes(normalized)) {
+  } else if (['pending', 'creating', 'paused'].includes(normalized)) {
     bgColor = theme.colors.warning.transparent;
     textColor = theme.colors.warning.text;
     borderColor = theme.colors.warning.border;

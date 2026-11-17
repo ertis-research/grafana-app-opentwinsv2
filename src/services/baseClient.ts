@@ -8,7 +8,9 @@ export function describeApiError(error: any, fallback: string): string {
     if (typeof error?.data === 'string' && error.data.trim()) {
         return error.data;
     }
-    return error?.data?.message || error?.data?.title || error?.message || fallback;
+    // FastAPI services (e.g. inference pipelines) report the reason as a string `detail`
+    const fastApiDetail = typeof error?.data?.detail === 'string' ? error.data.detail : undefined;
+    return error?.data?.message || fastApiDetail || error?.data?.title || error?.message || fallback;
 }
 
 export class BaseApiClient {
