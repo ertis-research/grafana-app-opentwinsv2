@@ -96,8 +96,8 @@ function getScene(): EmbeddedScene {
 
 export const modelsPage = new SceneAppPage({
   title: 'Machine Learning models',
-  url: prefixRoute(ROUTES.MLModels),
-  routePath: ROUTES.MLModels,
+  url: prefixRoute(ROUTES.InferenceModels),
+  routePath: ROUTES.InferenceModels,
   getScene,
   layout: PageLayoutType.Canvas,
 });

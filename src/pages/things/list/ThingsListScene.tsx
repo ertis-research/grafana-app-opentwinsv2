@@ -1,3 +1,5 @@
+import { prefixRoute } from 'utils/utils.routing';
+import { ROUTES } from 'app-constants';
 import React from 'react';
 import { getAppEvents, locationService } from '@grafana/runtime';
 import { AppEvents } from '@grafana/data';
@@ -170,7 +172,7 @@ export class ThingListScene extends SceneObjectBase<ThingListSceneState> {
   public handleView = (id: string, isConnection: boolean) => 
     !isConnection ?  
       locationService.push(`things/${encodeURIComponent(id)}`) :
-      locationService.push(`connections/${encodeURIComponent(id)}`);
+      locationService.push(prefixRoute(`${ROUTES.Connections}/${encodeURIComponent(id)}`));
 
   public handleNextPage = () => {
     const { currentPage, totalPages, activeSearch, showConnections } = this.state;

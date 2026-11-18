@@ -1,5 +1,5 @@
 import React from 'react';
-import { useLocation } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 import { SceneApp, useSceneApp } from '@grafana/scenes';
 import { AppRootProps, GrafanaTheme2 } from '@grafana/data';
 import { PluginPropsContext } from '../../utils/utils.plugin';
@@ -11,7 +11,8 @@ import { overviewPage } from 'pages/overview/overviewPage';
 import { thingsListPage } from 'pages/things/list/thingsListPage';
 import { twinsListPage } from 'pages/twins/list/twinsListPage';
 import pluginJson from 'plugin.json';
-import { BROWSER_SCROLL_ROUTES } from 'app-constants';
+import { BROWSER_SCROLL_ROUTES, LEGACY_ROUTE_REDIRECTS, NAV_GROUPS, ROUTES } from 'app-constants';
+import { prefixRoute } from 'utils/utils.routing';
 import { thingsDetailsPage } from 'pages/things/details/thingsDetailsPage';
 import { thingNewFormPage } from 'pages/things/form/thingNewFormPage';
 import { twinNewFormPage } from 'pages/twins/form/twinNewFormPage';
@@ -23,6 +24,7 @@ import { pipelinesListPage } from 'pages/machineLearning/pipelines/list/pipeline
 import { pipelineNewFormPage } from 'pages/machineLearning/pipelines/form/pipelineNewFormPage';
 import { pipelineDetailsPage } from 'pages/machineLearning/pipelines/details/pipelineDetailsPage';
 import { modelsPage } from 'pages/machineLearning/models/modelsPage';
+import { validationPage } from 'pages/validation/validationPage';
 // --- Layout Styles ---
 const getStyles = (theme: GrafanaTheme2) => ({
   appLayout: css`
@@ -103,6 +105,7 @@ function getSceneApp() {
       pipelineDetailsPage,
       modelsPage,
 
+      validationPage,
       sparqlPage
     ],
     urlSyncOptions: {
@@ -112,12 +115,51 @@ function getSceneApp() {
   });
 }
 
+/** Top-level sections served by the SceneApp; any other path inside the plugin has no page to render. */
+const KNOWN_SECTIONS = Object.values(ROUTES).map((route) => route.split('/')[0]);
+
+/** Path of the current page relative to the plugin root, or undefined outside the plugin. */
+const getPluginRoute = (pathname: string, basePath: string): string | undefined => {
+  const pluginPathStart = pathname.indexOf(basePath);
+  if (pluginPathStart === -1) {
+    return undefined;
+  }
+  return pathname.slice(pluginPathStart + basePath.length).split('/').filter(Boolean).join('/');
+};
+
+/**
+ * Where to send a path that the SceneApp cannot render, which would otherwise show a blank page: moved
+ * sections go to their new place (keeping the rest of the path), section roots without a page of their
+ * own go to their first page, and the plugin root or unknown paths (e.g. an old bookmarked `/home`) go to
+ * the Overview.
+ */
+const getRedirectRoute = (pluginRoute: string): string | undefined => {
+  const legacyRedirect = LEGACY_ROUTE_REDIRECTS.find(
+    ({ from }) => pluginRoute === from || pluginRoute.startsWith(`${from}/`)
+  );
+  if (legacyRedirect) {
+    return legacyRedirect.to + pluginRoute.slice(legacyRedirect.from.length);
+  }
+  const navGroup = NAV_GROUPS.find(({ route }) => route === pluginRoute);
+  if (navGroup) {
+    return navGroup.sections[0].route;
+  }
+  const section = pluginRoute.split('/')[0];
+  return section === '' || !KNOWN_SECTIONS.includes(section) ? ROUTES.Overview : undefined;
+};
+
 function AppWithScenes() {
   const scene = useSceneApp(getSceneApp);
   const styles = useStyles2(getStyles);
   const basePath = `/a/${pluginJson.id}`;
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const browserScroll = isBrowserScrollPage(pathname, basePath) ? styles.browserScroll : '';
+  const pluginRoute = getPluginRoute(pathname, basePath);
+  const redirectRoute = pluginRoute === undefined ? undefined : getRedirectRoute(pluginRoute);
+
+  if (redirectRoute !== undefined) {
+    return <Navigate to={`${prefixRoute(redirectRoute)}${search}`} replace />;
+  }
 
   return (
     <div className={`${styles.appContainer} ${browserScroll} otv2-intial`}>

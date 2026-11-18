@@ -13,11 +13,11 @@ function getScene(): EmbeddedScene {
   });
 }
 
-/** Landing page of the Machine Learning section: the inference pipelines. */
+/** Landing page of the Inference resources: the inference pipelines. */
 export const pipelinesListPage = new SceneAppPage({
   title: 'Inference Pipelines',
-  url: prefixRoute(ROUTES.MachineLearning),
-  routePath: ROUTES.MachineLearning,
+  url: prefixRoute(ROUTES.Inference),
+  routePath: ROUTES.Inference,
   getScene,
   layout: PageLayoutType.Canvas,
 });

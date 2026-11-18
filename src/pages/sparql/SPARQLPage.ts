@@ -21,9 +21,9 @@ function getScene(): EmbeddedScene{
 }
 
 export const sparqlPage = new SceneAppPage({
-    title: 'SPARQL Queries',
-    url: prefixRoute(ROUTES.SPARQL),
-    routePath: ROUTES.SPARQL,
+    title: 'Query',
+    url: prefixRoute(ROUTES.Query),
+    routePath: ROUTES.Query,
     getScene: () => getScene(),
     layout: PageLayoutType.Canvas
 })

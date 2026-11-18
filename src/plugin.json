@@ -4,7 +4,9 @@
   "name": "OpenTwinsV2",
   "id": "ertis-opentwinsv2-app",
   "info": {
-    "keywords": ["app"],
+    "keywords": [
+      "app"
+    ],
     "description": "",
     "author": {
       "name": "ERTIS"
@@ -42,29 +44,57 @@
   "includes": [
     {
       "type": "page",
-      "name": "Home",
-      "path": "/a/%PLUGIN_ID%/home",
+      "name": "Overview",
+      "path": "/a/ertis-opentwinsv2-app/overview",
       "addToNav": true,
       "defaultNav": true
     },
     {
       "type": "page",
-      "name": "Page with tabs",
-      "path": "/a/%PLUGIN_ID%/page-with-tabs",
+      "name": "Twins",
+      "path": "/a/ertis-opentwinsv2-app/twins",
       "addToNav": true,
       "defaultNav": false
     },
     {
       "type": "page",
-      "name": "Page with drilldown",
-      "path": "/a/%PLUGIN_ID%/page-with-drilldown",
+      "name": "Things",
+      "path": "/a/ertis-opentwinsv2-app/things",
       "addToNav": true,
       "defaultNav": false
     },
     {
       "type": "page",
-      "name": "Hello world",
-      "path": "/a/%PLUGIN_ID%/hello-world",
+      "name": "Connections",
+      "path": "/a/ertis-opentwinsv2-app/resources/connections",
+      "addToNav": true,
+      "defaultNav": false
+    },
+    {
+      "type": "page",
+      "name": "Inference Pipelines",
+      "path": "/a/ertis-opentwinsv2-app/resources/inference",
+      "addToNav": true,
+      "defaultNav": false
+    },
+    {
+      "type": "page",
+      "name": "Ontologies",
+      "path": "/a/ertis-opentwinsv2-app/semantics/ontologies",
+      "addToNav": true,
+      "defaultNav": false
+    },
+    {
+      "type": "page",
+      "name": "Validation",
+      "path": "/a/ertis-opentwinsv2-app/semantics/validation",
+      "addToNav": true,
+      "defaultNav": false
+    },
+    {
+      "type": "page",
+      "name": "Query",
+      "path": "/a/ertis-opentwinsv2-app/semantics/query",
       "addToNav": true,
       "defaultNav": false
     }

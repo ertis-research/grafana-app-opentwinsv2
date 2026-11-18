@@ -4,15 +4,64 @@ export const PLUGIN_BASE_URL = `/a/${pluginJson.id}`;
 
 export enum ROUTES {
   Overview = 'overview',
-  Ontologies = 'ontologies',
   Things = 'things',
   Twins = 'twins',
-  MachineLearning = 'machine-learning',
-  MLPipelines = 'machine-learning/pipelines',
-  MLModels = 'machine-learning/models',
-  Connections = 'connections',
-  SPARQL = 'sparql'
+  Resources = 'resources',
+  Connections = 'resources/connections',
+  /** Landing page of the inference resources: the inference pipelines list. */
+  Inference = 'resources/inference',
+  InferencePipelines = 'resources/inference/pipelines',
+  InferenceModels = 'resources/inference/models',
+  Semantics = 'semantics',
+  Ontologies = 'semantics/ontologies',
+  Validation = 'semantics/validation',
+  Query = 'semantics/query'
 }
+
+/** Page of a navigation group. */
+export interface NavSection {
+  route: ROUTES;
+  label: string;
+}
+
+/**
+ * Sections that group several pages under one header menu. The group route has no page of its own: it
+ * redirects to its first section.
+ */
+export const NAV_GROUPS: ReadonlyArray<{ route: ROUTES; label: string; sections: readonly NavSection[] }> = [
+  {
+    // Kinds of Resource Things
+    route: ROUTES.Resources,
+    label: 'Resources',
+    sections: [
+      { route: ROUTES.Connections, label: 'Connections' },
+      { route: ROUTES.Inference, label: 'Inference Pipelines' },
+    ],
+  },
+  {
+    // Conceptual layer: the domain model, the rules to validate the graphs and the queries over them
+    route: ROUTES.Semantics,
+    label: 'Semantics',
+    sections: [
+      { route: ROUTES.Ontologies, label: 'Ontologies' },
+      { route: ROUTES.Validation, label: 'Validation' },
+      { route: ROUTES.Query, label: 'Query' },
+    ],
+  },
+];
+
+/**
+ * Sections that moved, so bookmarks and shared links keep working. Each old prefix is replaced by the new
+ * one and the rest of the path (e.g. a Thing id) is kept.
+ */
+export const LEGACY_ROUTE_REDIRECTS: ReadonlyArray<{ from: string; to: ROUTES }> = [
+  { from: 'sparql', to: ROUTES.Query },
+  { from: 'query', to: ROUTES.Query },
+  { from: 'validation', to: ROUTES.Validation },
+  { from: 'ontologies', to: ROUTES.Ontologies },
+  { from: 'connections', to: ROUTES.Connections },
+  { from: 'machine-learning', to: ROUTES.Inference },
+];
 
 /**
  * Pages that grow with their content and scroll with the browser (forms). The rest of the app keeps a
@@ -21,7 +70,7 @@ export enum ROUTES {
 export const BROWSER_SCROLL_ROUTES = [
   `${ROUTES.Things}/new`,
   `${ROUTES.Connections}/new`,
-  `${ROUTES.MLPipelines}/new`,
+  `${ROUTES.InferencePipelines}/new`,
 ];
 
 export const DATASOURCE_REF = {

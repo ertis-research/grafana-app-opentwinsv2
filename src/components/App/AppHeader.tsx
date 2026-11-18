@@ -1,55 +1,129 @@
 import React, { useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { Icon, IconButton, useStyles2 } from '@grafana/ui';
+import { Dropdown, Icon, IconButton, Menu, useStyles2 } from '@grafana/ui';
 import { locationService } from '@grafana/runtime';
-import logoSrc from '../../img/logo.svg'
+import logoSrc from '../../img/logo.svg';
 import pluginJson from 'plugin.json';
+import { NAV_GROUPS, ROUTES } from 'app-constants';
 import { getAppHeaderStyles } from './AppHeader.styles';
+
+/** Entry of the header navigation. A section with `children` groups them and has no page of its own. */
+interface NavItem {
+  path: string;
+  label: string;
+  children?: NavItem[];
+}
 
 interface AppHeaderProps {
   basePath: string;
 }
 
-export const AppHeader = ({basePath}: AppHeaderProps) => {
+export const AppHeader = ({ basePath }: AppHeaderProps) => {
   const styles = useStyles2(getAppHeaderStyles);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  
+
   // useLocation hooks into the router to re-render when the URL changes
   const location = useLocation();
   const currentPath = location.pathname;
 
   // Define the navigation map based on SceneApp urls
-  const navItems = [
-    { path: `${basePath}/overview`, label: 'Overview' },
-    { path: `${basePath}/twins`, label: 'Twins' },
-    { path: `${basePath}/things`, label: 'Things' },
-    { path: `${basePath}/ontologies`, label: 'Ontologies' },
-    { path: `${basePath}/sparql`, label: 'SPARQL' },
-    { path: `${basePath}/connections`, label: 'Connections' },
-    { path: `${basePath}/machine-learning`, label: 'Machine Learning' }
+  const navItems: NavItem[] = [
+    { path: `${basePath}/${ROUTES.Overview}`, label: 'Overview' },
+    { path: `${basePath}/${ROUTES.Twins}`, label: 'Twins' },
+    { path: `${basePath}/${ROUTES.Things}`, label: 'Things' },
+    ...NAV_GROUPS.map((group) => ({
+      path: `${basePath}/${group.route}`,
+      label: group.label,
+      children: group.sections.map(({ route, label }) => ({ path: `${basePath}/${route}`, label })),
+    })),
   ];
 
   // Helper to handle SPA routing via Grafana's location service
-  const handleNavigation = (e: React.MouseEvent<HTMLAnchorElement>, path: string) => {
-    e.preventDefault(); // Prevent full page reload
+  const navigateTo = (path: string) => {
     locationService.push(path);
     setIsMobileMenuOpen(false); // Close mobile menu after navigation
   };
 
+  const handleNavigation = (e: React.MouseEvent<HTMLElement>, path: string) => {
+    e.preventDefault(); // Prevent full page reload
+    navigateTo(path);
+  };
+
+  // Matches whole segments, so `/things` is not active on `/thingsX`
+  const isPathActive = (path: string) => currentPath === path || currentPath.startsWith(`${path}/`);
+
+  const renderLink = (item: NavItem, extraClassName = '') => (
+    <a
+      key={item.path}
+      href={item.path}
+      onClick={(e) => handleNavigation(e, item.path)}
+      className={`${styles.link} ${extraClassName} ${isPathActive(item.path) ? styles.activeLink : ''}`}
+    >
+      {item.label}
+    </a>
+  );
+
+  /**
+   * A section with sub-sections opens a menu on desktop; it has no page of its own. While one of its pages
+   * is open, the toggle also names that page (e.g. "Resources / Connections"), since the menu is closed.
+   */
+  const renderDesktopGroup = (item: NavItem, children: NavItem[]) => {
+    const activeChild = children.find((child) => isPathActive(child.path));
+    return (
+      <Dropdown
+        key={item.path}
+        placement="bottom-start"
+        overlay={
+          <Menu>
+            {children.map((child) => (
+              <Menu.Item
+                key={child.path}
+                label={child.label}
+                url={child.path}
+                active={isPathActive(child.path)}
+                onClick={(e) => handleNavigation(e, child.path)}
+              />
+            ))}
+          </Menu>
+        }
+      >
+        <button
+          type="button"
+          aria-label={activeChild ? `${item.label}: ${activeChild.label}` : item.label}
+          className={`${styles.link} ${styles.groupToggle} ${activeChild ? styles.activeLink : ''}`}
+        >
+          {activeChild ? (
+            <>
+              <span className={styles.groupLabelWhenActive}>{item.label}</span>
+              <span className={styles.groupSeparator}>/</span>
+              {activeChild.label}
+            </>
+          ) : (
+            item.label
+          )}
+          <Icon name="angle-down" />
+        </button>
+      </Dropdown>
+    );
+  };
+
+  /** On mobile the menu is already a list, so sub-sections are shown indented under their section. */
+  const renderMobileGroup = (item: NavItem, children: NavItem[]) => (
+    <div key={item.path} className={styles.mobileGroup}>
+      <span className={`${styles.mobileGroupLabel} ${isPathActive(item.path) ? styles.activeLink : ''}`}>
+        {item.label}
+      </span>
+      {children.map((child) => renderLink(child, styles.mobileGroupChild))}
+    </div>
+  );
+
   const renderNavLinks = (isMobile: boolean) => (
     <div className={isMobile ? styles.navLinksMobile : styles.navLinksDesktop}>
       {navItems.map((item) => {
-        const isActive = currentPath.startsWith(item.path);
-        return (
-          <a
-            key={item.path}
-            href={item.path}
-            onClick={(e) => handleNavigation(e, item.path)}
-            className={`${styles.link} ${isActive ? styles.activeLink : ''}`}
-          >
-            {item.label}
-          </a>
-        );
+        if (!item.children) {
+          return renderLink(item);
+        }
+        return isMobile ? renderMobileGroup(item, item.children) : renderDesktopGroup(item, item.children);
       })}
     </div>
   );
@@ -59,9 +133,9 @@ export const AppHeader = ({basePath}: AppHeaderProps) => {
   return (
     <nav className={styles.navContainer}>
       {/* Brand / Logo */}
-      <a 
-        href={`${basePath}/overview`} 
-        onClick={(e) => handleNavigation(e, `${basePath}/overview`)} 
+      <a
+        href={`${basePath}/overview`}
+        onClick={(e) => handleNavigation(e, `${basePath}/overview`)}
         className={styles.brandString}
       >
         <div className={styles.logoContainer}>
@@ -75,26 +149,26 @@ export const AppHeader = ({basePath}: AppHeaderProps) => {
 
       {/* Actions (Config Icon & Mobile Toggle) */}
       <div className={styles.actionsContainer}>
-        <a 
-          href={`/plugins/${pluginJson.id}?page=configuration`} 
+        <a
+          href={`/plugins/${pluginJson.id}?page=configuration`}
           onClick={(e) => handleNavigation(e, `/plugins/${pluginJson.id}?page=configuration`)}
           title="Plugin Configuration"
         >
-          <Icon 
-            name="cog" 
-            size="lg" 
-            style={{ 
-              color: isConfigActive ? 'var(--text-link)' : 'var(--text-color-weak)', 
-              cursor: 'pointer' 
-            }} 
+          <Icon
+            name="cog"
+            size="lg"
+            style={{
+              color: isConfigActive ? 'var(--text-link)' : 'var(--text-color-weak)',
+              cursor: 'pointer',
+            }}
           />
         </a>
 
         <div className={styles.mobileMenuToggle}>
-          <IconButton 
-            name={isMobileMenuOpen ? "times" : "bars"} 
-            size="xl" 
-            onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)} 
+          <IconButton
+            name={isMobileMenuOpen ? 'times' : 'bars'}
+            size="xl"
+            onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
             tooltip="Toggle menu"
           />
         </div>

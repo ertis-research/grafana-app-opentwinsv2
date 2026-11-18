@@ -25,12 +25,12 @@ export const parsePipelineId = (thingOrPipelineId: string): number | null => {
   return /^\d+$/.test(rawId) ? Number(rawId) : null;
 };
 
-/** Page URLs of the Machine Learning section, shared by the pipelines and models pages. */
+/** Page URLs of the Inference resources, shared by the pipelines and models pages. */
 export const mlUrls = {
-  pipelinesList: () => prefixRoute(ROUTES.MachineLearning),
-  newPipeline: () => prefixRoute(`${ROUTES.MLPipelines}/new`),
-  pipelineDetails: (pipelineId: number) => prefixRoute(`${ROUTES.MLPipelines}/${pipelineId}`),
-  models: () => prefixRoute(ROUTES.MLModels),
+  pipelinesList: () => prefixRoute(ROUTES.Inference),
+  newPipeline: () => prefixRoute(`${ROUTES.InferencePipelines}/new`),
+  pipelineDetails: (pipelineId: number) => prefixRoute(`${ROUTES.InferencePipelines}/${pipelineId}`),
+  models: () => prefixRoute(ROUTES.InferenceModels),
 };
 
 /**

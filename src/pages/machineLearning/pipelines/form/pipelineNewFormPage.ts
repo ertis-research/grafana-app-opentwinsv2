@@ -15,8 +15,8 @@ function getScene(): EmbeddedScene {
 
 export const pipelineNewFormPage = new SceneAppPage({
   title: 'New Inference Pipeline',
-  url: prefixRoute(`${ROUTES.MLPipelines}/new`),
-  routePath: `${ROUTES.MLPipelines}/new`,
+  url: prefixRoute(`${ROUTES.InferencePipelines}/new`),
+  routePath: `${ROUTES.InferencePipelines}/new`,
   getScene,
   layout: PageLayoutType.Canvas,
 });

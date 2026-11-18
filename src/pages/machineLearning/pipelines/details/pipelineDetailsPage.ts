@@ -15,8 +15,8 @@ function getScene(pipelineId: string): EmbeddedScene {
 
 export const pipelineDetailsPage = new SceneAppPage({
   title: 'Inference Pipeline Details',
-  url: prefixRoute(ROUTES.MLPipelines),
-  routePath: `${ROUTES.MLPipelines}/:pipelineId`,
+  url: prefixRoute(ROUTES.InferencePipelines),
+  routePath: `${ROUTES.InferencePipelines}/:pipelineId`,
   getScene: (routeMatch) => getScene((routeMatch.params as { pipelineId: string }).pipelineId),
   layout: PageLayoutType.Canvas,
 });

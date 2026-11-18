@@ -3,7 +3,7 @@ import { createListSplitPage } from 'pages/listsplitview/listSplitPage';
 import { OntologyScene } from './OntologyScene';
 
 /**
- * Returns the SceneAppPage for the Ontologies section (`/ontologies` and `/ontologies/<ontologyId>`).
+ * Returns the SceneAppPage for the Ontologies section (`/semantics/ontologies` and `/semantics/ontologies/<ontologyId>`).
  */
 export const ontologiesPage = createListSplitPage(
     'Ontologies',

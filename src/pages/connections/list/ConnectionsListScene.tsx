@@ -1,3 +1,5 @@
+import { prefixRoute } from 'utils/utils.routing';
+import { ROUTES } from 'app-constants';
 import { connectionService } from "services/connectionService";
 import { getAppEvents, locationService } from '@grafana/runtime';
 import { AppEvents } from '@grafana/data';
@@ -42,8 +44,8 @@ export class ConnectionsListScene extends ThingListScene {
     //unutilize the show connections functionaility
     public override setShowConnectionInput = (input: boolean) => {};
 
-    public override handleCreate = () => locationService.push(`connections/new`);
-    public override handleView = (id: string) => locationService.push(`connections/${encodeURIComponent(id)}`);
+    public override handleCreate = () => locationService.push(prefixRoute(`${ROUTES.Connections}/new`));
+    public override handleView = (id: string) => locationService.push(prefixRoute(`${ROUTES.Connections}/${encodeURIComponent(id)}`));
 
     //TODO: Bulk actions unutilized
     public override toggleSelectAll= () => {};

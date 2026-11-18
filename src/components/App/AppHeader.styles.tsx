@@ -52,7 +52,10 @@ export const getAppHeaderStyles = (theme: GrafanaTheme2) => ({
       display: none;
     }
   `,
+  // Transparent border so the underline of the active link does not shift the others
   link: css`
+    padding: ${theme.spacing(0.5, 0)};
+    border-bottom: 2px solid transparent;
     color: ${theme.colors.text.secondary};
     text-decoration: none;
     font-weight: ${theme.typography.fontWeightRegular};
@@ -63,8 +66,39 @@ export const getAppHeaderStyles = (theme: GrafanaTheme2) => ({
       color: ${theme.colors.text.primary};
     }
   `,
+  // Resets the button look so the section reads like the other links
+  groupToggle: css`
+    display: inline-flex;
+    align-items: center;
+    gap: ${theme.spacing(0.5)};
+    background: none;
+    border-top: none;
+    border-left: none;
+    border-right: none;
+    font-size: inherit;
+  `,
+  groupLabelWhenActive: css`
+    color: ${theme.colors.text.secondary};
+    font-weight: ${theme.typography.fontWeightRegular};
+  `,
+  groupSeparator: css`
+    color: ${theme.colors.text.disabled};
+    font-weight: ${theme.typography.fontWeightRegular};
+  `,
+  mobileGroup: css`
+    display: flex;
+    flex-direction: column;
+    gap: ${theme.spacing(1.5)};
+  `,
+  mobileGroupLabel: css`
+    color: ${theme.colors.text.secondary};
+  `,
+  mobileGroupChild: css`
+    padding-left: ${theme.spacing(2)};
+  `,
   activeLink: css`
     color: ${theme.colors.primary.text};
+    border-bottom-color: ${theme.colors.primary.main};
     font-weight: ${theme.typography.fontWeightMedium};
   `,
   actionsContainer: css`
