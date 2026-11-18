@@ -71,6 +71,7 @@ export const BROWSER_SCROLL_ROUTES = [
   `${ROUTES.Things}/new`,
   `${ROUTES.Connections}/new`,
   `${ROUTES.InferencePipelines}/new`,
+  `${ROUTES.InferenceModels}/new`,
 ];
 
 export const DATASOURCE_REF = {

@@ -2,12 +2,13 @@ import { SceneComponentProps } from "@grafana/scenes";
 import { ListSplitScene, ListSplitSceneState, PaginatedList } from "pages/listsplitview/ListSplitScene";
 import { MachineLearningListRenderer } from "./MachineLearningListRenderer";
 import React from "react";
-import pluginJson from 'plugin.json';
 import { getAppEvents, locationService } from "@grafana/runtime";
 import { Experiment, mlService, Run } from "services/mlServices";
 import { bentloyService, DeployedModel, DeployingOp } from "services/bentloyService";
 import { AppEvents } from "@grafana/data";
 import { describeApiError } from "services/baseClient";
+import { prefixRoute } from "utils/utils.routing";
+import { ROUTES } from "app-constants";
 
 export interface MachineLearningListSceneState extends ListSplitSceneState{
     experiment: Experiment | undefined,
@@ -43,7 +44,7 @@ export class MachineLearningListScene extends ListSplitScene{
     //Go to form page navigation method
     public navigateToNew = (e: React.MouseEvent<HTMLButtonElement>) => {
         e.preventDefault();
-        locationService.push(`/a/${pluginJson.id}/machine-learning/new`);
+        locationService.push(prefixRoute(`${ROUTES.InferenceModels}/new`));
     }
 
     override fetchItems = async (params?: { page?: number; pageSize?: number; search?: string; }): Promise<PaginatedList> => {

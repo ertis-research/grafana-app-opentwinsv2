@@ -3,15 +3,17 @@ import { CodeEditor, useStyles2 } from '@grafana/ui';
 import { getFormLayoutStyles } from './formLayout.styles';
 
 /** JSON editor of a guided form, with the problem that keeps the document from being submitted. */
-export const JsonEditor = ({ value, onChange, issue, height = 560 }: {
+export const JsonEditor = ({ value, onChange, issue, height = 560, framed = true }: {
   value: string;
   onChange: (value: string) => void;
   issue: string | null;
   height?: number;
+  /** Drawn in its own card. Defaults to true; pass false when it goes inside a form section. */
+  framed?: boolean;
 }) => {
   const styles = useStyles2(getFormLayoutStyles);
-  return (
-    <section className={styles.section}>
+  const content = (
+    <>
       <CodeEditor
         value={value}
         language="json"
@@ -27,6 +29,7 @@ export const JsonEditor = ({ value, onChange, issue, height = 560 }: {
           {issue}
         </div>
       )}
-    </section>
+    </>
   );
+  return framed ? <section className={styles.section}>{content}</section> : <div>{content}</div>;
 };

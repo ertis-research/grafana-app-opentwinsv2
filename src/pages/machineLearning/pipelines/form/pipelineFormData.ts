@@ -11,10 +11,11 @@ import { describeApiError } from 'services/baseClient';
 /** Things listed by the Thing selector for the text typed in it; the search runs in the Things service. */
 const THING_SEARCH_PAGE_SIZE = 50;
 /**
- * The pipeline worker converts every property value to a number before calling the model, and feeds
- * zeros for all the properties of a Thing if one cannot be converted. Only these types are offered.
+ * The pipeline worker passes property values to the model as they are, and the model preprocessing
+ * converts them by the type of each input. Single values fit any input type; objects and arrays do not
+ * fit a table cell, so they are not offered.
  */
-const NUMERIC_PROPERTY_TYPES = ['number', 'integer', 'boolean'];
+const SCALAR_PROPERTY_TYPES = ['number', 'integer', 'boolean', 'string'];
 
 /** Deployed models offered by the model selector. */
 export function useDeployedModelOptions() {
@@ -73,7 +74,7 @@ export interface ThingPropertiesLoad {
 }
 
 /**
- * Numeric properties declared in the Thing Description of each selected Thing, loaded once per Thing.
+ * Single-value properties declared in the Thing Description of each selected Thing, loaded once per Thing.
  * Returns the load of a Thing: a selected Thing without a result yet is still loading.
  */
 export function useThingPropertyOptions(thingIds: string[]): (thingId: string) => ThingPropertiesLoad {
@@ -97,7 +98,7 @@ export function useThingPropertyOptions(thingIds: string[]): (thingId: string) =
       thingService
         .getThingById(thingId, { showErrorAlert: false })
         .then(
-          (thingDescription): ThingPropertiesLoad => ({ options: numericPropertyOptions(thingDescription?.properties ?? {}), isLoading: false }),
+          (thingDescription): ThingPropertiesLoad => ({ options: scalarPropertyOptions(thingDescription?.properties ?? {}), isLoading: false }),
           (error): ThingPropertiesLoad => ({ options: [], isLoading: false, error: describeApiError(error, 'Could not load its properties.') })
         )
         .then((load) => {
@@ -111,9 +112,9 @@ export function useThingPropertyOptions(thingIds: string[]): (thingId: string) =
   return (thingId: string) => propertiesByThing[thingId] ?? { options: [], isLoading: true };
 }
 
-const numericPropertyOptions = (properties: Record<string, any>): Array<ComboboxOption<string>> =>
+const scalarPropertyOptions = (properties: Record<string, any>): Array<ComboboxOption<string>> =>
   Object.entries(properties)
-    .filter(([, property]) => !property?.type || NUMERIC_PROPERTY_TYPES.includes(property.type))
+    .filter(([, property]) => !property?.type || SCALAR_PROPERTY_TYPES.includes(property.type))
     .map(([propertyName, property]) => ({
       label: property?.title && property.title !== propertyName ? `${property.title} (${propertyName})` : propertyName,
       value: propertyName,

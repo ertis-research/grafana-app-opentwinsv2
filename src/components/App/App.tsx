@@ -24,6 +24,7 @@ import { pipelinesListPage } from 'pages/machineLearning/pipelines/list/pipeline
 import { pipelineNewFormPage } from 'pages/machineLearning/pipelines/form/pipelineNewFormPage';
 import { pipelineDetailsPage } from 'pages/machineLearning/pipelines/details/pipelineDetailsPage';
 import { modelsPage } from 'pages/machineLearning/models/modelsPage';
+import { trainingNewFormPage } from 'pages/machineLearning/models/form/trainingNewFormPage';
 import { validationPage } from 'pages/validation/validationPage';
 // --- Layout Styles ---
 const getStyles = (theme: GrafanaTheme2) => ({
@@ -103,6 +104,7 @@ function getSceneApp() {
       pipelinesListPage,
       pipelineNewFormPage,
       pipelineDetailsPage,
+      trainingNewFormPage,
       modelsPage,
 
       validationPage,

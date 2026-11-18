@@ -127,7 +127,7 @@ export const PipelineFormTab = ({ model }: { model: ThingFormScene }) => {
       <FormSection
         step={2}
         title="Inputs"
-        description="Optional. Numeric Thing properties read on every run, each one feeding a model input."
+        description="Optional. Thing properties read on every run, each one feeding a model input."
       >
         {thingSearchError && <Alert severity="warning" title={thingSearchError} />}
         {sourceThings.length === 0 && (
@@ -231,7 +231,7 @@ const SourceThingCard = ({
   } else if (properties?.isLoading) {
     propertyPlaceholder = 'Loading properties…';
   } else if (propertyOptions.length === 0) {
-    propertyPlaceholder = 'No numeric properties';
+    propertyPlaceholder = 'No properties with a single value';
   }
 
   return (

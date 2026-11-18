@@ -1,0 +1,393 @@
+/*
+ * Values, Ludwig configuration mapping and validation of the training form, kept apart from the form
+ * UI so they can be unit tested.
+ *
+ * dflow trains with Ludwig: it receives a CSV and a Ludwig configuration, and runs
+ * `LudwigModel(config).train('dataset.csv')` in a Kubernetes Job that logs the run to MLflow. The
+ * configuration decides everything; the form builds it from the columns of the CSV so the user only
+ * has to say what to predict and from what.
+ *
+ * Once deployed, the model receives a table whose columns are the input feature names: those names are
+ * the "model inputs" of inference pipelines, which send the Thing property values as they are.
+ */
+
+type JsonObject = Record<string, unknown>;
+
+/** Ludwig feature types offered by the guided form (tabular data). */
+export const FEATURE_TYPES = ['number', 'binary', 'category', 'text', 'date'] as const;
+export type FeatureType = (typeof FEATURE_TYPES)[number];
+
+/** Feature types Ludwig can predict among the guided ones. */
+export const OUTPUT_FEATURE_TYPES: FeatureType[] = ['number', 'binary', 'category'];
+
+export const FEATURE_TYPE_LABELS: Record<FeatureType, string> = {
+  number: 'Number',
+  binary: 'Yes / no',
+  category: 'Category',
+  text: 'Text',
+  date: 'Date',
+};
+
+/** What the model learns to do, by the type of the column it predicts. */
+export const TASK_DESCRIPTIONS: Partial<Record<FeatureType, string>> = {
+  number: 'predict a number (regression)',
+  binary: 'answer yes or no (binary classification)',
+  category: 'choose one of several classes (classification)',
+};
+
+export type ColumnRole = 'input' | 'output' | 'ignore';
+
+export interface ColumnFields {
+  name: string;
+  /** Type deduced from the values, shown as a hint when the user picks another one. */
+  inferredType: FeatureType;
+  type: FeatureType;
+  role: ColumnRole;
+  /** A few values of the column, to recognise it. */
+  samples: string[];
+  /** Every row has a different text value, like an id or a name: it starts ignored, and the table says why. */
+  looksLikeIdentifier: boolean;
+  /** Keys of its Ludwig feature the form does not edit (encoder, preprocessing…), kept from the JSON. */
+  extra: JsonObject;
+}
+
+export interface DatasetSummary {
+  fileName: string;
+  rowCount: number;
+  columns: string[];
+  /** First rows, to infer the column types and preview the data. */
+  sampleRows: string[][];
+}
+
+export type TrainingPreset = 'quick' | 'balanced' | 'thorough' | 'custom';
+
+export interface TrainingPresetDefinition {
+  label: string;
+  description: string;
+  epochs: number;
+  earlyStop: number;
+}
+
+/** How long Ludwig trains: passes over the data (epochs) and patience before stopping early. */
+export const TRAINING_PRESETS: Record<Exclude<TrainingPreset, 'custom'>, TrainingPresetDefinition> = {
+  quick: { label: 'Quick', description: 'A first model in a few minutes.', epochs: 10, earlyStop: 3 },
+  balanced: { label: 'Balanced', description: 'A good default for most datasets.', epochs: 50, earlyStop: 5 },
+  thorough: { label: 'Thorough', description: 'Longer training, for larger datasets.', epochs: 150, earlyStop: 10 },
+};
+
+export interface TrainingFormFields {
+  /** MLflow experiment that groups the training runs. */
+  experimentName: string;
+  /** Name the trained model is registered with in MLflow. */
+  modelName: string;
+  file: File | null;
+  dataset: DatasetSummary | null;
+  columns: ColumnFields[];
+  preset: TrainingPreset;
+  epochs: string;
+  earlyStop: string;
+  /** 'auto' lets Ludwig choose. */
+  batchSize: string;
+  learningRate: string;
+  /** Trainer keys the form does not edit, kept from the JSON. */
+  trainerExtra: JsonObject;
+  /** Top-level keys of the configuration the form does not edit (combiner, preprocessing…). */
+  configExtra: JsonObject;
+}
+
+export const emptyTrainingFields = (): TrainingFormFields => ({
+  experimentName: '',
+  modelName: '',
+  file: null,
+  dataset: null,
+  columns: [],
+  preset: 'balanced',
+  epochs: String(TRAINING_PRESETS.balanced.epochs),
+  earlyStop: String(TRAINING_PRESETS.balanced.earlyStop),
+  batchSize: 'auto',
+  learningRate: 'auto',
+  trainerExtra: {},
+  configExtra: {},
+});
+
+const isObject = (value: unknown): value is JsonObject => typeof value === 'object' && value !== null && !Array.isArray(value);
+const isFeatureType = (value: unknown): value is FeatureType => FEATURE_TYPES.includes(value as FeatureType);
+
+// ---------------------------------------------------------------- CSV
+
+/** Rows analysed to infer the column types; enough for a reliable guess without parsing huge files. */
+const SAMPLE_ROWS = 500;
+
+/** Splits CSV text into rows of fields (RFC 4180: quoted fields may contain commas, quotes and newlines). */
+export function parseCsv(text: string, maxRows = Number.POSITIVE_INFINITY): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = '';
+  let inQuotes = false;
+  for (let i = 0; i < text.length && rows.length < maxRows; i++) {
+    const char = text[i];
+    if (inQuotes) {
+      if (char === '"' && text[i + 1] === '"') {
+        field += '"';
+        i++;
+      } else if (char === '"') {
+        inQuotes = false;
+      } else {
+        field += char;
+      }
+    } else if (char === '"') {
+      inQuotes = true;
+    } else if (char === ',') {
+      row.push(field);
+      field = '';
+    } else if (char === '\n' || char === '\r') {
+      if (char === '\r' && text[i + 1] === '\n') {
+        i++;
+      }
+      row.push(field);
+      rows.push(row);
+      row = [];
+      field = '';
+    } else {
+      field += char;
+    }
+  }
+  if ((field !== '' || row.length > 0) && rows.length < maxRows) {
+    row.push(field);
+    rows.push(row);
+  }
+  return rows.filter((cells) => cells.some((cell) => cell.trim() !== ''));
+}
+
+/** Header, size and first rows of a CSV file. Throws an Error explaining why the file cannot be used. */
+export function summarizeCsv(fileName: string, text: string): DatasetSummary {
+  const rows = parseCsv(text, SAMPLE_ROWS + 1);
+  if (rows.length === 0) {
+    throw new Error('The file is empty.');
+  }
+  const columns = rows[0].map((name) => name.trim());
+  if (columns.length < 2) {
+    throw new Error('The file needs at least two columns separated by commas: one to predict and one to learn from.');
+  }
+  if (columns.some((name) => !name)) {
+    throw new Error('Every column needs a name in the first row of the file.');
+  }
+  if (new Set(columns).size !== columns.length) {
+    throw new Error('Two columns have the same name in the first row of the file.');
+  }
+  // Counted on the whole text, without parsing it all: quoted newlines are rare in telemetry data
+  const rowCount = text.split(/\r\n|\n|\r/).filter((line) => line.trim() !== '').length - 1;
+  return { fileName, rowCount, columns, sampleRows: rows.slice(1) };
+}
+
+const NUMBER_PATTERN = /^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/;
+const BOOLEAN_VALUES = ['true', 'false', 'yes', 'no', 't', 'f', 'y', 'n'];
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$|^\d{1,2}\/\d{1,2}\/\d{2,4}$/;
+
+/** Ludwig type that best fits the values of a column. */
+export function inferFeatureType(values: string[]): FeatureType {
+  const present = values.map((value) => value.trim()).filter(Boolean);
+  if (present.length === 0) {
+    return 'category';
+  }
+  const distinct = new Set(present.map((value) => value.toLowerCase()));
+  if (distinct.size <= 2 && [...distinct].every((value) => BOOLEAN_VALUES.includes(value) || value === '0' || value === '1')) {
+    return 'binary';
+  }
+  if (present.every((value) => NUMBER_PATTERN.test(value))) {
+    return 'number';
+  }
+  if (present.every((value) => DATE_PATTERN.test(value))) {
+    return 'date';
+  }
+  const averageLength = present.reduce((total, value) => total + value.length, 0) / present.length;
+  const averageWords = present.reduce((total, value) => total + value.split(/\s+/).length, 0) / present.length;
+  return averageLength > 30 || averageWords > 3 ? 'text' : 'category';
+}
+
+/**
+ * Columns of a dataset with their deduced type. Text columns with a different value in every row (ids,
+ * names…) start ignored: the model would only memorize them, which does not help to predict new cases.
+ */
+export function columnsFromDataset(dataset: DatasetSummary): ColumnFields[] {
+  return dataset.columns.map((name, index) => {
+    const values = dataset.sampleRows.map((row) => row[index] ?? '');
+    const type = inferFeatureType(values);
+    const present = values.filter((value) => value.trim());
+    const looksLikeId = (type === 'category' || type === 'text') && present.length > 10 && new Set(present).size === present.length;
+    return {
+      name,
+      inferredType: type,
+      type,
+      role: looksLikeId ? 'ignore' : 'input',
+      samples: [...new Set(present)].slice(0, 3),
+      looksLikeIdentifier: looksLikeId,
+      extra: {},
+    };
+  });
+}
+
+// ---------------------------------------------------------------- Ludwig configuration
+
+const autoOrNumber = (text: string): number | 'auto' => (text.trim() === '' || text.trim() === 'auto' ? 'auto' : Number(text));
+
+const feature = (column: ColumnFields) => ({ name: column.name, type: column.type, ...column.extra });
+
+/** Ludwig configuration sent to dflow. Expects fields without {@link trainingFormIssue}. */
+export function buildLudwigConfig(fields: TrainingFormFields): JsonObject {
+  return {
+    model_type: 'ecd',
+    input_features: fields.columns.filter((column) => column.role === 'input').map(feature),
+    output_features: fields.columns.filter((column) => column.role === 'output').map(feature),
+    trainer: {
+      epochs: Number(fields.epochs),
+      early_stop: Number(fields.earlyStop),
+      batch_size: autoOrNumber(fields.batchSize),
+      learning_rate: autoOrNumber(fields.learningRate),
+      ...fields.trainerExtra,
+    },
+    ...fields.configExtra,
+  };
+}
+
+const presetFor = (epochs: string, earlyStop: string): TrainingPreset =>
+  (Object.entries(TRAINING_PRESETS).find(([, preset]) => String(preset.epochs) === epochs && String(preset.earlyStop) === earlyStop)?.[0] as TrainingPreset) ??
+  'custom';
+
+/**
+ * Form values for a Ludwig configuration written by hand, on the columns of the loaded CSV. Keys the
+ * form does not edit are kept. Returns null when the configuration cannot be shown in the form: no
+ * dataset loaded, features that are not columns of the CSV, or types the guided form does not offer.
+ */
+export function parseLudwigConfig(config: unknown, fields: TrainingFormFields): TrainingFormFields | null {
+  if (!isObject(config) || !fields.dataset) {
+    return null;
+  }
+  const { model_type: modelType, input_features: inputs, output_features: outputs, trainer, ...configExtra } = config;
+  if ((modelType !== undefined && modelType !== 'ecd') || !Array.isArray(inputs) || !Array.isArray(outputs) || (trainer !== undefined && !isObject(trainer))) {
+    return null;
+  }
+  const roles = new Map<string, { role: ColumnRole; type: FeatureType; extra: JsonObject }>();
+  for (const [role, features] of [['input', inputs], ['output', outputs]] as const) {
+    for (const item of features) {
+      if (!isObject(item) || typeof item.name !== 'string' || !isFeatureType(item.type) || !fields.dataset.columns.includes(item.name) || roles.has(item.name)) {
+        return null;
+      }
+      const { name, type, ...extra } = item;
+      roles.set(name, { role, type, extra });
+    }
+  }
+  const { epochs, early_stop: earlyStop, batch_size: batchSize, learning_rate: learningRate, ...trainerExtra } = isObject(trainer) ? trainer : {};
+  const epochsText = epochs === undefined ? fields.epochs : String(epochs);
+  const earlyStopText = earlyStop === undefined ? fields.earlyStop : String(earlyStop);
+  return {
+    ...fields,
+    columns: fields.columns.map((column) => {
+      const assigned = roles.get(column.name);
+      return assigned ? { ...column, ...assigned } : { ...column, role: 'ignore', extra: {} };
+    }),
+    preset: presetFor(epochsText, earlyStopText),
+    epochs: epochsText,
+    earlyStop: earlyStopText,
+    batchSize: batchSize === undefined ? 'auto' : String(batchSize),
+    learningRate: learningRate === undefined ? 'auto' : String(learningRate),
+    trainerExtra,
+    configExtra,
+  };
+}
+
+// ---------------------------------------------------------------- Validation
+
+/** MLflow experiment names travel in dflow URLs, so they avoid "/", "?" and "#". */
+const EXPERIMENT_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9 ._-]*$/;
+/** Model names become MLflow registered models and Bentloy service names. */
+const MODEL_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
+function namesIssue(fields: TrainingFormFields): string | null {
+  if (!fields.experimentName.trim()) {
+    return 'Write a name for the experiment.';
+  }
+  if (!EXPERIMENT_NAME_PATTERN.test(fields.experimentName.trim())) {
+    return 'The experiment name can only have letters, digits, spaces, dots, hyphens and underscores.';
+  }
+  if (!fields.modelName.trim()) {
+    return 'Write a name for the model.';
+  }
+  if (!MODEL_NAME_PATTERN.test(fields.modelName.trim())) {
+    return 'The model name can only have letters, digits, dots, hyphens and underscores, without spaces.';
+  }
+  if (!fields.file || !fields.dataset) {
+    return 'Upload the CSV file with the training data.';
+  }
+  if (fields.dataset.rowCount < 2) {
+    return 'The file needs at least two rows of data under its header.';
+  }
+  return null;
+}
+
+const isPositiveInteger = (text: string) => /^\d+$/.test(text.trim()) && Number(text) > 0;
+
+/** First problem that keeps the form from being submitted, in plain words; null when it is complete. */
+export function trainingFormIssue(fields: TrainingFormFields): string | null {
+  const issue = namesIssue(fields);
+  if (issue) {
+    return issue;
+  }
+  const outputs = fields.columns.filter((column) => column.role === 'output');
+  if (outputs.length === 0) {
+    return 'Mark the column to predict as "Predict" in Columns.';
+  }
+  const unpredictable = outputs.find((column) => !OUTPUT_FEATURE_TYPES.includes(column.type));
+  if (unpredictable) {
+    return `"${unpredictable.name}" is ${FEATURE_TYPE_LABELS[unpredictable.type].toLowerCase()}: the guided form can only predict numbers, yes/no values and categories.`;
+  }
+  if (!fields.columns.some((column) => column.role === 'input')) {
+    return 'Use at least one column as input: the model learns to predict from them.';
+  }
+  if (!isPositiveInteger(fields.epochs)) {
+    return 'The number of epochs must be a whole number greater than 0.';
+  }
+  if (!isPositiveInteger(fields.earlyStop)) {
+    return 'Early stopping must be a whole number of epochs greater than 0.';
+  }
+  if (fields.batchSize.trim() !== 'auto' && !isPositiveInteger(fields.batchSize)) {
+    return 'The batch size must be "auto" or a whole number greater than 0.';
+  }
+  const learningRate = fields.learningRate.trim();
+  if (learningRate !== 'auto' && !(Number(learningRate) > 0)) {
+    return 'The learning rate must be "auto" or a number greater than 0, e.g. 0.001.';
+  }
+  return null;
+}
+
+/** Problem of a Ludwig configuration written by hand, plus the shared data and names; null when it can be sent. */
+export function trainingJsonIssue(fields: TrainingFormFields, jsonString: string): string | null {
+  const issue = namesIssue(fields);
+  if (issue) {
+    return issue;
+  }
+  let config: unknown;
+  try {
+    config = JSON.parse(jsonString);
+  } catch (error) {
+    return `The configuration is not valid JSON: ${(error as Error).message}`;
+  }
+  if (!isObject(config)) {
+    return 'The configuration must be a JSON object.';
+  }
+  for (const key of ['input_features', 'output_features'] as const) {
+    const features = config[key];
+    if (!Array.isArray(features) || features.length === 0) {
+      return `The configuration needs "${key}" with at least one feature.`;
+    }
+    for (const item of features) {
+      if (!isObject(item) || typeof item.name !== 'string' || typeof item.type !== 'string') {
+        return `Every entry of "${key}" needs a "name" and a "type".`;
+      }
+      if (!fields.dataset?.columns.includes(item.name)) {
+        return `"${item.name}" is not a column of ${fields.dataset?.fileName ?? 'the CSV'}.`;
+      }
+    }
+  }
+  return null;
+}

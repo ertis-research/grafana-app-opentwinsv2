@@ -56,8 +56,12 @@ class DFlowService extends BaseApiClient {
 
   // MLOps related methods
 
+  /**
+   * Starts a training: multipart with csv_file, config_json (Ludwig configuration), model_type,
+   * experiment_name, model_name and dependencies (see dflow POST /api/mlops/experiments).
+   */
   createExperiment(formData: FormData) {
-    return this.requestWithNativeFetch<any>('POST', `${this.API_MLOPS}/experiment`, formData);
+    return this.requestWithNativeFetch<any>('POST', `${this.API_MLOPS}/experiments`, formData);
   }
 
   async getExperiments(params?: { page?: number; pageSize?: number; search?: string }, signal?: AbortSignal) {
