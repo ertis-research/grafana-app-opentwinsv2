@@ -1,277 +1,352 @@
-import { SceneComponentProps } from "@grafana/scenes";
-import { ListSplitScene, ListSplitSceneState, PaginatedList } from "pages/listsplitview/ListSplitScene";
-import { MachineLearningListRenderer } from "./MachineLearningListRenderer";
 import React from "react";
+import { SceneComponentProps } from "@grafana/scenes";
+import { AppEvents, rangeUtil } from "@grafana/data";
 import { getAppEvents, locationService } from "@grafana/runtime";
+import { ListSplitScene, ListSplitSceneState, PaginatedList } from "pages/listsplitview/ListSplitScene";
 import { Experiment, mlService, Run } from "services/mlServices";
 import { bentloyService, DeployedModel, DeployingOp } from "services/bentloyService";
-import { AppEvents } from "@grafana/data";
 import { describeApiError } from "services/baseClient";
 import { prefixRoute } from "utils/utils.routing";
 import { ROUTES } from "app-constants";
+import { MachineLearningListRenderer } from "./MachineLearningListRenderer";
+import { ownedByModel } from "./modelLifecycle";
 
-export interface MachineLearningListSceneState extends ListSplitSceneState{
-    experiment: Experiment | undefined,
-    runs: Run[],
-    models: DeployedModel[],
-    operations: DeployingOp[]
-    selectedModel: string | undefined,
-    isOperationsOpen: boolean,
-    deploying: boolean,
-    isDeleteOpen: boolean,
-    idDelete: string | undefined,
-    inferring: boolean,
-    inputStructure?: Record<string, string>,
-    emptyInput?: Record<string, any>,
-    inferenceResult?: Record<string, any>,
+/** Tabs of the view of a model. */
+export type ModelViewTab = 'version' | 'deployments' | 'try';
+
+export interface MachineLearningListSceneState extends ListSplitSceneState {
+    experiment: Experiment | undefined;
+    /** Versions of the model (MLflow runs of its experiment), newest first. */
+    runs: Run[];
+    /** Version shown and deployed; the newest one by default. */
+    selectedRunId?: string;
+    /** Deployments of the selected model in Bentloy. */
+    models: DeployedModel[];
+    /** Deploy operations of the selected model. */
+    operations: DeployingOp[];
+    /** Every deployment and operation in Bentloy, of all models; loaded when "See all operations" opens. */
+    allDeployments: DeployedModel[];
+    allOperations: DeployingOp[];
     /** Set when the deployments service (Bentloy) could not be reached; the rest of the view still works. */
-    deploymentsError?: string,
+    deploymentsError?: string;
+    activeTab: ModelViewTab;
+    /** Deployment tried in "Try it" (its service name). */
+    tryDeploymentId?: string;
+    isOperationsOpen: boolean;
+    deploying: boolean;
+    inferring: boolean;
+    /** Raw answer of Bentloy to the last prediction. */
+    inferenceResult?: unknown;
+    inferenceError?: string;
+    /** How often the selected model reloads by itself, as a Grafana interval such as '5s'. '' means off. */
+    autoRefreshInterval: string;
+    /** True while refreshSelected is reloading the selected model. */
+    refreshing: boolean;
+    /** True while dflow cancels the training in progress and removes what it created. */
+    cancelling: boolean;
 }
 
-export class MachineLearningListScene extends ListSplitScene{
+/** Intervals offered by the Reload picker, besides Off. */
+export const AUTO_REFRESH_INTERVALS = ['5s', '10s', '30s', '1m', '5m'];
 
-    static Component = ({model}: SceneComponentProps<any>) => {
-        const typedModel = model as MachineLearningListScene;
-        return <MachineLearningListRenderer model={typedModel}/>
-    }
+const DEFAULT_STATE: Partial<MachineLearningListSceneState> = {
+    runs: [],
+    models: [],
+    operations: [],
+    allDeployments: [],
+    allOperations: [],
+    activeTab: 'version',
+    isOperationsOpen: false,
+    deploying: false,
+    inferring: false,
+    autoRefreshInterval: '5s',
+    refreshing: false,
+    cancelling: false,
+};
 
-    constructor(initialState: Partial<MachineLearningListSceneState> = {}){
-        super('', initialState);
+/**
+ * Machine Learning models: one model is one MLflow experiment, and its runs are the versions. Deployments
+ * come from Bentloy, which reports the run (version) each one serves.
+ */
+export class MachineLearningListScene extends ListSplitScene {
+
+    static Component = ({ model }: SceneComponentProps<any>) => <MachineLearningListRenderer model={model as MachineLearningListScene} />;
+
+    constructor(initialState: Partial<MachineLearningListSceneState> = {}) {
+        super('', { ...DEFAULT_STATE, ...initialState });
         this.fetch(true);
+
+        // The timer belongs to the scene so it stops when the page is left and restarts when the interval changes
+        this.addActivationHandler(() => {
+            let stopTimer = this.startAutoRefresh();
+            const subscription = this.subscribeToState((next, previous) => {
+                const nextInterval = (next as unknown as MachineLearningListSceneState).autoRefreshInterval;
+                if (nextInterval !== (previous as unknown as MachineLearningListSceneState).autoRefreshInterval) {
+                    stopTimer();
+                    stopTimer = this.startAutoRefresh();
+                }
+            });
+            return () => {
+                subscription.unsubscribe();
+                stopTimer();
+            };
+        });
     }
 
+    private get modelState() {
+        return this.state as unknown as MachineLearningListSceneState;
+    }
 
-    //Go to form page navigation method
+    private setModelState(changes: Partial<MachineLearningListSceneState>) {
+        this.setState(changes as Partial<ListSplitSceneState>);
+    }
+
     public navigateToNew = (e: React.MouseEvent<HTMLButtonElement>) => {
         e.preventDefault();
-        locationService.push(prefixRoute(`${ROUTES.InferenceModels}/new`));
-    }
+        locationService.push(prefixRoute(`${ROUTES.Models}/new`));
+    };
 
-    override fetchItems = async (params?: { page?: number; pageSize?: number; search?: string; }): Promise<PaginatedList> => {
-        return await mlService.getExperiments(params)
-    }
+    override fetchItems = async (params?: { page?: number; pageSize?: number; search?: string }): Promise<PaginatedList> => {
+        return await mlService.getExperiments(params);
+    };
 
     override loadItem = async (id: string) => {
+        const previous = this.modelState;
         // Deployments come from Bentloy, a separate service: if it is down or misconfigured,
-        // the experiment and its runs (served by the ML API) must still be shown.
-        const deploymentsPromise = this.loadDeployments();
-        const experiment = await this.loadExperiment(id); //return this because this is the main itenm + it shows the json
-        const runs = (await this.loadRun(id)) ?? [] ;
-        const inputStructure = runs.items.length > 0 ? this.getInputDataStructure(runs.items[0]) : undefined;
-        const emptyInput = inputStructure !== undefined ? this.getEmptyInputSample(inputStructure) : undefined
-        this.setState({
-            experiment: experiment,
-            runs: runs.items,
-            inputStructure: inputStructure,
-            emptyInput: emptyInput,
-            ...(await deploymentsPromise),
-        } as MachineLearningListSceneState)
+        // the model and its versions (served by dflow) must still be shown.
+        const deploymentsPromise = this.loadDeployments(id);
+        const experiment = await mlService.getExperiment(id);
+        // A model still training has no versions yet; that is not an error of the view
+        const runs = await mlService.getAllRuns(id).catch(() => [] as Run[]);
+        const deployments = await deploymentsPromise;
+
+        // Reloading the same model keeps what the user chose, as long as it still exists
+        const isSameModel = previous.experiment?.experimentName === experiment.experimentName;
+        const keptRun = isSameModel && runs.some((run) => run.id === previous.selectedRunId) ? previous.selectedRunId : runs[0]?.id;
+        const modelDeployments = ownedByModel(deployments.models ?? [], runs);
+        const keptDeployment =
+            isSameModel && modelDeployments.some((deployment) => deployment.id === previous.tryDeploymentId) ? previous.tryDeploymentId : undefined;
+
+        this.setModelState({
+            experiment,
+            runs,
+            selectedRunId: keptRun,
+            tryDeploymentId: keptDeployment,
+            ...(isSameModel ? {} : { activeTab: 'version' as ModelViewTab, inferenceResult: undefined, inferenceError: undefined }),
+            ...deployments,
+        });
         return experiment;
+    };
+
+    /** Reloads the selected model without the loading overlay, e.g. while it trains or deploys. */
+    refreshSelected = async () => {
+        const { selected } = this.state;
+        if (!selected) {
+            return;
+        }
+        this.setModelState({ refreshing: true });
+        try {
+            await this.loadItem(selected);
+        } catch (err) {
+            // A failed background refresh keeps the last state on screen
+            console.error('Could not refresh the model', err);
+        } finally {
+            this.setModelState({ refreshing: false });
+        }
+    };
+
+    /** Changes how often the selected model reloads by itself; '' turns it off. */
+    setAutoRefreshInterval = (interval: string) => this.setModelState({ autoRefreshInterval: interval });
+
+    /** Starts the auto-refresh timer for the current interval and returns the function that stops it. */
+    private startAutoRefresh(): () => void {
+        const { autoRefreshInterval } = this.modelState;
+        if (!autoRefreshInterval) {
+            return () => {};
+        }
+        const timer = setInterval(() => {
+            const { selected, loadingView, deleting } = this.state;
+            const { refreshing, deploying, cancelling } = this.modelState;
+            // Overlapping reloads would pile up on a slow server, and these actions reload by themselves
+            if (!selected || refreshing || loadingView || deleting || deploying || cancelling) {
+                return;
+            }
+            void this.refreshSelected();
+        }, rangeUtil.intervalToMs(autoRefreshInterval));
+        return () => clearInterval(timer);
     }
+
+    /** Shows another version of the model: its details, and the one deployed from the Deployments tab. */
+    selectRun = (runId: string) => {
+        if (this.modelState.runs.some((run) => run.id === runId)) {
+            this.setModelState({ selectedRunId: runId });
+        }
+    };
+
+    setActiveTab = (activeTab: ModelViewTab) => this.setModelState({ activeTab });
+
+    /** Opens "Try it" with a deployment, e.g. from its card in the Deployments tab. */
+    tryDeployment = (deploymentId: string) =>
+        this.setModelState({ activeTab: 'try', tryDeploymentId: deploymentId, inferenceResult: undefined, inferenceError: undefined });
+
+    selectTryDeployment = (deploymentId: string) =>
+        this.setModelState({ tryDeploymentId: deploymentId, inferenceResult: undefined, inferenceError: undefined });
 
     /**
-     * Loads deployed models and deploy operations without ever throwing, so a Bentloy
-     * failure only affects the deployments panel.
+     * Loads the deployments and deploy operations of a model without ever throwing, so a Bentloy
+     * failure only affects the deployments.
      */
-    private async loadDeployments(): Promise<Pick<MachineLearningListSceneState, 'models' | 'operations' | 'deploymentsError'>> {
+    private async loadDeployments(experimentName: string): Promise<Pick<MachineLearningListSceneState, 'models' | 'operations' | 'deploymentsError'>> {
         try {
-            const { deployed, ops } = await this.loadModels();
+            const { deployed, ops } = await bentloyService.getAllModels({ experimentName });
             return { models: deployed.items, operations: ops.items, deploymentsError: undefined };
         } catch (err) {
-            return { models: [], operations: [], deploymentsError: describeApiError(err, 'Could not load deployed models') };
+            return { models: [], operations: [], deploymentsError: describeApiError(err, 'Could not load the deployments.') };
         }
     }
 
-    loadRun = async (experimentName: string) => {
-        const runs = await mlService.getRuns(experimentName) ?? [];
-        return runs as any
+    private notify(kind: 'success' | 'warning' | 'error', title: string, message: string) {
+        const alertTypes = { success: AppEvents.alertSuccess, warning: AppEvents.alertWarning, error: AppEvents.alertError };
+        getAppEvents().publish({ type: alertTypes[kind].name, payload: [title, message] });
     }
 
-    async loadExperiment(experimentName: string){
-        const experiment = await mlService.getExperiment(experimentName);
-        return experiment as any
-    }
+    /** Deploys the selected version with the given name. Returns whether Bentloy accepted it. */
+    deployModel = async (deployedName: string): Promise<boolean> => {
+        const { experiment, runs, selectedRunId } = this.modelState;
+        const run = runs.find((item) => item.id === selectedRunId) ?? runs[0];
+        if (!experiment || !run) {
+            return false;
+        }
+        this.setModelState({ deploying: true });
+        try {
+            await bentloyService.postDeploy(deployedName, run.id, experiment.experimentName);
+            this.notify('success', 'Deployment started', `${deployedName} is being deployed. Its progress is shown in Deployments.`);
+            await this.refreshSelected();
+            return true;
+        } catch (err) {
+            this.notify('error', 'Deploy Error', describeApiError(err, 'Could not deploy the model.'));
+            return false;
+        } finally {
+            this.setModelState({ deploying: false });
+        }
+    };
 
-    async loadModels(){
-        const models = await bentloyService.getModels()
-        console.log(models)
-        return models as any;
-    }
+    deleteDeployment = async (serviceName: string) => {
+        try {
+            await bentloyService.deleteModel(serviceName);
+            this.notify('success', 'Deployment deleted', `${serviceName} no longer serves predictions.`);
+        } catch (err) {
+            this.notify('error', 'Delete Error', describeApiError(err, 'Could not delete the deployment.'));
+        }
+        await this.refreshSelected();
+    };
 
-    async deployModel(deployedName: string){
-        // OBJECTIVE PAYLOAD:
-        // {
-        //     "model_name": "string", //OPTIONAL Same as model_name?
-        //     "model_version": "latest", //FIXED 
-        //     "namespace": "", // OPTIONAL
-        //     "replicas": 1,  //FIXED
-        //     "run_id": "", //Param
-        //     "tracking_uri": "", // OPTIONAL
-        //     "model_uri": "", //FIXED: runs:/<RUNID>/ludwig-model
-        //     "target_image": "", //OPTIONAL (Can be built + no need to know registry)
-        //     "insecure_registry_tls": false,
-        //     "deployed_name": "", //Input
-        //     "append_date": false //FIXED
-        // }
-        this.setState({deploying: true} as MachineLearningListSceneState);
-        const { experiment, runs } = this.state as unknown as MachineLearningListSceneState;
-        if(!experiment || runs.length === 0)
-            {return;}
-        const response = await bentloyService.postDeploy(deployedName, runs[0].id, experiment.experimentName);
+    deleteOperation = async (operationId: string) => {
+        try {
+            await bentloyService.deleteOperation(operationId);
+        } catch (err) {
+            this.notify('error', 'Delete Error', describeApiError(err, 'Could not delete the operation.'));
+        }
+        await this.loadAndUpdateOperations();
+    };
 
-        // Successful response is of form:
-        // return {
-        //     "operation_id": operation_id,
-        //     "status": "queued",
-        //     "model_name": model_name,
-        //     "deployed_name": deployed_name,
-        //     "namespace": namespace,
-        //     "image_ref": target_image,
-        //     "k8s_job": job_name,
-        // }
+    /** Deletes the selected model, with all its versions, from dflow and MLflow. */
+    override deleteSelected = async () => {
+        const { selected } = this.state;
+        if (!selected) {
+            return;
+        }
+        this.setState({ deleting: true });
+        try {
+            await mlService.deleteExperiment(selected);
+            this.notify('success', 'Model deleted', `${selected} and its versions were deleted.`);
+            this.setState({ selected: null, deleting: false });
+            this.fetch(true);
+        } catch (err) {
+            this.setState({ deleting: false });
+            this.notify('error', 'Delete Error', describeApiError(err, 'Could not delete the model.'));
+        }
+    };
 
-        const appEvents = getAppEvents();
-        appEvents.publish({
-            type: AppEvents.alertSuccess.name,
-            payload: [`Successfully sent ${response.model_name ?? "model"} to deploy. To check status, see operations.`],
-        });
+    /**
+     * Stops the training in progress. dflow removes it, and the whole model too when it had no other
+     * versions; otherwise the existing versions are kept.
+     */
+    cancelTraining = async () => {
+        const { selected } = this.state;
+        if (!selected) {
+            return;
+        }
+        this.setModelState({ cancelling: true });
+        try {
+            const result = await mlService.cancelTraining(selected);
+            if (result.experimentDeleted) {
+                this.notify('success', 'Training cancelled', `${selected} had no versions, so the model was deleted.`);
+            } else {
+                this.notify('success', 'Training cancelled', `The training of ${selected} was stopped. Its existing versions were kept.`);
+            }
+            if (!result.cleanupComplete) {
+                // The training stays "cancelled" and dflow retries the cleanup by itself
+                this.notify('warning', 'Cleanup incomplete', 'Cleanup incomplete; dflow will retry it automatically.');
+            }
+            if (result.experimentDeleted) {
+                this.setState({ selected: null });
+                this.fetch(true);
+            } else {
+                await this.refreshSelected();
+                // fetch(true) keeps the selection; it reloads the list so the status badge of the model updates
+                this.fetch(true);
+            }
+        } catch (err) {
+            if ((err as { status?: number })?.status === 404) {
+                this.notify('warning', 'Nothing to cancel', 'There is no training in progress to cancel.');
+                await this.refreshSelected();
+            } else {
+                this.notify('error', 'Cancel Error', describeApiError(err, 'Could not cancel the training.'));
+            }
+        } finally {
+            this.setModelState({ cancelling: false });
+        }
+    };
 
-        this.setState({deploying: false} as MachineLearningListSceneState)
-    }
-
-    selectModel(modelName: string){
-        this.setState({selectedModel: modelName} as MachineLearningListSceneState);
-    }
-
-    deselectModel(){
-        this.setState({selectedModel: undefined} as MachineLearningListSceneState);
-    }
-
+    /** Reloads every deployment and operation in Bentloy, and those of the selected model. */
     loadAndUpdateOperations = async () => {
-        const { ops } = await this.loadModels();
-        this.setState({operations: ops.items} as MachineLearningListSceneState);
-    }
+        const { selected } = this.state;
+        try {
+            const { deployed, ops } = await bentloyService.getAllModels();
+            this.setModelState({ allDeployments: deployed.items, allOperations: ops.items });
+        } catch (err) {
+            this.notify('error', 'Bentloy Error', describeApiError(err, 'Could not load the deploy operations.'));
+        }
+        if (selected) {
+            this.setModelState(await this.loadDeployments(selected));
+        }
+    };
 
     openOperations = async () => {
-        const { deployed , ops } = await this.loadModels();
-        this.setState({models: deployed.items, operations: ops.items, isOperationsOpen: true} as MachineLearningListSceneState);
-    }
+        await this.loadAndUpdateOperations();
+        this.setModelState({ isOperationsOpen: true });
+    };
 
-    closeOperations = () => {
-        this.setState({isOperationsOpen: false} as MachineLearningListSceneState)
-    }
+    closeOperations = () => this.setModelState({ isOperationsOpen: false });
 
-    async handleDelete(){
-        const { idDelete, isOperationsOpen } = this.state as unknown as MachineLearningListSceneState;
-        if(!idDelete){
+    /** Sends one row (a prediction) or several (a batch) to the deployment chosen in "Try it". */
+    predict = async (rows: Array<Record<string, unknown>>) => {
+        const { models, tryDeploymentId } = this.modelState;
+        const deployment = models.find((model) => model.id === tryDeploymentId);
+        if (!deployment || rows.length === 0) {
             return;
         }
-        console.log(isOperationsOpen)
-        this.setState({deleting: true, error: null});
-
-        try{
-            if(isOperationsOpen){
-                await bentloyService.deleteOperation(idDelete);
-            }else{
-                await bentloyService.deleteModel(idDelete);
-            }
-        }catch (err) {
-            this.setState({deleting: false, error: String(err ?? "An error ocurred")});
-            return;
-        }
-
-        const appEvents = getAppEvents();
-        appEvents.publish({
-            type: AppEvents.alertSuccess.name,
-            payload: [`Successfully deleted ${idDelete} ${isOperationsOpen ? "operation" : "model"}.`],
-        });
-
-        const {deployed, ops} = await this.loadModels();
-        this.setState({deleting: false, isDeleteOpen: false, idDelete: undefined, models: deployed.items, operations: ops.items} as MachineLearningListSceneState);
-    }
-
-    openDelete = async (id: string) => {
-        this.setState({isDeleteOpen: true, idDelete: id} as MachineLearningListSceneState);
-    }
-
-    closeDelete = () => {
-        this.setState({isDeleteOpen: false} as MachineLearningListSceneState);
-    }
-
-    async handlePredict(inputData: Array<Record<string, any>>, structure: Record<string, string>){
-        const {models, selectedModel} = this.state as unknown as MachineLearningListSceneState
-        this.setState({inferring: true} as MachineLearningListSceneState)
-
-        try{
-            const selectedModelObject = models.filter((model: DeployedModel) => model.inferredModelName === selectedModel)[0]
-            console.log(selectedModelObject)
-            const response = inputData.length === 1 ? bentloyService.postPredict(selectedModelObject, inputData[0]) : bentloyService.postBatchPredict(selectedModelObject, inputData) as Record<string, any>
-            
-            this.setState({
-                inferenceResult: await response,
-                inferring: false
-            } as MachineLearningListSceneState)
-        }catch (err){
-            this.setState({inferring: false, error: err} as MachineLearningListSceneState)
-        }        
-    }
-
-    getInputDataStructure(run: Run): Record<string, string> | undefined {
-        const params = run.params;
-
-        if (!params["input_features"]) {
-            return undefined;
-        }
-
-        let inputs: Array<Record<string, any>>;
-
+        this.setModelState({ inferring: true, inferenceError: undefined });
         try {
-            // Parse the string into an array of objects
-            const rawString = params["input_features"] as string;
-        
-            // 2. Replace single quotes with double quotes to make it valid JSON
-            const validJsonString = rawString.replace(/'/g, '"');
-            
-            // 3. Parse the sanitized string
-            inputs = JSON.parse(validJsonString);
-        } catch (error) {
-            console.error("Error parsing input_features:", error);
-            return undefined; // Return undefined if the string is invalid JSON
+            const answer: any = rows.length === 1 ? await bentloyService.postPredict(deployment, rows[0]) : await bentloyService.postBatchPredict(deployment, rows);
+            // Bentloy and the model service answer some failures with a 200 and an "error" field
+            const failure = answer?.error ?? (Array.isArray(answer?.predictions) ? undefined : answer?.predictions?.error);
+            this.setModelState({ inferenceResult: answer, inferenceError: failure ? String(failure) : undefined });
+        } catch (err) {
+            this.setModelState({ inferenceResult: undefined, inferenceError: describeApiError(err, 'The prediction failed.') });
+        } finally {
+            this.setModelState({ inferring: false });
         }
-
-        return Object.fromEntries(
-            inputs.map((record: Record<string, any>) => [
-                record["name"] as string, 
-                record["type"] === "numerical" ? "number" : record["type"] === "binary" ? "checkbox" : "text"
-            ])
-        );
-    }
-
-    getEmptyInputSample(structure: Record<string, string>): Record<string, any> {
-        // Convert the object into an array of [key, type] pairs, map them to default values, 
-        // and convert back into an object.
-        return Object.fromEntries(
-            Object.entries(structure).map(([key, featureType]) => {
-                let defaultValue: any;
-
-                switch (featureType) {
-                    case "category":
-                    case "text":
-                        defaultValue = "";
-                        break;
-                    case "numerical":
-                        defaultValue = 0;
-                        break;
-                    case "binary":
-                        defaultValue = false;
-                        break;
-                    default:
-                        defaultValue = null; // Fallback for unknown types
-                        break;
-                }
-
-                return [key, defaultValue];
-            })
-        );
-    }
+    };
 }

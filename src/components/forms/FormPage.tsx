@@ -1,5 +1,6 @@
 import React, { useId } from 'react';
-import { Button, IconButton, Spinner, useStyles2 } from '@grafana/ui';
+import { Button, Spinner, useStyles2 } from '@grafana/ui';
+import { PageHeader } from 'components/PageHeader';
 import { getFormPageStyles } from './formPage.styles';
 
 /** State a form page reads from its scene. */
@@ -7,6 +8,8 @@ export interface FormPageState {
   /** 'create' or 'edit'. */
   mode: string;
   isLoading: boolean;
+  /** True while the save/create request is in flight: the form is locked and the buttons show progress. */
+  isSubmitting?: boolean;
 }
 
 /**
@@ -54,7 +57,10 @@ export function createFormPage<Model extends FormPageModel<any>>(options: FormPa
     const state = model.useState();
     const submitDisabled = isSubmitDisabled?.(state) ?? false;
     const isCreating = state.mode === 'create';
-    const saveLabel = isCreating ? `Create ${entityLabel}` : 'Save changes';
+    const isSubmitting = state.isSubmitting ?? false;
+    const idleSaveLabel = isCreating ? `Create ${entityLabel}` : 'Save changes';
+    const saveLabel = isSubmitting ? (isCreating ? `Creating ${entityLabel}…` : 'Saving changes…') : idleSaveLabel;
+    const saveIcon = isSubmitting ? 'spinner' : 'check';
 
     if (state.isLoading) {
       return (
@@ -65,7 +71,7 @@ export function createFormPage<Model extends FormPageModel<any>>(options: FormPa
     }
 
     const cancelButton = showCancel && (
-      <Button variant="secondary" fill="outline" onClick={model.handleBackToList}>
+      <Button variant="secondary" fill="outline" disabled={isSubmitting} onClick={model.handleBackToList}>
         Cancel
       </Button>
     );
@@ -73,33 +79,41 @@ export function createFormPage<Model extends FormPageModel<any>>(options: FormPa
     return (
       <div className={styles.container}>
         <div className={styles.page} style={{ maxWidth }}>
-          <header className={styles.header}>
-            <IconButton name="arrow-left" size="xl" aria-label="Back" tooltip="Back" onClick={model.handleBackToList} />
-            <div className={styles.titleBlock}>
-              <h1 className={styles.title}>{isCreating ? `New ${entityLabel}` : `Edit ${entityLabel}`}</h1>
-              {subtitle && <p className={styles.subtitle}>{subtitle}</p>}
-            </div>
-            <div className={styles.headerActions}>
-              {cancelButton}
-              <Button type="submit" form={formId} icon="check" disabled={submitDisabled}>
-                {saveLabel}
-              </Button>
-            </div>
-          </header>
+          <PageHeader
+            title={isCreating ? `New ${entityLabel}` : `Edit ${entityLabel}`}
+            subtitle={subtitle}
+            onBack={model.handleBackToList}
+            backDisabled={isSubmitting}
+            actions={
+              <>
+                {cancelButton}
+                <Button type="submit" form={formId} icon={saveIcon} disabled={submitDisabled || isSubmitting}>
+                  {saveLabel}
+                </Button>
+              </>
+            }
+          />
 
           <div className={framed ? styles.formContainer : styles.plainFormContainer}>
             <form
               id={formId}
               className={styles.formGroup}
+              aria-busy={isSubmitting}
               onSubmit={(e) => {
                 e.preventDefault();
+                if (isSubmitting) {
+                  return;
+                }
                 model.handleSaveClick();
               }}
             >
-              {renderForm(model)}
+              {/* A disabled fieldset natively locks every input, select and button inside it */}
+              <fieldset className={styles.formFields} disabled={isSubmitting}>
+                {renderForm(model)}
+              </fieldset>
               <div className={styles.buttonMenu}>
                 {cancelButton}
-                <Button type="submit" icon="check" disabled={submitDisabled}>
+                <Button type="submit" icon={saveIcon} disabled={submitDisabled || isSubmitting}>
                   {saveLabel}
                 </Button>
               </div>

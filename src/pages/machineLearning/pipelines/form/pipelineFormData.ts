@@ -25,7 +25,7 @@ export function useDeployedModelOptions() {
   useEffect(() => {
     let isMounted = true;
     bentloyService
-      .getModels()
+      .getAllModels()
       .then((models) => {
         // Only deployed models: the backend rejects pipelines whose model Bentloy does not serve
         const deployedModels = models.deployed?.items ?? [];

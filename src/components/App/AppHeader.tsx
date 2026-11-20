@@ -12,6 +12,8 @@ interface NavItem {
   path: string;
   label: string;
   children?: NavItem[];
+  /** Listed under the previous item as part of it (e.g. models under inference pipelines). */
+  isSubsection?: boolean;
 }
 
 interface AppHeaderProps {
@@ -34,7 +36,7 @@ export const AppHeader = ({ basePath }: AppHeaderProps) => {
     ...NAV_GROUPS.map((group) => ({
       path: `${basePath}/${group.route}`,
       label: group.label,
-      children: group.sections.map(({ route, label }) => ({ path: `${basePath}/${route}`, label })),
+      children: group.sections.map(({ route, label, parentRoute }) => ({ path: `${basePath}/${route}`, label, isSubsection: Boolean(parentRoute) })),
     })),
   ];
 
@@ -80,6 +82,9 @@ export const AppHeader = ({ basePath }: AppHeaderProps) => {
                 key={child.path}
                 label={child.label}
                 url={child.path}
+                // A sub-section hangs from the section above it
+                icon={child.isSubsection ? 'corner-down-right-alt' : undefined}
+                className={child.isSubsection ? styles.subsectionMenuItem : undefined}
                 active={isPathActive(child.path)}
                 onClick={(e) => handleNavigation(e, child.path)}
               />
@@ -113,7 +118,7 @@ export const AppHeader = ({ basePath }: AppHeaderProps) => {
       <span className={`${styles.mobileGroupLabel} ${isPathActive(item.path) ? styles.activeLink : ''}`}>
         {item.label}
       </span>
-      {children.map((child) => renderLink(child, styles.mobileGroupChild))}
+      {children.map((child) => renderLink(child, child.isSubsection ? styles.mobileGroupSubsection : styles.mobileGroupChild))}
     </div>
   );
 

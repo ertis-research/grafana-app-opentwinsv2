@@ -1,0 +1,257 @@
+import React, { useState } from 'react';
+import { cx } from '@emotion/css';
+import { Badge, Button, ConfirmModal, Field, Icon, IconButton, Input, LoadingPlaceholder, Modal, useStyles2 } from '@grafana/ui';
+import { bentloyService, type DeployedModel, type DeployingOp } from 'services/bentloyService';
+import { describeApiError } from 'services/baseClient';
+import type { MachineLearningListScene, MachineLearningListSceneState } from './MachineLearningListScene';
+import { DEPLOY_STEPS, FAILED_OPERATION_STATES, isOperationInProgress, operationStep, summarizeDeployError } from './modelLifecycle';
+import { versionNumber } from './ModelOverview';
+import { getModelViewStyles } from './modelView.styles';
+
+/** Bentloy turns the deployment name into a Kubernetes service name: lowercase letters, digits and hyphens. */
+const DEPLOYMENT_NAME_PATTERN = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/;
+
+const formatTime = (iso?: string) => (iso ? new Date(iso).toLocaleString() : '');
+
+/**
+ * Why an operation failed, and its full log on demand. Bentloy reports a short reason in `error`; the log
+ * (e.g. that of the image build) is fetched only when asked for, since it is long.
+ */
+const DeployError = ({ operation }: { operation: DeployingOp }) => {
+  const styles = useStyles2(getModelViewStyles);
+  const [isLogOpen, setLogOpen] = useState(false);
+  const [log, setLog] = useState<{ loading: boolean; text?: string | null; error?: string }>({ loading: false });
+  const hasLog = FAILED_OPERATION_STATES.includes(operation.status.toLowerCase());
+
+  const toggleLog = async () => {
+    const opening = !isLogOpen;
+    setLogOpen(opening);
+    if (!opening || log.text !== undefined || log.loading) {
+      return;
+    }
+    setLog({ loading: true });
+    try {
+      setLog({ loading: false, text: await bentloyService.getOperationLog(operation.id) });
+    } catch (err) {
+      setLog({ loading: false, error: describeApiError(err, 'Could not load the log.') });
+    }
+  };
+
+  return (
+    <div className={styles.deployError}>
+      {/* Older gateways sent the whole log as the error: still show only its reason */}
+      {operation.error && <span className={styles.note}>{summarizeDeployError(operation.error)}</span>}
+      {hasLog && (
+        <>
+          <Button variant="secondary" fill="text" size="sm" icon={isLogOpen ? 'angle-up' : 'angle-down'} onClick={toggleLog}>
+            {isLogOpen ? 'Hide full log' : 'Show full log'}
+          </Button>
+          {isLogOpen && log.loading && <LoadingPlaceholder text="Loading the log..." />}
+          {isLogOpen && log.error && <span className={styles.note}>{log.error}</span>}
+          {isLogOpen && !log.loading && !log.error && <pre className={styles.log}>{log.text || 'Bentloy has no log for this operation.'}</pre>}
+        </>
+      )}
+    </div>
+  );
+};
+
+/**
+ * Steps of a Bentloy deployment, with the current one highlighted. Not shown for failed operations:
+ * Bentloy does not say at which step they failed, so only their error is shown.
+ */
+const DeploySteps = ({ operation }: { operation: DeployingOp }) => {
+  const styles = useStyles2(getModelViewStyles);
+  const status = operation.status.toLowerCase();
+  const currentIndex = DEPLOY_STEPS.indexOf(status as (typeof DEPLOY_STEPS)[number]);
+  if (currentIndex < 0) {
+    return null;
+  }
+  return (
+    <div className={styles.steps}>
+      {DEPLOY_STEPS.map((step, index) => {
+        const done = currentIndex > index || status === 'ready';
+        const current = currentIndex === index && status !== 'ready';
+        return (
+          <React.Fragment key={step}>
+            {index > 0 && <span className={cx(styles.stepLine, done && styles.stepLineDone)} />}
+            <span className={cx(styles.step, done && styles.stepDone, current && styles.stepCurrent)}>
+              <span className={styles.stepDot}>{done && <Icon name="check" size="xs" />}</span>
+              {step}
+            </span>
+          </React.Fragment>
+        );
+      })}
+    </div>
+  );
+};
+
+/**
+ * Deployments of the model: deploy the selected version, follow the deployments in progress, and use or
+ * delete the active ones.
+ */
+export const DeploymentsTab = ({ scene, deployments, operations }: { scene: MachineLearningListScene; deployments: DeployedModel[]; operations: DeployingOp[] }) => {
+  const styles = useStyles2(getModelViewStyles);
+  const state = scene.useState() as unknown as MachineLearningListSceneState;
+  const { selected, runs, selectedRunId, deploymentsError, deploying, isOperationsOpen } = state;
+  const [deployName, setDeployName] = useState('');
+  const [deploymentToDelete, setDeploymentToDelete] = useState<string>();
+  const version = versionNumber(runs, selectedRunId);
+  const selectedRun = runs.find((run) => run.id === selectedRunId);
+  const canDeploy = selectedRun?.status.toUpperCase() === 'FINISHED';
+  const nameIsValid = DEPLOYMENT_NAME_PATTERN.test(deployName);
+  const inProgress = operations.filter(isOperationInProgress);
+  const failedOperations = operations.filter((operation) => operation.status.toLowerCase() === 'failed');
+
+  const deploy = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (nameIsValid && (await scene.deployModel(deployName))) {
+      setDeployName('');
+    }
+  };
+
+  return (
+    <>
+      {deploymentsError && <div className={styles.emptyState}>The deployments are unavailable: {deploymentsError}</div>}
+
+      <section className={styles.card}>
+        <h4 className={styles.cardTitle}>Deploy version {version ?? '–'}</h4>
+        <p className={styles.cardHint}>
+          {canDeploy
+            ? `Builds an image of version ${version} of ${selected} and starts a service that answers predictions. A model can have several deployments, for instance of different versions. Choose the version at the top.`
+            : 'Only a trained version can be deployed. Choose one at the top, or wait until the training finishes.'}
+        </p>
+        <form onSubmit={deploy} className={styles.row}>
+          <Field
+            noMargin
+            className={styles.grow}
+            label="Deployment name"
+            invalid={deployName !== '' && !nameIsValid}
+            error={deployName !== '' && !nameIsValid ? 'Lowercase letters, digits and hyphens, starting and ending with a letter or digit.' : undefined}
+          >
+            <Input value={deployName} placeholder="e.g. pump-overheating-v2" onChange={(e) => setDeployName(e.currentTarget.value)} />
+          </Field>
+          <Button type="submit" icon={deploying ? 'spinner' : 'rocket'} disabled={!canDeploy || !nameIsValid || deploying} style={{ alignSelf: 'flex-end' }}>
+            Deploy version {version ?? ''}
+          </Button>
+        </form>
+      </section>
+
+      {(inProgress.length > 0 || failedOperations.length > 0) && (
+        <section className={styles.card}>
+          <h4 className={styles.cardTitle}>{failedOperations.length === 0 ? 'In progress' : inProgress.length === 0 ? 'Failed' : 'In progress and failed'}</h4>
+          {[...inProgress, ...failedOperations].map((operation) => (
+            <div key={operation.id} className={styles.card}>
+              <div className={styles.cardHeader}>
+                <span className={styles.mono}>{operation.deployedName}</span>
+                {operation.runId && <Badge color="blue" text={`Version ${versionNumber(runs, operation.runId)}`} />}
+                <span className={styles.muted}>{operationStep(operation.status)}</span>
+                <span className={cx(styles.muted)} style={{ marginLeft: 'auto' }}>
+                  {formatTime(operation.updatedAt)}
+                </span>
+              </div>
+              <DeploySteps operation={operation} />
+              <DeployError operation={operation} />
+            </div>
+          ))}
+        </section>
+      )}
+
+      <section className={styles.card}>
+        <div className={styles.cardHeader}>
+          <h4 className={styles.cardTitle}>Active deployments</h4>
+          <Button variant="secondary" fill="text" size="sm" icon="list-ul" style={{ marginLeft: 'auto' }} onClick={scene.openOperations}>
+            See all operations
+          </Button>
+        </div>
+        {deployments.length === 0 && (
+          <div className={styles.emptyState}>
+            No version of this model is deployed. Deployments made before Bentloy recorded their model are only listed in all operations.
+          </div>
+        )}
+        {deployments.map((deployment) => (
+          <div key={deployment.id} className={styles.card}>
+            <div className={styles.cardHeader}>
+              <span className={styles.mono}>{deployment.id}</span>
+              {deployment.runId && <Badge color="green" text={`Version ${versionNumber(runs, deployment.runId)}`} />}
+              <div className={styles.row} style={{ marginLeft: 'auto' }}>
+                <Button size="sm" icon="play" onClick={() => scene.tryDeployment(deployment.id)}>
+                  Try it
+                </Button>
+                <IconButton name="trash-alt" aria-label={`Delete ${deployment.id}`} tooltip="Delete deployment" onClick={() => setDeploymentToDelete(deployment.id)} />
+              </div>
+            </div>
+            <span className={cx(styles.muted, styles.mono)}>{deployment.predictEndpoint}</span>
+          </div>
+        ))}
+      </section>
+
+      <ConfirmModal
+        isOpen={deploymentToDelete !== undefined}
+        title="Delete deployment"
+        body={`${deploymentToDelete} stops serving predictions, and inference pipelines that use it will fail.`}
+        confirmText="Delete deployment"
+        onConfirm={() => {
+          const id = deploymentToDelete;
+          setDeploymentToDelete(undefined);
+          if (id) {
+            scene.deleteDeployment(id);
+          }
+        }}
+        onDismiss={() => setDeploymentToDelete(undefined)}
+      />
+
+      {isOperationsOpen && <OperationsModal scene={scene} />}
+    </>
+  );
+};
+
+/** Every Bentloy operation, of all models, to follow or clean them up. */
+const OperationsModal = ({ scene }: { scene: MachineLearningListScene }) => {
+  const styles = useStyles2(getModelViewStyles);
+  const { allOperations: operations, allDeployments: models } = scene.useState() as unknown as MachineLearningListSceneState;
+  // Without the model they serve, these deployments are not shown in any model: only here
+  const unassigned = models.filter((model) => !model.experimentName && !model.runId).length;
+  return (
+    <Modal title="All deploy operations" isOpen onDismiss={scene.closeOperations}>
+      <div className={styles.row} style={{ marginBottom: 16 }}>
+        <span className={styles.muted}>
+          {models.length} deployed {models.length === 1 ? 'model' : 'models'} in Bentloy
+          {unassigned > 0 && `, ${unassigned} of them made before Bentloy recorded their model`}. Operations are kept until Bentloy restarts.
+        </span>
+        <Button variant="secondary" size="sm" icon="sync" style={{ marginLeft: 'auto' }} onClick={scene.loadAndUpdateOperations}>
+          Reload
+        </Button>
+      </div>
+      {operations.length === 0 && <div className={styles.emptyState}>There are no deploy operations.</div>}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {operations.map((operation) => (
+          <div key={operation.id} className={styles.card}>
+            <div className={styles.cardHeader}>
+              <span className={styles.mono}>{operation.deployedName}</span>
+              <span className={styles.muted}>{operation.modelName}</span>
+              <Badge
+                text={operationStep(operation.status)}
+                color={operation.status === 'ready' ? 'green' : operation.status.includes('fail') ? 'red' : 'blue'}
+              />
+              <IconButton
+                style={{ marginLeft: 'auto' }}
+                name="trash-alt"
+                aria-label={`Delete operation ${operation.deployedName}`}
+                tooltip="Delete the operation and its deployment"
+                onClick={() => scene.deleteOperation(operation.id)}
+              />
+            </div>
+            <span className={cx(styles.muted, styles.mono)}>{operation.imageRef}</span>
+            <span className={styles.muted}>Updated {formatTime(operation.updatedAt)}</span>
+            <DeployError operation={operation} />
+          </div>
+        ))}
+      </div>
+      <Modal.ButtonRow>
+        <Button variant="secondary" fill="outline" onClick={scene.closeOperations}>
+          Close
+        </Button>
+      </Modal.ButtonRow>
+    </Modal>
+  );
+};

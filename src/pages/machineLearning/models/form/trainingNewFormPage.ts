@@ -16,8 +16,8 @@ function getScene(): EmbeddedScene {
 /** Training of a new Machine Learning model, reached from the "New" button of the models view. */
 export const trainingNewFormPage = new SceneAppPage({
   title: 'New model',
-  url: prefixRoute(`${ROUTES.InferenceModels}/new`),
-  routePath: `${ROUTES.InferenceModels}/new`,
+  url: prefixRoute(`${ROUTES.Models}/new`),
+  routePath: `${ROUTES.Models}/new`,
   getScene,
   layout: PageLayoutType.Canvas,
 });

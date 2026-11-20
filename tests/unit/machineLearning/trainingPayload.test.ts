@@ -25,7 +25,6 @@ const loadedFields = (): TrainingFormFields => {
   }));
   return {
     ...emptyTrainingFields(),
-    experimentName: 'plant overheating',
     modelName: 'overheating-detector',
     file: new File([csv], 'telemetry.csv', { type: 'text/csv' }),
     dataset,

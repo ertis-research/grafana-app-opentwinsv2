@@ -79,6 +79,13 @@
     },
     {
       "type": "page",
+      "name": "Models",
+      "path": "/a/ertis-opentwinsv2-app/resources/models",
+      "addToNav": true,
+      "defaultNav": false
+    },
+    {
+      "type": "page",
       "name": "Ontologies",
       "path": "/a/ertis-opentwinsv2-app/semantics/ontologies",
       "addToNav": true,

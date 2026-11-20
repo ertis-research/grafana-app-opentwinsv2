@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { mlService } from 'services/mlServices';
 import { css, cx } from '@emotion/css';
 import { GrafanaTheme2 } from '@grafana/data';
 import { Alert, Field, InlineSwitch, Input, useStyles2 } from '@grafana/ui';
@@ -35,6 +36,36 @@ const nameFromFile = (fileName: string) =>
     .replace(/\.[^.]+$/, '')
     .replace(/[^A-Za-z0-9._-]+/g, '-')
     .replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, '');
+
+/** Waits for the user to stop typing before asking dflow whether a model name is taken. */
+const NAME_CHECK_DELAY_MS = 400;
+
+/**
+ * Name of an existing model with the given name, or undefined. Training with that name adds a version
+ * to it instead of creating a model, which the form tells the user.
+ */
+function useExistingModel(modelName: string): string | undefined {
+  const [existing, setExisting] = useState<{ name: string; exists: boolean }>();
+  useEffect(() => {
+    if (!modelName) {
+      return;
+    }
+    let isCurrent = true;
+    const timeout = setTimeout(() => {
+      mlService
+        .getExperiment(modelName, false)
+        .then(() => isCurrent && setExisting({ name: modelName, exists: true }))
+        // dflow answers 404 for an unknown name; any other failure is not worth a warning here
+        .catch(() => isCurrent && setExisting({ name: modelName, exists: false }));
+    }, NAME_CHECK_DELAY_MS);
+    return () => {
+      isCurrent = false;
+      clearTimeout(timeout);
+    };
+  }, [modelName]);
+  // Only the answer for the name currently written counts
+  return existing?.exists && existing.name === modelName ? modelName : undefined;
+}
 
 /**
  * Training form for users who do not know Ludwig: upload a CSV, say what to predict and from which
@@ -74,13 +105,13 @@ export const TrainingFormTab = ({ model }: { model: ThingFormScene }) => {
         file,
         dataset,
         columns: columnsFromDataset(dataset),
-        experimentName: previous.experimentName || suggestedName,
         modelName: previous.modelName || suggestedName,
       };
     });
   const clearDataset = () => update({ file: null, dataset: null, columns: [] });
 
   const jsonIssue = inputMode === 'json' ? trainingJsonIssue(fields, jsonString) : null;
+  const existingModel = useExistingModel(fields.modelName.trim());
 
   const selectPreset = (preset: Exclude<TrainingPreset, 'custom'>) =>
     update({ preset, epochs: String(TRAINING_PRESETS[preset].epochs), earlyStop: String(TRAINING_PRESETS[preset].earlyStop) });
@@ -88,13 +119,20 @@ export const TrainingFormTab = ({ model }: { model: ThingFormScene }) => {
   const updateTraining = (changes: Partial<TrainingFormFields>) => update({ ...changes, preset: 'custom' });
 
   const generalSection = (
-    <FormSection step={1} title="General" description="Names that identify the training and the resulting model.">
-      <Field noMargin label="Experiment" required description="Groups this training with later ones on the same problem, to compare them.">
-        <Input value={fields.experimentName} placeholder="e.g. plant overheating" onChange={(e) => update({ experimentName: e.currentTarget.value })} />
-      </Field>
-      <Field noMargin label="Model name" required description="Name of the trained model, used when deploying it. Letters, digits, dots, hyphens and underscores.">
+    <FormSection step={1} title="General" description="The model this training creates, or a new version of an existing model.">
+      <Field
+        noMargin
+        label="Model name"
+        required
+        description="Letters, digits, dots, hyphens and underscores. Using the name of an existing model trains a new version of it."
+      >
         <Input value={fields.modelName} placeholder="e.g. overheating-detector" onChange={(e) => update({ modelName: e.currentTarget.value })} />
       </Field>
+      {existingModel && (
+        <p className={styles.existingModel}>
+          There is already a model called <strong>{existingModel}</strong>: this training adds a new version of it.
+        </p>
+      )}
     </FormSection>
   );
 
@@ -193,6 +231,10 @@ const getTrainingFormStyles = (theme: GrafanaTheme2) => ({
     display: flex;
     flex-direction: column;
     gap: ${theme.spacing(2)};
+  `,
+  existingModel: css`
+    margin: 0;
+    color: ${theme.colors.info.text};
   `,
   presets: css`
     display: grid;

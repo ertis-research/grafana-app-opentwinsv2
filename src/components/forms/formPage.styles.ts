@@ -15,36 +15,6 @@ export const getFormPageStyles = (theme: GrafanaTheme2) => ({
     width: 100%;
     margin: 0 auto;
   `,
-  header: css`
-    display: flex;
-    align-items: flex-start;
-    gap: ${theme.spacing(1.5)};
-    flex-wrap: wrap;
-  `,
-  titleBlock: css`
-    display: flex;
-    flex-direction: column;
-    gap: ${theme.spacing(0.5)};
-    flex: 1 1 280px;
-    min-width: 0;
-  `,
-  title: css`
-    margin: 0;
-    font-size: ${theme.typography.h3.fontSize};
-    font-weight: ${theme.typography.fontWeightMedium};
-    line-height: ${theme.typography.h3.lineHeight};
-    letter-spacing: -0.01em;
-  `,
-  subtitle: css`
-    margin: 0;
-    color: ${theme.colors.text.secondary};
-  `,
-  headerActions: css`
-    display: flex;
-    gap: ${theme.spacing(1)};
-    align-items: center;
-    margin-left: auto;
-  `,
   formContainer: css`
     width: 100%;
     background: ${theme.colors.background.secondary};
@@ -65,6 +35,13 @@ export const getFormPageStyles = (theme: GrafanaTheme2) => ({
     display: flex;
     flex-direction: column;
     gap: 6px;
+  `,
+  // Resets the browser look of <fieldset>, used only to disable the form while it is submitted
+  formFields: css`
+    border: 0;
+    padding: 0;
+    margin: 0;
+    min-width: 0;
   `,
   buttonMenu: css`
     display: flex;

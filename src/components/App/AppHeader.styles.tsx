@@ -96,6 +96,12 @@ export const getAppHeaderStyles = (theme: GrafanaTheme2) => ({
   mobileGroupChild: css`
     padding-left: ${theme.spacing(2)};
   `,
+  mobileGroupSubsection: css`
+    padding-left: ${theme.spacing(4)};
+  `,
+  subsectionMenuItem: css`
+    padding-left: ${theme.spacing(3)};
+  `,
   activeLink: css`
     color: ${theme.colors.primary.text};
     border-bottom-color: ${theme.colors.primary.main};

@@ -1,0 +1,166 @@
+import type { Run } from 'services/mlServices';
+
+/*
+ * Reads what Ludwig logs in MLflow for every training (version), and what Bentloy answers when a deployed
+ * model predicts. Ludwig logs nested settings as Python literals (single quotes, True/False/None), so they
+ * are converted to JSON first; anything that cannot be read is shown raw instead of failing.
+ */
+
+export interface RunFeature {
+  name: string;
+  /** Ludwig feature type, e.g. number, binary, category. */
+  type: string;
+}
+
+type JsonObject = Record<string, unknown>;
+
+const isObject = (value: unknown): value is JsonObject => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** Value of a param logged by Ludwig: JSON, a Python literal, or the text itself when it is neither. */
+export function parseLoggedValue(value: unknown): unknown {
+  if (typeof value !== 'string') {
+    return value;
+  }
+  const text = value.trim();
+  try {
+    return JSON.parse(text);
+  } catch {
+    // A Python literal: swap the quotes and the Python constants outside the strings
+    const asJson = text
+      .replace(/'/g, '"')
+      .replace(/\bTrue\b/g, 'true')
+      .replace(/\bFalse\b/g, 'false')
+      .replace(/\bNone\b/g, 'null');
+    try {
+      return JSON.parse(asJson);
+    } catch {
+      return value;
+    }
+  }
+}
+
+/** Ludwig renamed "numerical" to "number"; the rest of the UI uses the new names. */
+const normalizeFeatureType = (type: unknown) => (type === 'numerical' ? 'number' : String(type ?? 'unknown'));
+
+function featuresParam(run: Run, key: string): RunFeature[] {
+  const parsed = parseLoggedValue(run.params?.[key]);
+  if (!Array.isArray(parsed)) {
+    return [];
+  }
+  return parsed.filter(isObject).filter((feature) => typeof feature.name === 'string').map((feature) => ({
+    name: feature.name as string,
+    type: normalizeFeatureType(feature.type),
+  }));
+}
+
+/** Columns the version learns from and the ones it predicts. */
+export const runFeatures = (run: Run) => ({
+  inputs: featuresParam(run, 'input_features'),
+  outputs: featuresParam(run, 'output_features'),
+});
+
+const TRAINING_SETTINGS: Array<{ key: string; label: string }> = [
+  { key: 'epochs', label: 'Epochs' },
+  { key: 'early_stop', label: 'Early stopping' },
+  { key: 'batch_size', label: 'Batch size' },
+  { key: 'learning_rate', label: 'Learning rate' },
+];
+
+/**
+ * How the version was trained. Ludwig logs the trainer either as one `trainer` param holding a dict or
+ * as separate `trainer.<setting>` params, depending on its version; both are read.
+ */
+export function trainingSettings(run: Run): Array<{ label: string; value: string }> {
+  const trainer = parseLoggedValue(run.params?.trainer);
+  const fromDict = isObject(trainer) ? trainer : {};
+  return TRAINING_SETTINGS.flatMap(({ key, label }) => {
+    const value = fromDict[key] ?? run.params?.[`trainer.${key}`];
+    return value === undefined || value === null || value === '' ? [] : [{ label, value: String(value) }];
+  });
+}
+
+const SPLITS = [
+  { split: 'Training', prefixes: ['train', 'training'] },
+  { split: 'Validation', prefixes: ['validation', 'val'] },
+  { split: 'Test', prefixes: ['test'] },
+];
+
+export interface MetricGroup {
+  split: string;
+  metrics: Array<{ name: string; value: number }>;
+}
+
+/**
+ * Metrics grouped by the data they were measured on (training, validation, test), recognised by the
+ * first part of their name (e.g. `validation_metrics.overheating.accuracy`); the rest go to "Other".
+ */
+export function groupMetrics(metrics: Record<string, number> | undefined): MetricGroup[] {
+  const groups = new Map<string, MetricGroup['metrics']>();
+  for (const [key, value] of Object.entries(metrics ?? {})) {
+    const [first, ...rest] = key.split(/[./]/);
+    const firstWord = first.toLowerCase().split('_')[0];
+    const match = SPLITS.find(({ prefixes }) => prefixes.includes(firstWord));
+    const split = match?.split ?? 'Other';
+    const name = match ? rest.join(' · ') || first : key;
+    groups.set(split, [...(groups.get(split) ?? []), { name, value }]);
+  }
+  return [...SPLITS.map(({ split }) => split), 'Other']
+    .filter((split) => groups.has(split))
+    .map((split) => ({ split, metrics: groups.get(split)!.sort((a, b) => a.name.localeCompare(b.name)) }));
+}
+
+/** Rounded for display: up to 4 significant decimals, integers as they are. */
+export const formatMetric = (value: number) => (Number.isInteger(value) ? String(value) : String(Number(value.toPrecision(4))));
+
+export interface PredictedOutput {
+  output: string;
+  value: unknown;
+  /** Confidence of the predicted value, from 0 to 1, for classifications. */
+  confidence?: number;
+}
+
+const PREDICTIONS_SUFFIX = '_predictions';
+
+/** Rows with Ludwig outputs anywhere in a Bentloy answer (one prediction, a batch, or wrapped in `predictions`). */
+function predictionRecords(answer: unknown): JsonObject[] {
+  if (Array.isArray(answer)) {
+    return answer.flatMap(predictionRecords);
+  }
+  if (!isObject(answer)) {
+    return [];
+  }
+  if (Object.keys(answer).some((key) => key.endsWith(PREDICTIONS_SUFFIX))) {
+    return [answer];
+  }
+  return Object.values(answer).flatMap(predictionRecords);
+}
+
+/** Confidence of the predicted value: `<output>_probability`, or the highest of its class probabilities. */
+function confidenceOf(record: JsonObject, output: string): number | undefined {
+  const probability = record[`${output}_probability`];
+  if (typeof probability === 'number') {
+    return probability;
+  }
+  const probabilities = record[`${output}_probabilities`];
+  const values = Array.isArray(probabilities)
+    ? probabilities
+    : isObject(probabilities)
+      ? Object.values(probabilities)
+      : Object.entries(record)
+          .filter(([key]) => key.startsWith(`${output}_probabilities_`))
+          .map(([, value]) => value);
+  const numbers = values.filter((value): value is number => typeof value === 'number');
+  return numbers.length > 0 ? Math.max(...numbers) : undefined;
+}
+
+/** Predicted value (and confidence, when there is one) of every output, for every row sent. */
+export function parsePrediction(answer: unknown): PredictedOutput[][] {
+  return predictionRecords(answer).map((record) =>
+    Object.keys(record)
+      .filter((key) => key.endsWith(PREDICTIONS_SUFFIX))
+      .map((key) => {
+        const output = key.slice(0, -PREDICTIONS_SUFFIX.length);
+        return { output, value: record[key], confidence: confidenceOf(record, output) };
+      })
+  );
+}

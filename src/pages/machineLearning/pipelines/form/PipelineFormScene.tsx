@@ -24,14 +24,12 @@ export class PipelineFormScene extends ThingFormScene {
     renderForm: (model) => <PipelineFormTab model={model} />,
   });
 
-  private isSubmitting = false;
-
   public constructor() {
     super(SceneMode.Create);
   }
 
   public override handleSaveClick = async () => {
-    if (this.isSubmitting) {
+    if (this.state.isSubmitting) {
       return;
     }
     let payload: AutomationCreate;
@@ -42,15 +40,14 @@ export class PipelineFormScene extends ThingFormScene {
       return;
     }
 
-    this.isSubmitting = true;
-    this.setState({ error: null });
+    this.setState({ isSubmitting: true, error: null });
     try {
       const createdPipeline = await inferencePipelinesService.createAutomation(payload);
       locationService.push(mlUrls.pipelineDetails(createdPipeline.id));
     } catch (error) {
       this.setState({ error: describeApiError(error, 'Could not create the pipeline.') });
     } finally {
-      this.isSubmitting = false;
+      this.setState({ isSubmitting: false });
     }
   };
 }

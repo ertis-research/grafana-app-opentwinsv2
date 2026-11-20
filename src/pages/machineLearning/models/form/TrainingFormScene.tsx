@@ -1,5 +1,6 @@
 import React from 'react';
-import { locationService } from '@grafana/runtime';
+import { AppEvents } from '@grafana/data';
+import { getAppEvents, locationService } from '@grafana/runtime';
 import { createFormPage, FormInputMode } from 'components/forms';
 import { SceneMode, ThingFormScene, ThingFormSceneState } from 'pages/things/form/ThingFormScene';
 import { describeApiError } from 'services/baseClient';
@@ -40,8 +41,6 @@ export class TrainingFormScene extends ThingFormScene {
     renderForm: (model) => <TrainingFormTab model={model} />,
   });
 
-  private isSubmitting = false;
-
   public constructor() {
     super(SceneMode.Create);
   }
@@ -52,7 +51,7 @@ export class TrainingFormScene extends ThingFormScene {
       this.setState({ error: issue });
       return;
     }
-    if (this.isSubmitting) {
+    if (this.state.isSubmitting) {
       return;
     }
     const { inputMode, fields } = this.state.jsonForm as TrainingFormDraft;
@@ -63,19 +62,23 @@ export class TrainingFormScene extends ThingFormScene {
     request.append('config_json', JSON.stringify(config));
     // dflow only stores the model type; the Ludwig configuration decides the training
     request.append('model_type', typeof config.model_type === 'string' ? config.model_type : 'ecd');
-    request.append('experiment_name', fields.experimentName.trim());
+    // One model is one experiment: a known name adds a new version (run) to that model
+    request.append('experiment_name', fields.modelName.trim());
     request.append('model_name', fields.modelName.trim());
     request.append('dependencies', '[]');
 
-    this.isSubmitting = true;
-    this.setState({ error: null });
+    this.setState({ isSubmitting: true, error: null });
     try {
       await mlService.createExperiment(request);
-      locationService.push(prefixRoute(ROUTES.InferenceModels));
+      getAppEvents().publish({
+        type: AppEvents.alertSuccess.name,
+        payload: ['Training started', `${fields.modelName.trim()} is training. Its progress is shown in Models.`],
+      });
+      locationService.push(prefixRoute(ROUTES.Models));
     } catch (error) {
       this.setState({ error: describeApiError(error, 'Could not start the training.') });
     } finally {
-      this.isSubmitting = false;
+      this.setState({ isSubmitting: false });
     }
   };
 }

@@ -30,7 +30,7 @@ export const mlUrls = {
   pipelinesList: () => prefixRoute(ROUTES.Inference),
   newPipeline: () => prefixRoute(`${ROUTES.InferencePipelines}/new`),
   pipelineDetails: (pipelineId: number) => prefixRoute(`${ROUTES.InferencePipelines}/${pipelineId}`),
-  models: () => prefixRoute(ROUTES.InferenceModels),
+  models: () => prefixRoute(ROUTES.Models),
 };
 
 /**

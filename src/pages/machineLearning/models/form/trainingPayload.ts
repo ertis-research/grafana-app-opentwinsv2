@@ -7,6 +7,10 @@
  * configuration decides everything; the form builds it from the columns of the CSV so the user only
  * has to say what to predict and from what.
  *
+ * One model is one MLflow experiment, so users never deal with MLflow terms: the model name is sent
+ * as both the experiment and the registered model name, and every training of the same name becomes a
+ * new version (run) of that model.
+ *
  * Once deployed, the model receives a table whose columns are the input feature names: those names are
  * the "model inputs" of inference pipelines, which send the Thing property values as they are.
  */
@@ -76,9 +80,7 @@ export const TRAINING_PRESETS: Record<Exclude<TrainingPreset, 'custom'>, Trainin
 };
 
 export interface TrainingFormFields {
-  /** MLflow experiment that groups the training runs. */
-  experimentName: string;
-  /** Name the trained model is registered with in MLflow. */
+  /** Name of the model: also its MLflow experiment, whose runs are its versions. */
   modelName: string;
   file: File | null;
   dataset: DatasetSummary | null;
@@ -96,7 +98,6 @@ export interface TrainingFormFields {
 }
 
 export const emptyTrainingFields = (): TrainingFormFields => ({
-  experimentName: '',
   modelName: '',
   file: null,
   dataset: null,
@@ -298,18 +299,13 @@ export function parseLudwigConfig(config: unknown, fields: TrainingFormFields): 
 
 // ---------------------------------------------------------------- Validation
 
-/** MLflow experiment names travel in dflow URLs, so they avoid "/", "?" and "#". */
-const EXPERIMENT_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9 ._-]*$/;
-/** Model names become MLflow registered models and Bentloy service names. */
+/**
+ * Model names become MLflow experiments (which travel in dflow URLs), MLflow registered models and
+ * Bentloy service names, so they keep to letters, digits, dots, hyphens and underscores.
+ */
 const MODEL_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 function namesIssue(fields: TrainingFormFields): string | null {
-  if (!fields.experimentName.trim()) {
-    return 'Write a name for the experiment.';
-  }
-  if (!EXPERIMENT_NAME_PATTERN.test(fields.experimentName.trim())) {
-    return 'The experiment name can only have letters, digits, spaces, dots, hyphens and underscores.';
-  }
   if (!fields.modelName.trim()) {
     return 'Write a name for the model.';
   }

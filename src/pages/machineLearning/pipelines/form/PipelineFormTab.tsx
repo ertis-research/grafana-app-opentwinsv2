@@ -113,7 +113,7 @@ export const PipelineFormTab = ({ model }: { model: ThingFormScene }) => {
           </div>
         </Field>
         {modelsError && <Alert severity="warning" title={modelsError} />}
-        <Field noMargin label="Deployed model" required description="Models are trained and deployed from Manage models.">
+        <Field noMargin label="Deployed model" required description="Models are trained and deployed in Resources › Models.">
           <Combobox
             options={modelOptions}
             value={selectedModel || null}

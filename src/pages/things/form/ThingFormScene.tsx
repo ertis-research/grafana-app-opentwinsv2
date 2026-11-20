@@ -16,6 +16,8 @@ export interface ThingFormSceneState extends SceneObjectState {
   jsonForm: Record<string, any>;
   error: string | null;
   isLoading: boolean;
+  /** True while the save/create request is in flight. */
+  isSubmitting?: boolean;
 }
 
 export enum SceneMode {
@@ -54,8 +56,6 @@ export class ThingFormScene extends SceneObjectBase<ThingFormSceneState> {
     isSubmitDisabled: (state) => thingSubmitIssue(state) !== null,
     renderForm: (model) => <ThingFormTab model={model} />,
   });
-
-  private isSubmittingThing = false;
 
   public constructor(mode: SceneMode, thingId?: string) {
     super({
@@ -117,21 +117,20 @@ export class ThingFormScene extends SceneObjectBase<ThingFormSceneState> {
       this.setState({ error: issue });
       return;
     }
-    if (this.isSubmittingThing) {
+    if (this.state.isSubmitting) {
       return;
     }
     const draft = this.state.jsonForm as ThingFormDraft;
     const thing: WoTThing = draft.inputMode === 'json' ? JSON.parse(this.state.jsonString) : buildThingDescription(draft.fields);
 
-    this.isSubmittingThing = true;
-    this.setState({ error: null });
+    this.setState({ isSubmitting: true, error: null });
     try {
       await thingService.postThing(thing);
       this.handleBackToList();
     } catch (error) {
       this.setState({ error: describeApiError(error, 'Could not create the Thing.') });
     } finally {
-      this.isSubmittingThing = false;
+      this.setState({ isSubmitting: false });
     }
   };
 }

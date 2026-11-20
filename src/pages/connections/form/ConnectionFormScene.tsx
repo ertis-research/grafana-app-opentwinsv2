@@ -38,8 +38,6 @@ export class ConnectionFormScene extends ThingFormScene {
     renderForm: (model) => <ConnectionFormTab model={model} />,
   });
 
-  private isSubmitting = false;
-
   public constructor(mode: SceneMode, thingId?: string) {
     super(mode, thingId);
   }
@@ -50,21 +48,20 @@ export class ConnectionFormScene extends ThingFormScene {
       this.setState({ error: issue });
       return;
     }
-    if (this.isSubmitting) {
+    if (this.state.isSubmitting) {
       return;
     }
     const draft = this.state.jsonForm as ConnectionFormDraft;
     const thing: WoTThing = draft.inputMode === 'json' ? JSON.parse(this.state.jsonString) : buildConnectionThing(draft.fields);
 
-    this.isSubmitting = true;
-    this.setState({ error: null });
+    this.setState({ isSubmitting: true, error: null });
     try {
       await connectionService.postConnection(thing);
       this.handleBackToList();
     } catch (error) {
       this.setState({ error: describeApiError(error, 'Could not create the connection.') });
     } finally {
-      this.isSubmitting = false;
+      this.setState({ isSubmitting: false });
     }
   };
 }

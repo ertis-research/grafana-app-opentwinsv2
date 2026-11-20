@@ -11,7 +11,8 @@ export enum ROUTES {
   /** Landing page of the inference resources: the inference pipelines list. */
   Inference = 'resources/inference',
   InferencePipelines = 'resources/inference/pipelines',
-  InferenceModels = 'resources/inference/models',
+  /** Machine Learning models, used by the inference pipelines. */
+  Models = 'resources/models',
   Semantics = 'semantics',
   Ontologies = 'semantics/ontologies',
   Validation = 'semantics/validation',
@@ -22,6 +23,8 @@ export enum ROUTES {
 export interface NavSection {
   route: ROUTES;
   label: string;
+  /** Section this one belongs to: it is listed right under it, marked as part of it. */
+  parentRoute?: ROUTES;
 }
 
 /**
@@ -36,6 +39,8 @@ export const NAV_GROUPS: ReadonlyArray<{ route: ROUTES; label: string; sections:
     sections: [
       { route: ROUTES.Connections, label: 'Connections' },
       { route: ROUTES.Inference, label: 'Inference Pipelines' },
+      // The models are what inference pipelines run, so they are listed as part of them
+      { route: ROUTES.Models, label: 'Models', parentRoute: ROUTES.Inference },
     ],
   },
   {
@@ -61,6 +66,7 @@ export const LEGACY_ROUTE_REDIRECTS: ReadonlyArray<{ from: string; to: ROUTES }>
   { from: 'ontologies', to: ROUTES.Ontologies },
   { from: 'connections', to: ROUTES.Connections },
   { from: 'machine-learning', to: ROUTES.Inference },
+  { from: 'resources/inference/models', to: ROUTES.Models },
 ];
 
 /**
@@ -71,7 +77,7 @@ export const BROWSER_SCROLL_ROUTES = [
   `${ROUTES.Things}/new`,
   `${ROUTES.Connections}/new`,
   `${ROUTES.InferencePipelines}/new`,
-  `${ROUTES.InferenceModels}/new`,
+  `${ROUTES.Models}/new`,
 ];
 
 export const DATASOURCE_REF = {
