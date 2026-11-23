@@ -1,17 +1,15 @@
 import React from 'react';
 import { useStyles2 } from '@grafana/ui';
 import { PreviewDocument } from 'components/forms';
-import type { Experiment, Run } from 'services/mlServices';
+import type { Run } from 'services/mlServices';
 import { FEATURE_TYPE_LABELS, FeatureType, TASK_DESCRIPTIONS } from '../form/trainingPayload';
-import { formatMetric, groupMetrics, parseLoggedValue, RunFeature, runFeatures, trainingSettings } from './ludwigRun';
+import { formatMetric, groupMetrics, RunFeature, runFeatures, trainingSettings } from './ludwigRun';
 import { getModelViewStyles } from './modelView.styles';
-import { isExperimentTrainingActive } from './modelLifecycle';
-import { TrainingLogsPanel } from './TrainingLogsPanel';
 
 const typeLabel = (type: string) => FEATURE_TYPE_LABELS[type as FeatureType] ?? type;
 
-/** Columns of a version, as chips "name · kind of data". */
-const FeatureChips = ({ features, emptyText }: { features: RunFeature[]; emptyText: string }) => {
+/** Columns of a version or of a training configuration, as chips "name · kind of data". */
+export const FeatureChips = ({ features, emptyText }: { features: RunFeature[]; emptyText: string }) => {
   const styles = useStyles2(getModelViewStyles);
   if (features.length === 0) {
     return <span className={styles.muted}>{emptyText}</span>;
@@ -28,49 +26,13 @@ const FeatureChips = ({ features, emptyText }: { features: RunFeature[]; emptyTe
   );
 };
 
-/** Features of a Ludwig configuration, e.g. the one a training was started with. */
-const configFeatures = (config: Record<string, any> | undefined, key: string): RunFeature[] => {
-  const features = parseLoggedValue(config?.[key]);
-  return Array.isArray(features)
-    ? features.filter((feature) => typeof feature?.name === 'string').map((feature) => ({ name: feature.name, type: String(feature.type) }))
-    : [];
-};
-
 /**
  * What the selected version learned and how: its inputs and outputs, the training settings and the
- * metrics, with everything MLflow logged available in raw form. Without versions yet, the configuration
- * the training was started with.
+ * metrics, with everything MLflow logged available in raw form. The training in progress is followed in
+ * the Training job tab.
  */
-export const VersionTab = ({ run, experiment }: { run?: Run; experiment?: Experiment }) => {
+export const VersionTab = ({ run }: { run: Run }) => {
   const styles = useStyles2(getModelViewStyles);
-
-  if (!run) {
-    const inputs = configFeatures(experiment?.config, 'input_features');
-    const outputs = configFeatures(experiment?.config, 'output_features');
-    return (
-      <>
-        <div className={styles.emptyState}>This model has no trained version yet. It appears here when its first training finishes.</div>
-        {experiment?.config && (
-          <section className={styles.card}>
-            <h4 className={styles.cardTitle}>Training in progress</h4>
-            {experiment.csvFilename && <p className={styles.cardHint}>Data: {experiment.csvFilename}</p>}
-            <div className={styles.grid2}>
-              <div>
-                <p className={styles.cardHint}>Learns from</p>
-                <FeatureChips features={inputs} emptyText="No inputs." />
-              </div>
-              <div>
-                <p className={styles.cardHint}>Predicts</p>
-                <FeatureChips features={outputs} emptyText="No outputs." />
-              </div>
-            </div>
-            <PreviewDocument title="Ludwig configuration" document={experiment.config} />
-            <TrainingLogsPanel key={experiment.experimentName} experimentName={experiment.experimentName} experimentStatus={experiment.status} reloadToken={experiment} />
-          </section>
-        )}
-      </>
-    );
-  }
 
   const { inputs, outputs } = runFeatures(run);
   const settings = trainingSettings(run);
@@ -78,14 +40,6 @@ export const VersionTab = ({ run, experiment }: { run?: Run; experiment?: Experi
 
   return (
     <>
-      {/* MLflow only registers a version when its training ends, so a new training has no run to show yet */}
-      {experiment && isExperimentTrainingActive(experiment.status) && (
-        <section className={styles.card}>
-          <h4 className={styles.cardTitle}>New training in progress</h4>
-          <p className={styles.cardHint}>The new version appears in the version selector when its training finishes.</p>
-          <TrainingLogsPanel key={experiment.experimentName} experimentName={experiment.experimentName} experimentStatus={experiment.status} reloadToken={experiment} />
-        </section>
-      )}
       <div className={styles.grid2}>
         <section className={styles.card}>
           <h4 className={styles.cardTitle}>Learns from</h4>

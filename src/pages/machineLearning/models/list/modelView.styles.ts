@@ -171,6 +171,9 @@ export const getModelViewStyles = (theme: GrafanaTheme2) => ({
     height: 100%;
     min-height: 0;
   `,
+  nothingToShow: css`
+    margin: ${theme.spacing(2)};
+  `,
   tabContent: css`
     flex: 1 1 0;
     min-height: 0;

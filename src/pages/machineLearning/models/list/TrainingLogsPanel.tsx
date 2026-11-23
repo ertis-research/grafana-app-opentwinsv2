@@ -3,7 +3,8 @@ import { cx } from '@emotion/css';
 import { ClipboardButton, useStyles2 } from '@grafana/ui';
 import { getFormLayoutStyles } from 'components/forms/formLayout.styles';
 import { describeApiError } from 'services/baseClient';
-import { mlService, TrainingLogs } from 'services/mlServices';
+import { mlService } from 'services/mlServices';
+import type { MachineLearningListScene, MachineLearningListSceneState } from './MachineLearningListScene';
 import { isExperimentTrainingActive, isTrainingActive, staleLogsNote, trainingStatusBadge } from './modelLifecycle';
 import { getModelViewStyles } from './modelView.styles';
 
@@ -13,6 +14,7 @@ const TAIL_LINES = 500;
 const STICK_TO_BOTTOM_TOLERANCE_PX = 24;
 
 interface TrainingLogsPanelProps {
+  scene: MachineLearningListScene;
   experimentName: string;
   /** dflow status of the experiment; a change to an active one (a new training) restarts the polling. */
   experimentStatus?: string;
@@ -24,27 +26,37 @@ const isNotFound = (err: unknown) => (err as { status?: number } | undefined)?.s
 
 /**
  * Live log of the training of a model, as a collapsible section like the Ludwig configuration. dflow returns
- * the last lines each time, so every response replaces the previous one. Once the training pod is gone (its
- * Job is removed a minute after it ends), the last logs received in this view stay on screen. Render it with
- * `key={experimentName}`: its state belongs to one experiment and is reset by remounting.
+ * the last lines each time, so every response replaces the previous one. Responses are stored in the scene,
+ * not here: dflow removes the training pod a minute after it ends, and the last logs received must survive
+ * this panel being unmounted (tab or branch changes). Render it with `key={experimentName}`: the polling
+ * state belongs to one experiment and is reset by remounting.
  */
-export const TrainingLogsPanel = ({ experimentName, experimentStatus, reloadToken }: TrainingLogsPanelProps) => {
+export const TrainingLogsPanel = ({ scene, experimentName, experimentStatus, reloadToken }: TrainingLogsPanelProps) => {
   const styles = useStyles2(getModelViewStyles);
   const documentStyles = useStyles2(getFormLayoutStyles);
-  const [response, setResponse] = useState<TrainingLogs | undefined>();
-  // Kept apart from the response: a later "unavailable" response has no text but the last one still helps
-  const [lastLogs, setLastLogs] = useState('');
+  const kept = (scene.useState() as unknown as MachineLearningListSceneState).trainingLogs[experimentName];
+  const lastLogs = kept?.logs ?? '';
   const [error, setError] = useState<string | undefined>();
   const [stoppedOnNotFound, setStoppedOnNotFound] = useState(false);
   const logRef = useRef<HTMLPreElement>(null);
   const stuckToBottom = useRef(true);
-  const lastStatus = useRef<string | undefined>();
+  const lastStatus = useRef<string | undefined>(kept?.status);
+  // Read by the polling effect without being one of its dependencies: a new response must not restart it
+  const keptStatus = useRef<string | undefined>(kept?.status);
+  const keptStatusValue = kept?.status;
+  useEffect(() => {
+    keptStatus.current = keptStatusValue;
+  }, [keptStatusValue]);
 
   const experimentActive = isExperimentTrainingActive(experimentStatus);
   // After a 404 the logs are only asked again when the model is reloaded (a new reloadToken)
   const retryToken = stoppedOnNotFound ? reloadToken : undefined;
 
   useEffect(() => {
+    // Logs of a training that already ended were kept: asking again would only get "pod gone" or a 404
+    if (!experimentActive && keptStatus.current !== undefined && !isTrainingActive(keptStatus.current)) {
+      return;
+    }
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -57,12 +69,9 @@ export const TrainingLogsPanel = ({ experimentName, experimentStatus, reloadToke
           return;
         }
         lastStatus.current = result.status;
-        setResponse(result);
+        scene.keepTrainingLogs(experimentName, result);
         setError(undefined);
         setStoppedOnNotFound(false);
-        if (result.logs) {
-          setLastLogs(result.logs);
-        }
         keepPolling = isTrainingActive(result.status);
       } catch (err) {
         if (controller.signal.aborted) {
@@ -88,7 +97,7 @@ export const TrainingLogsPanel = ({ experimentName, experimentStatus, reloadToke
         clearTimeout(timer);
       }
     };
-  }, [experimentName, experimentActive, retryToken]);
+  }, [scene, experimentName, experimentActive, retryToken]);
 
   const scrollToBottomIfFollowing = useCallback(() => {
     const element = logRef.current;
@@ -106,16 +115,17 @@ export const TrainingLogsPanel = ({ experimentName, experimentStatus, reloadToke
     }
   }, []);
 
-  const active = response ? isTrainingActive(response.status) : experimentActive;
+  const active = kept ? isTrainingActive(kept.status) : experimentActive;
   // An old model whose pod is gone has nothing to show
   if (!active && !lastLogs) {
     return null;
   }
 
   // The summary says how the training is doing without opening the section
-  const summaryDetails = [response ? trainingStatusBadge(response.status).label : undefined, response?.podPhase].filter(Boolean);
-  const showStaleNote = response !== undefined && !response.available && lastLogs !== '';
-  const placeholder = response?.reason ?? 'Waiting for the first log lines…';
+  const summaryDetails = [kept ? trainingStatusBadge(kept.status).label : undefined, kept?.podPhase].filter(Boolean);
+  // Once the training ended the text is the last received, whatever dflow said in its final response
+  const showStaleNote = kept !== undefined && lastLogs !== '' && (!active || kept.reason !== null);
+  const placeholder = kept?.reason ?? 'Waiting for the first log lines…';
 
   return (
     // A closed <details> has no layout, so the log is scrolled to the end when it is opened
@@ -125,12 +135,12 @@ export const TrainingLogsPanel = ({ experimentName, experimentStatus, reloadToke
       </summary>
       <div className={styles.logsContent}>
         <div className={styles.row}>
-          {response?.podName && <span className={cx(styles.muted, styles.mono)}>{response.podName}</span>}
+          {kept?.podName && <span className={cx(styles.muted, styles.mono)}>{kept.podName}</span>}
           <ClipboardButton getText={() => lastLogs} disabled={!lastLogs} variant="secondary" size="sm" icon="copy" style={{ marginLeft: 'auto' }}>
             Copy
           </ClipboardButton>
         </div>
-        {showStaleNote && response && <p className={styles.cardHint}>{staleLogsNote(response.reason)}</p>}
+        {showStaleNote && kept && <p className={styles.cardHint}>{staleLogsNote(kept.reason, kept.podGone)}</p>}
         {error && <p className={styles.errorLine}>{error}</p>}
         {lastLogs ? (
           <pre ref={logRef} className={styles.logsBody} onScroll={handleScroll}>

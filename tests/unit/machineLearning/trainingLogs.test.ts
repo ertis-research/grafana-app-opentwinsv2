@@ -21,4 +21,9 @@ describe('training logs helpers', () => {
     expect(staleLogsNote('The training pod no longer exists; its logs are not kept.')).toMatch(/last logs received/);
     expect(staleLogsNote('Kubernetes is unreachable')).toBe('Kubernetes is unreachable');
   });
+
+  it('only claims the pod is gone when it is', () => {
+    expect(staleLogsNote(null, true)).toMatch(/pod no longer exists/);
+    expect(staleLogsNote(null, false)).toBe('Training finished. These are the last logs received.');
+  });
 });

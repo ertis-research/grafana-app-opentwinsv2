@@ -1,5 +1,7 @@
 // src/services/BaseApiClient.ts
-import { getBackendSrv } from '@grafana/runtime';
+import { AppEvents } from '@grafana/data';
+import { getAppEvents, getBackendSrv } from '@grafana/runtime';
+import { retryDelayMs, shouldRetryRequest } from './transientRetry';
 import pluginJson from '../plugin.json';
 import { fromEvent, lastValueFrom, takeUntil } from 'rxjs';
 
@@ -13,6 +15,29 @@ export function describeApiError(error: any, fallback: string): string {
     return error?.data?.message || fastApiDetail || error?.data?.title || error?.message || fallback;
 }
 
+function isAbortError(error: any): boolean {
+    return error?.name === 'AbortError' || error?.name === 'CanceledError';
+}
+
+/** Resolves after `ms`, or right away when `signal` is (or gets) aborted. */
+function waitUnlessAborted(ms: number, signal?: AbortSignal): Promise<void> {
+    return new Promise((resolve) => {
+        if (signal?.aborted) {
+            resolve();
+            return;
+        }
+        const onAbort = () => {
+            clearTimeout(timer);
+            resolve();
+        };
+        const timer = setTimeout(() => {
+            signal?.removeEventListener('abort', onAbort);
+            resolve();
+        }, ms);
+        signal?.addEventListener('abort', onAbort, { once: true });
+    });
+}
+
 export class BaseApiClient {
     protected readonly proxyBaseUrl: string;
 
@@ -24,6 +49,8 @@ export class BaseApiClient {
      * Método central que maneja todas las peticiones HTTP a través del proxy.
      * Utiliza el genérico <T> para saber qué tipo de dato va a devolver.
      * @param showErrorAlert `false` when the caller shows the failure itself (Grafana shows a toast otherwise).
+     * @param retryTransientErrors opt-in to repeat a non-GET request on 502/503/504. Only for read-only calls:
+     * GETs are always retried, but repeating a state-changing POST could execute it twice.
      */
     protected async request<T>(
         method: string,
@@ -32,9 +59,54 @@ export class BaseApiClient {
         params?: any,
         headers?: Record<string, string | undefined>,
         signal?: AbortSignal,
-        showErrorAlert = true
+        showErrorAlert = true,
+        retryTransientErrors = false
     ): Promise<T> {
-        try {
+        for (let retriesDone = 0; ; retriesDone++) {
+            // Whether a failure of this attempt could still be retried: if so, its toast is held back
+            const mayRetry = shouldRetryRequest({ method, status: 502, retriesDone, retryTransientErrors, aborted: signal?.aborted });
+            try {
+                return await this.requestOnce<T>(method, endpoint, data, params, headers, signal, showErrorAlert && !mayRetry);
+            } catch (error: any) {
+                const willRetry = shouldRetryRequest({
+                    method,
+                    status: error?.status,
+                    retriesDone,
+                    retryTransientErrors,
+                    aborted: signal?.aborted,
+                });
+                if (!willRetry) {
+                    // The toast was suppressed on the assumption of a retry: show it now ourselves
+                    if (mayRetry && showErrorAlert && !isAbortError(error)) {
+                        getAppEvents().publish({
+                            type: AppEvents.alertError.name,
+                            payload: [describeApiError(error, 'Request failed')],
+                        });
+                    }
+                    if (!isAbortError(error)) {
+                        console.error(`[API Error] ${method} ${endpoint}:`, error);
+                    }
+                    throw error;
+                }
+                await waitUnlessAborted(retryDelayMs(retriesDone), signal);
+                if (signal?.aborted) {
+                    throw new DOMException('Request aborted', 'AbortError');
+                }
+            }
+        }
+    }
+
+    /** A single attempt; errors are thrown without logging so `request` can decide whether to retry. */
+    private async requestOnce<T>(
+        method: string,
+        endpoint: string,
+        data: any,
+        params: any,
+        headers: Record<string, string | undefined> | undefined,
+        signal: AbortSignal | undefined,
+        showErrorAlert: boolean
+    ): Promise<T> {
+        {
             const options: any = {
                 url: `${this.proxyBaseUrl}${endpoint}`,
                 method,
@@ -60,12 +132,6 @@ export class BaseApiClient {
                 throw new DOMException('Request aborted', 'AbortError');
             }
             return result.data as T
-
-        } catch (error: any) {
-            if (error?.name !== 'AbortError' && error?.name !== 'CanceledError') {
-                console.error(`[API Error] ${method} ${endpoint}:`, error);
-            }
-            throw error;
         }
     }
 

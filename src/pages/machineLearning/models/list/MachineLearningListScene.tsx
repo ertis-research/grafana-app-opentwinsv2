@@ -3,16 +3,32 @@ import { SceneComponentProps } from "@grafana/scenes";
 import { AppEvents, rangeUtil } from "@grafana/data";
 import { getAppEvents, locationService } from "@grafana/runtime";
 import { ListSplitScene, ListSplitSceneState, PaginatedList } from "pages/listsplitview/ListSplitScene";
-import { Experiment, mlService, Run } from "services/mlServices";
+import { Experiment, mlService, Run, TrainingLogs, TrainingStatus } from "services/mlServices";
 import { bentloyService, DeployedModel, DeployingOp } from "services/bentloyService";
 import { describeApiError } from "services/baseClient";
 import { prefixRoute } from "utils/utils.routing";
 import { ROUTES } from "app-constants";
 import { MachineLearningListRenderer } from "./MachineLearningListRenderer";
-import { ownedByModel } from "./modelLifecycle";
+import { defaultModelTab, ownedByModel } from "./modelLifecycle";
 
 /** Tabs of the view of a model. */
-export type ModelViewTab = 'version' | 'deployments' | 'try';
+export type ModelViewTab = 'version' | 'training' | 'deployments' | 'try';
+
+/**
+ * Last training logs received for an experiment. dflow deletes the training pod about a minute after it
+ * ends, so they are kept here (not in a component) to survive tab changes and remounts.
+ */
+export interface KeptTrainingLogs {
+    logs: string;
+    status: TrainingStatus;
+    podName: string | null;
+    podPhase: string | null;
+    reason: string | null;
+    /** The last response had no pod and no logs: dflow already removed it. */
+    podGone: boolean;
+    /** Epoch milliseconds when they were received. */
+    receivedAt: number;
+}
 
 export interface MachineLearningListSceneState extends ListSplitSceneState {
     experiment: Experiment | undefined;
@@ -44,6 +60,8 @@ export interface MachineLearningListSceneState extends ListSplitSceneState {
     refreshing: boolean;
     /** True while dflow cancels the training in progress and removes what it created. */
     cancelling: boolean;
+    /** Training logs received in this session, by experiment name. In memory only; kept when switching models. */
+    trainingLogs: Record<string, KeptTrainingLogs>;
 }
 
 /** Intervals offered by the Reload picker, besides Off. */
@@ -62,6 +80,7 @@ const DEFAULT_STATE: Partial<MachineLearningListSceneState> = {
     autoRefreshInterval: '5s',
     refreshing: false,
     cancelling: false,
+    trainingLogs: {},
 };
 
 /**
@@ -132,7 +151,7 @@ export class MachineLearningListScene extends ListSplitScene {
             runs,
             selectedRunId: keptRun,
             tryDeploymentId: keptDeployment,
-            ...(isSameModel ? {} : { activeTab: 'version' as ModelViewTab, inferenceResult: undefined, inferenceError: undefined }),
+            ...(isSameModel ? {} : { activeTab: defaultModelTab(runs) as ModelViewTab, inferenceResult: undefined, inferenceError: undefined }),
             ...deployments,
         });
         return experiment;
@@ -184,6 +203,25 @@ export class MachineLearningListScene extends ListSplitScene {
     };
 
     setActiveTab = (activeTab: ModelViewTab) => this.setModelState({ activeTab });
+
+    /** Stores the logs dflow just returned. A later response without text (pod gone) keeps the previous text. */
+    keepTrainingLogs = (experimentName: string, response: TrainingLogs) => {
+        const { trainingLogs } = this.modelState;
+        this.setModelState({
+            trainingLogs: {
+                ...trainingLogs,
+                [experimentName]: {
+                    logs: response.logs || trainingLogs[experimentName]?.logs || '',
+                    status: response.status,
+                    podName: response.podName,
+                    podPhase: response.podPhase,
+                    reason: response.reason,
+                    podGone: !response.available && response.podName === null,
+                    receivedAt: Date.now(),
+                },
+            },
+        });
+    };
 
     /** Opens "Try it" with a deployment, e.g. from its card in the Deployments tab. */
     tryDeployment = (deploymentId: string) =>

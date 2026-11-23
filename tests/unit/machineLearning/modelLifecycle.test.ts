@@ -1,4 +1,4 @@
-import { hasTrainedVersion, isOperationInProgress, modelStage, operationStep, ownedByModel, summarizeDeployError } from 'pages/machineLearning/models/list/modelLifecycle';
+import { defaultModelTab, hasDflowTraining, hasTrainedVersion, isOperationInProgress, modelStage, operationStep, ownedByModel, pickShownTab, summarizeDeployError } from 'pages/machineLearning/models/list/modelLifecycle';
 import type { DeployedModel, DeployingOp } from 'services/bentloyService';
 import type { Experiment, Run } from 'services/mlServices';
 
@@ -68,6 +68,49 @@ describe('hasTrainedVersion', () => {
   it('needs a version that finished training', () => {
     expect(hasTrainedVersion([run('r2', 'RUNNING'), run('r1', 'FAILED')])).toBe(false);
     expect(hasTrainedVersion([run('r2', 'RUNNING'), run('r1', 'finished')])).toBe(true);
+  });
+});
+
+describe('hasDflowTraining', () => {
+  const withFields = (fields: Partial<Experiment>): Experiment => ({ ...experiment('mlflow', 'completed'), ...fields }) as Experiment;
+
+  it('is false for a model registered directly in MLflow', () => {
+    expect(hasDflowTraining(undefined, false)).toBe(false);
+    expect(hasDflowTraining(experiment('mlflow', 'completed'), false)).toBe(false);
+  });
+
+  it('does not count a failed status that dflow derived for an MLflow-only model', () => {
+    expect(hasDflowTraining(withFields({ status: 'failed', statusReason: 'No successful run in MLflow', internalId: null as unknown as undefined }), false)).toBe(false);
+  });
+
+  it('counts a failed job that dflow launched, even without configuration or dataset', () => {
+    expect(hasDflowTraining(withFields({ status: 'failed', internalId: '2938208a' }), false)).toBe(true);
+  });
+
+  it('is true with a stored configuration or dataset', () => {
+    expect(hasDflowTraining(withFields({ config: { input_features: [] } }), false)).toBe(true);
+    expect(hasDflowTraining(withFields({ csvFilename: 'pump.csv' }), false)).toBe(true);
+  });
+
+  it('is true while training or when logs were kept', () => {
+    expect(hasDflowTraining(experiment('mlflow', 'training'), false)).toBe(true);
+    expect(hasDflowTraining(experiment('mlflow', 'completed'), true)).toBe(true);
+  });
+});
+
+describe('tab selection', () => {
+  const order = ['training', 'version', 'deployments'] as const;
+
+  it('opens on the versions when there are some, else on the training', () => {
+    expect(defaultModelTab([run('r1', 'FINISHED')])).toBe('version');
+    expect(defaultModelTab([])).toBe('training');
+  });
+
+  it('keeps an available tab and falls back to the first available one otherwise', () => {
+    expect(pickShownTab('version', order, {})).toBe('version');
+    expect(pickShownTab('version', order, { version: 'No version' })).toBe('training');
+    expect(pickShownTab('version', order, { version: 'x', training: 'y' })).toBe('deployments');
+    expect(pickShownTab('version', order, { version: 'x', training: 'y', deployments: 'z' })).toBe('version');
   });
 });
 

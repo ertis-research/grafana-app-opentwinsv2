@@ -114,6 +114,29 @@ export const isTrainingActive = (status: string | undefined): boolean => ACTIVE_
 /** The experiment and the logs endpoint of dflow now share one vocabulary. */
 export const isExperimentTrainingActive = isTrainingActive;
 
+/**
+ * Whether dflow trained the model, as opposed to one registered directly in MLflow. `source` is "mlflow"
+ * for both, so the signal is `internalId`: the id of dflow's own record, which only experiments launched
+ * through dflow have (checked against real responses; a failed MLflow-only experiment has it null).
+ * The configuration and the dataset are kept as signals for older records.
+ */
+export const hasDflowTraining = (experiment: Experiment | undefined, hasKeptLogs: boolean): boolean =>
+  experiment !== undefined && (Boolean(experiment.internalId) || Boolean(experiment.config) || Boolean(experiment.csvFilename) || isExperimentTrainingActive(experiment.status) || hasKeptLogs);
+
+/** Tab a model opens on: its versions when it has any, otherwise the training that will produce the first one. */
+export const defaultModelTab = (runs: Run[]): 'version' | 'training' => (runs.length > 0 ? 'version' : 'training');
+
+/**
+ * Tab to show: the active one, or the first available one in tab order when the active one is unavailable
+ * (e.g. Version before the first training finishes). Falls back to the active tab if none is available.
+ */
+export function pickShownTab<T extends string>(active: T, order: readonly T[], unavailable: Partial<Record<T, string>>): T {
+  if (!unavailable[active]) {
+    return active;
+  }
+  return order.find((tab) => !unavailable[tab]) ?? active;
+}
+
 const TRAINING_STATUS_LABELS: Record<TrainingStatus, { label: string; tone: ModelStage['tone'] }> = {
   queued: { label: 'Queued', tone: 'info' },
   launching_job: { label: 'Starting', tone: 'info' },
@@ -130,9 +153,18 @@ export const trainingStatusBadge = (status: TrainingStatus): { label: string; to
 /** dflow's reason when the pod is gone (Job TTL); the logs shown then are the last ones received. */
 const POD_GONE_REASON = /no longer exists/i;
 
-/** Note above logs that are no longer available: dflow's reason, or a friendlier one when the pod is gone. */
-export const staleLogsNote = (reason: string | null): string =>
-  reason === null || POD_GONE_REASON.test(reason) ? 'Training finished. These are the last logs received; the pod no longer exists.' : reason;
+/**
+ * Note above the last logs received once the training is over: dflow's reason when it gives one, and
+ * otherwise whether the pod is gone (no pod in the last response, or the reason says so) or still exists.
+ */
+export const staleLogsNote = (reason: string | null, podGone = false): string => {
+  if (reason !== null && !POD_GONE_REASON.test(reason)) {
+    return reason;
+  }
+  return podGone || reason !== null
+    ? 'Training finished. These are the last logs received; the pod no longer exists.'
+    : 'Training finished. These are the last logs received.';
+};
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
 

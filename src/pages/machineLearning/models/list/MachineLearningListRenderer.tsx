@@ -1,9 +1,10 @@
 import React, { useEffect } from "react";
 import { SceneComponentProps } from "@grafana/scenes";
-import { Button, Tab, TabsBar, useStyles2 } from "@grafana/ui";
+import { Alert, Button, Tab, TabsBar, useStyles2 } from "@grafana/ui";
 import { ListSplitRenderer } from "pages/listsplitview/ListSplitRenderer";
 import type { MachineLearningListScene, MachineLearningListSceneState, ModelViewTab } from "./MachineLearningListScene";
-import { hasTrainedVersion, isOperationInProgress, modelStage, ownedByModel } from "./modelLifecycle";
+import { hasDflowTraining, hasTrainedVersion, isOperationInProgress, modelStage, ownedByModel, pickShownTab } from "./modelLifecycle";
+import { TrainingTab } from "./TrainingTab";
 import { ModelOverview } from "./ModelOverview";
 import { VersionTab } from "./VersionTab";
 import { DeploymentsTab } from "./DeploymentsTab";
@@ -13,7 +14,8 @@ import { getModelViewStyles } from "./modelView.styles";
 /** While the model trains or deploys, its view refreshes itself this often. */
 const REFRESH_WHILE_BUSY_MS = 15000;
 
-const TABS: Array<{ id: ModelViewTab; label: string; icon: 'info-circle' | 'rocket' | 'play' }> = [
+const TABS: Array<{ id: ModelViewTab; label: string; icon: 'info-circle' | 'graph-bar' | 'rocket' | 'play' }> = [
+    { id: 'training', label: 'Training job', icon: 'graph-bar' },
     { id: 'version', label: 'Version', icon: 'info-circle' },
     { id: 'deployments', label: 'Deployments', icon: 'rocket' },
     { id: 'try', label: 'Try it', icon: 'play' },
@@ -26,7 +28,7 @@ const TABS: Array<{ id: ModelViewTab; label: string; icon: 'info-circle' | 'rock
 export const MachineLearningListRenderer = ({ model }: SceneComponentProps<any>) => {
     const scene = model as MachineLearningListScene;
     const state = scene.useState() as unknown as MachineLearningListSceneState;
-    const { selected, experiment, runs, selectedRunId, models, operations, activeTab, tryDeploymentId } = state;
+    const { selected, experiment, runs, selectedRunId, models, operations, activeTab, tryDeploymentId, trainingLogs } = state;
     const styles = useStyles2(getModelViewStyles);
 
     // Bentloy reports the version (run) of every deployment: those of this model's versions are its own
@@ -63,13 +65,18 @@ export const MachineLearningListRenderer = ({ model }: SceneComponentProps<any>)
     // Deploying needs a trained version, and trying needs a deployment. Deployments stays open while the
     // model has some, so they can still be removed after its versions are gone.
     const trained = hasTrainedVersion(runs);
+    const hasKeptLogs = Boolean(experiment && trainingLogs[experiment.experimentName]?.logs);
     const unavailableTabs: Partial<Record<ModelViewTab, string>> = {
+        version: runs.length > 0 ? undefined : 'No trained version yet. Follow the training in Training job.',
+        training: hasDflowTraining(experiment, hasKeptLogs) ? undefined : 'This model was registered directly in MLflow; there is no dflow training data.',
         deployments:
             trained || deployments.length > 0 || modelOperations.length > 0 ? undefined : 'Available once a version of the model finishes training',
         try:
             deployments.length > 0 ? undefined : trained ? 'Deploy a version to try its predictions' : 'Available once a version of the model is trained and deployed',
     };
-    const shownTab = unavailableTabs[activeTab] ? 'version' : activeTab;
+    const shownTab = pickShownTab(activeTab, TABS.map((tab) => tab.id), unavailableTabs);
+
+    const nothingToShow = TABS.every((tab) => unavailableTabs[tab.id] !== undefined);
 
     const view = (
         <div className={styles.tabs}>
@@ -87,11 +94,19 @@ export const MachineLearningListRenderer = ({ model }: SceneComponentProps<any>)
                     />
                 ))}
             </TabsBar>
+            {nothingToShow && (
+                <Alert className={styles.nothingToShow} severity="info" title="Nothing to show for this model yet">
+                    It has no trained versions in MLflow and no training job in dflow.
+                </Alert>
+            )}
+            {!nothingToShow && (
             <div className={styles.tabContent}>
-                {shownTab === 'version' && <VersionTab run={selectedRun} experiment={experiment} />}
+                {shownTab === 'version' && selectedRun && <VersionTab run={selectedRun} />}
+                {shownTab === 'training' && <TrainingTab scene={scene} experiment={experiment} />}
                 {shownTab === 'deployments' && <DeploymentsTab scene={scene} deployments={deployments} operations={modelOperations} />}
                 {shownTab === 'try' && <TryItTab scene={scene} deployments={deployments} />}
             </div>
+            )}
         </div>
     );
 

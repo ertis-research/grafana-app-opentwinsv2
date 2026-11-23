@@ -9,21 +9,7 @@ import type { MachineLearningListScene, MachineLearningListSceneState } from './
 import { parsePrediction, RunFeature, runFeatures } from './ludwigRun';
 import { versionNumber } from './ModelOverview';
 import { getModelViewStyles } from './modelView.styles';
-
-type Row = Record<string, string>;
-
-const emptyRow = (inputs: RunFeature[]): Row => Object.fromEntries(inputs.map((input) => [input.name, input.type === 'binary' ? 'false' : '']));
-
-/** Value sent to the model for what was typed: numbers and yes/no as such, the rest as text. */
-function typedValue(type: string, text: string): unknown {
-  if (type === 'number' && text.trim() !== '' && !Number.isNaN(Number(text))) {
-    return Number(text);
-  }
-  if (type === 'binary') {
-    return text === 'true';
-  }
-  return text;
-}
+import { describeTryInputProblems, emptyRow, findTryInputProblems, Row, typedValue } from './tryItInputs';
 
 const PLACEHOLDERS: Record<string, string> = { number: 'e.g. 21.5', category: 'e.g. warning', text: 'Some text', date: 'e.g. 2026-01-31' };
 
@@ -33,8 +19,9 @@ const InputValue = ({ input, value, onChange }: { input: RunFeature; value: stri
     <RadioButtonGroup options={[{ label: 'Yes', value: 'true' }, { label: 'No', value: 'false' }]} value={value} onChange={onChange} />
   ) : (
     <Input
-      type={input.type === 'number' ? 'number' : 'text'}
-      step="any"
+      // Not type="number": the browser reports unparsable text as '', which would look like an empty input
+      type="text"
+      inputMode={input.type === 'number' ? 'decimal' : undefined}
       value={value}
       placeholder={PLACEHOLDERS[input.type] ?? ''}
       onChange={(e) => onChange(e.currentTarget.value)}
@@ -59,6 +46,8 @@ export const TryItTab = ({ scene, deployments }: { scene: MachineLearningListSce
   const rows = (deployment && rowsByDeployment[deployment.id]) || [emptyRow(inputs)];
   const setRows = (next: Row[]) => deployment && setRowsByDeployment((previous) => ({ ...previous, [deployment.id]: next }));
   const predictions = inferenceResult === undefined ? [] : parsePrediction(inferenceResult);
+  const problems = findTryInputProblems(inputs, rows);
+  const problemsText = describeTryInputProblems(problems, rows.length);
 
   if (deployments.length === 0) {
     return <div className={styles.emptyState}>Deploy a version of this model to try its predictions.</div>;
@@ -72,6 +61,9 @@ export const TryItTab = ({ scene, deployments }: { scene: MachineLearningListSce
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (problems.length > 0) {
+      return;
+    }
     scene.predict(rows.map((row) => Object.fromEntries(inputs.map((input) => [input.name, typedValue(input.type, row[input.name] ?? '')]))));
   };
 
@@ -104,15 +96,25 @@ export const TryItTab = ({ scene, deployments }: { scene: MachineLearningListSce
                   </div>
                 )}
                 <div className={styles.grid2}>
-                  {inputs.map((input) => (
-                    <Field key={input.name} noMargin label={input.name} description={FEATURE_TYPE_LABELS[input.type as FeatureType] ?? input.type}>
-                      <InputValue
-                        input={input}
-                        value={row[input.name] ?? ''}
-                        onChange={(value) => setRows(rows.map((item, index) => (index === rowIndex ? { ...item, [input.name]: value } : item)))}
-                      />
-                    </Field>
-                  ))}
+                  {inputs.map((input) => {
+                    const isInvalid = problems.some((problem) => problem.rowIndex === rowIndex && problem.inputName === input.name && problem.kind === 'invalid');
+                    return (
+                      <Field
+                        key={input.name}
+                        noMargin
+                        label={input.name}
+                        description={FEATURE_TYPE_LABELS[input.type as FeatureType] ?? input.type}
+                        invalid={isInvalid}
+                        error={isInvalid ? 'Must be a number' : undefined}
+                      >
+                        <InputValue
+                          input={input}
+                          value={row[input.name] ?? ''}
+                          onChange={(value) => setRows(rows.map((item, index) => (index === rowIndex ? { ...item, [input.name]: value } : item)))}
+                        />
+                      </Field>
+                    );
+                  })}
                 </div>
               </div>
             ))
@@ -121,7 +123,9 @@ export const TryItTab = ({ scene, deployments }: { scene: MachineLearningListSce
             <Button variant="secondary" fill="text" size="sm" icon="plus" disabled={inputs.length === 0} onClick={() => setRows([...rows, emptyRow(inputs)])}>
               Add row
             </Button>
-            <Button type="submit" icon={inferring ? 'spinner' : 'play'} disabled={inferring || inputs.length === 0} style={{ marginLeft: 'auto' }}>
+            {/* Text rather than a tooltip: disabled buttons do not fire the events that show tooltips */}
+            {problemsText && <span className={styles.muted} style={{ marginLeft: 'auto' }}>{problemsText}</span>}
+            <Button type="submit" icon={inferring ? 'spinner' : 'play'} disabled={inferring || inputs.length === 0 || problems.length > 0} style={problemsText ? undefined : { marginLeft: 'auto' }}>
               {rows.length > 1 ? `Predict ${rows.length} rows` : 'Predict'}
             </Button>
           </div>

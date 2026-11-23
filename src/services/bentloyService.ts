@@ -63,7 +63,9 @@ class BentloyService extends BaseApiClient{
             experiment_name: params.experimentName,
             run_id: params.runId,
         } : {}
-        const rawResponse = await this.post<any>(`/list_models`, payload);
+        // Read-only despite being a POST: safe to retry when Grafana reuses a keep-alive connection
+        // the gateway already closed (intermittent 502)
+        const rawResponse = await this.request<any>('POST', `/list_models`, payload, undefined, undefined, signal, true, true);
         const mappedModelItems: DeployedModel[] = rawResponse.discovered_models.map((apiItem: any) => {
             const camelCaseData = mapKeys(apiItem, (value, key) => camelCase(key));
             const { serviceName, ...rest } = camelCaseData;
@@ -158,7 +160,8 @@ class BentloyService extends BaseApiClient{
      */
     async getOperationLog(operationId: string): Promise<string | null> {
         const status = await this.request<{ error_log?: string | null; error?: string | null }>(
-            'POST', '/deploy_status', { operation_id: operationId }, undefined, undefined, undefined, false
+            'POST', '/deploy_status', { operation_id: operationId }, undefined, undefined, undefined, false,
+            true // read-only status lookup: safe to repeat
         );
         // Gateways without `error_log` put the whole log in `error`
         return status?.error_log ?? status?.error ?? null;
