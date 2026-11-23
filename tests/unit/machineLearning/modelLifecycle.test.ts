@@ -1,4 +1,4 @@
-import { defaultModelTab, hasKmlopsTraining, hasTrainedVersion, isOperationInProgress, modelStage, operationStep, ownedByModel, pickShownTab, summarizeDeployError } from 'pages/machineLearning/models/list/modelLifecycle';
+import { defaultModelTab, hasKmlopsTraining, hasTrainedVersion, isDeployFailed, isOperationDeleting, isOperationInProgress, isOperationPending, operationColor, modelStage, operationStep, ownedByModel, pickShownTab, summarizeDeployError } from 'pages/machineLearning/models/list/modelLifecycle';
 import type { DeployedModel, DeployingOp } from 'services/bentloyService';
 import type { Experiment, Run } from 'services/mlServices';
 
@@ -145,5 +145,35 @@ describe('summarizeDeployError', () => {
 
   it('keeps the end of a long log without errors', () => {
     expect(summarizeDeployError('x'.repeat(1000))).toMatch(/^…x{500}$/);
+  });
+});
+
+describe('operations being deleted', () => {
+  it('labels deleting and delete_failed', () => {
+    expect(operationStep('deleting')).toBe('Deleting');
+    expect(operationStep('delete_failed')).toBe('Delete failed');
+  });
+
+  it('treats a deleting operation as pending but not as a deploy in progress or failed', () => {
+    expect(isOperationInProgress(operation('deleting'))).toBe(false);
+    expect(isOperationDeleting(operation('deleting'))).toBe(true);
+    expect(isOperationPending(operation('deleting'))).toBe(true);
+    expect(isOperationPending(operation('ready'))).toBe(false);
+    expect(isDeployFailed(operation('deleting'))).toBe(false);
+    expect(isDeployFailed(operation('delete_failed'))).toBe(false);
+  });
+
+  it('does not show a deploying or failed stage for them', () => {
+    expect(modelStage(experiment('local', 'completed'), [run('r2', 'FINISHED')], [], [operation('deleting')]).id).toBe('readyToDeploy');
+    expect(modelStage(experiment('local', 'completed'), [run('r2', 'FINISHED')], [], [operation('delete_failed', 'r2', 'x')]).id).toBe('readyToDeploy');
+    expect(modelStage(experiment('local', 'completed'), [run('r2', 'FINISHED')], [deployment('r2')], [operation('deleting')]).id).toBe('inService');
+  });
+
+  it('colours the statuses', () => {
+    expect(operationColor('ready')).toBe('green');
+    expect(operationColor('failed')).toBe('red');
+    expect(operationColor('delete_failed')).toBe('red');
+    expect(operationColor('deleting')).toBe('orange');
+    expect(operationColor('building')).toBe('blue');
   });
 });

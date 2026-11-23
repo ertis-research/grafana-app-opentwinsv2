@@ -3,7 +3,7 @@ import { SceneComponentProps } from "@grafana/scenes";
 import { Alert, Button, Tab, TabsBar, useStyles2 } from "@grafana/ui";
 import { ListSplitRenderer } from "pages/listsplitview/ListSplitRenderer";
 import type { MachineLearningListScene, MachineLearningListSceneState, ModelViewTab } from "./MachineLearningListScene";
-import { hasKmlopsTraining, hasTrainedVersion, isOperationInProgress, modelStage, ownedByModel, pickShownTab } from "./modelLifecycle";
+import { hasKmlopsTraining, hasTrainedVersion, isOperationPending, modelStage, ownedByModel, pickShownTab } from "./modelLifecycle";
 import { TrainingTab } from "./TrainingTab";
 import { ModelOverview } from "./ModelOverview";
 import { VersionTab } from "./VersionTab";
@@ -36,7 +36,7 @@ export const MachineLearningListRenderer = ({ model }: SceneComponentProps<any>)
     const modelOperations = ownedByModel(operations, runs);
     const stage = selected && experiment ? modelStage(experiment, runs, deployments, modelOperations) : undefined;
     const selectedRun = runs.find((run) => run.id === selectedRunId);
-    const isBusy = stage?.id === 'queued' || stage?.id === 'training' || modelOperations.some(isOperationInProgress);
+    const isBusy = stage?.id === 'queued' || stage?.id === 'training' || modelOperations.some(isOperationPending);
 
     useEffect(() => {
         if (!isBusy) {

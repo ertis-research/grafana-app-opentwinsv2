@@ -54,14 +54,36 @@ const OPERATION_DESCRIPTIONS: Record<string, string> = {
   deploying: 'Starting the model service',
   ready: 'Serving predictions',
   failed: 'The deployment failed',
-  deleting: 'Being removed',
-  delete_failed: 'Could not be removed',
+  deleting: 'Deleting',
+  delete_failed: 'Delete failed',
 };
 
 /** What a Bentloy operation is doing, in plain words. */
 export const operationStep = (status: string): string => OPERATION_DESCRIPTIONS[status.toLowerCase()] ?? status;
 
+/** A deploy still moving forward. A `deleting` operation is not one: it is being removed, not deployed. */
 export const isOperationInProgress = (operation: DeployingOp) => DEPLOY_IN_PROGRESS.includes(operation.status.toLowerCase());
+
+/** An operation Bentloy is removing from its history (`delete_operation` is asynchronous). */
+export const isOperationDeleting = (operation: DeployingOp) => operation.status.toLowerCase() === 'deleting';
+
+/** Whether the operation will still change by itself, so the view must keep refreshing. */
+export const isOperationPending = (operation: DeployingOp) => isOperationInProgress(operation) || isOperationDeleting(operation);
+
+/** Whether a deploy ended in failure. A failed deletion (`delete_failed`) says nothing about the deployment. */
+export const isDeployFailed = (operation: DeployingOp) => operation.status.toLowerCase() === 'failed';
+
+/** Badge colour of an operation status. */
+export const operationColor = (status: string): 'green' | 'red' | 'orange' | 'blue' => {
+  const normalized = status.toLowerCase();
+  if (normalized === 'ready') {
+    return 'green';
+  }
+  if (FAILED_OPERATION_STATES.includes(normalized)) {
+    return 'red';
+  }
+  return normalized === 'deleting' ? 'orange' : 'blue';
+};
 
 const runStatus = (run: Run) => run.status.toUpperCase();
 
@@ -233,7 +255,7 @@ export function modelStage(experiment: Experiment | undefined, runs: Run[], depl
     };
   }
   // Operations come newest first: only the latest attempt says whether deploying failed
-  if (operations[0]?.status.toLowerCase() === 'failed') {
+  if (operations[0] && isDeployFailed(operations[0])) {
     return {
       id: 'deploymentFailed',
       label: 'Deployment failed',

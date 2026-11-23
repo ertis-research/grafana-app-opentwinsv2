@@ -10,7 +10,15 @@ import {
 } from 'services/bentloyService';
 import { describeApiError } from 'services/baseClient';
 import type { MachineLearningListScene, MachineLearningListSceneState } from './MachineLearningListScene';
-import { DEPLOY_STEPS, FAILED_OPERATION_STATES, isOperationInProgress, operationStep, summarizeDeployError } from './modelLifecycle';
+import {
+  DEPLOY_STEPS,
+  FAILED_OPERATION_STATES,
+  isOperationDeleting,
+  isOperationPending,
+  operationColor,
+  operationStep,
+  summarizeDeployError,
+} from './modelLifecycle';
 import { versionNumber } from './ModelOverview';
 import { getModelViewStyles } from './modelView.styles';
 
@@ -116,8 +124,9 @@ export const DeploymentsTab = ({ scene, deployments, operations }: { scene: Mach
   // Raw text is only checked once typed; the same rule guards the submit button
   const nameError = deployName !== '' ? validateDeployName(deployName) : undefined;
   const nameIsValid = deployName !== '' && validateDeployName(deployName) === undefined;
-  const inProgress = operations.filter(isOperationInProgress);
-  const failedOperations = operations.filter((operation) => operation.status.toLowerCase() === 'failed');
+  // Deleting operations are listed with the ones in progress: they change by themselves until they disappear
+  const inProgress = operations.filter(isOperationPending);
+  const failedOperations = operations.filter((operation) => FAILED_OPERATION_STATES.includes(operation.status.toLowerCase()));
 
   const submitDeploy = async (overwrite: boolean) => {
     const name = deployName.trim();
@@ -324,6 +333,17 @@ const OperationsModal = ({ scene }: { scene: MachineLearningListScene }) => {
   const { allOperations: operations, allDeployments: models } = scene.useState() as unknown as MachineLearningListSceneState;
   // Without the model they serve, these deployments are not shown in any model: only here
   const unassigned = models.filter((model) => !model.experimentName && !model.runId).length;
+  const hasDeletingOperation = operations.some(isOperationDeleting);
+
+  // The deletion is asynchronous: keep reloading until the operations disappear or fail
+  useEffect(() => {
+    if (!hasDeletingOperation) {
+      return;
+    }
+    const interval = setInterval(() => void scene.loadAndUpdateOperations(), 3000);
+    return () => clearInterval(interval);
+  }, [hasDeletingOperation, scene]);
+
   return (
     <Modal title="All deploy operations" isOpen onDismiss={scene.closeOperations}>
       <div className={styles.row} style={{ marginBottom: 16 }}>
@@ -344,13 +364,14 @@ const OperationsModal = ({ scene }: { scene: MachineLearningListScene }) => {
               <span className={styles.muted}>{operation.modelName}</span>
               <Badge
                 text={operationStep(operation.status)}
-                color={operation.status === 'ready' ? 'green' : operation.status.includes('fail') ? 'red' : 'blue'}
+                color={operationColor(operation.status)}
               />
               <IconButton
                 style={{ marginLeft: 'auto' }}
                 name="trash-alt"
                 aria-label={`Delete operation ${operation.deployedName}`}
-                tooltip="Delete the operation and its deployment"
+                tooltip="Removes the operation from the history. It only removes the model if this operation created it and it was not replaced. To remove a deployed model, use Delete deployment."
+                disabled={isOperationDeleting(operation)}
                 onClick={() => scene.deleteOperation(operation.id)}
               />
             </div>

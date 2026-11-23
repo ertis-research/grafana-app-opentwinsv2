@@ -276,19 +276,41 @@ export class MachineLearningListScene extends ListSplitScene {
         }
     };
 
+    /**
+     * Deletes a deployment. `serviceName` is the `bentloy-model-*` name Bentloy lists (`DeployedModel.id`).
+     * Only `status` decides the outcome; `message` is shown as Bentloy wrote it (it may say, for example,
+     * that the image was kept because another deployment uses it).
+     */
     deleteDeployment = async (serviceName: string) => {
         try {
-            await bentloyService.deleteModel(serviceName);
-            this.notify('success', 'Deployment deleted', `${serviceName} no longer serves predictions.`);
+            const result = await bentloyService.deleteModel(serviceName);
+            if (result.status === 'success') {
+                this.notify('success', 'Deployment deleted', result.message || `${serviceName} no longer serves predictions.`);
+            } else if (result.status === 'partial_success') {
+                // The service is gone; only the image in the registry is left behind
+                this.notify('warning', 'Deployment deleted with warnings', result.message);
+            } else {
+                // Nothing was deleted: keep the deployment on screen
+                this.notify('error', 'Delete Error', result.message || 'Could not delete the deployment.');
+                return;
+            }
         } catch (err) {
             this.notify('error', 'Delete Error', describeApiError(err, 'Could not delete the deployment.'));
+            return;
         }
         await this.refreshSelected();
     };
 
+    /**
+     * Removes an operation from Bentloy's history. Bentloy deletes it in the background, so no success is
+     * announced: the operation is reloaded and shows as "Deleting" until it disappears.
+     */
     deleteOperation = async (operationId: string) => {
         try {
-            await bentloyService.deleteOperation(operationId);
+            const result = await bentloyService.deleteOperation(operationId);
+            if (result.status === 'error') {
+                this.notify('error', 'Delete Error', result.message || 'Could not delete the operation.');
+            }
         } catch (err) {
             this.notify('error', 'Delete Error', describeApiError(err, 'Could not delete the operation.'));
         }

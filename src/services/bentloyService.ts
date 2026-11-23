@@ -36,6 +36,21 @@ export interface DeployingOp extends ListItem{
     experimentName?: string | null
 }
 
+/**
+ * Answer of `/delete_model`. Decide on `status` only; `message` is text for the user.
+ * `partial_success`: the Deployment and Service are gone but the image could not be deleted from the registry.
+ * `error`: nothing was deleted.
+ */
+export interface DeleteModelResult {
+    status: 'success' | 'partial_success' | 'error'
+    message: string
+}
+
+/** Answer of `/delete_operation`; the deletion continues in the background (`deleting` operation). */
+export type DeleteOperationResult =
+    | { status: 'pending deletion'; message?: string }
+    | { status: 'error'; message: string }
+
 /** Filters of `list_models`, applied by Bentloy before paging. */
 export interface DeploymentFilters {
     /** Part of the deployed name, case-insensitive. */
@@ -229,26 +244,35 @@ class BentloyService extends BaseApiClient{
         return status?.error_log ?? status?.error ?? null;
     }
 
-    async deleteModel(modelName: string){
-        if(modelName.length===0){
+    /**
+     * Deletes a deployment. `serviceName` must be the `bentloy-model-*` name from `list_models`
+     * (`DeployedModel.id`), never the deployed or inferred name. HTTP failures throw; a refusal by
+     * Bentloy comes back as `status: 'error'`.
+     */
+    async deleteModel(serviceName: string): Promise<DeleteModelResult> {
+        if(serviceName.length===0){
             throw new Error("The name of the model cannot be empty");
         }
 
         const payload = {
-            "service_name": modelName
+            "service_name": serviceName
         }
-        await this.post<any>("/delete_model", payload);
+        return await this.post<DeleteModelResult>("/delete_model", payload);
     }
 
-    async deleteOperation(operationId: string){
+    /**
+     * Asks Bentloy to remove an operation from its history. The removal is asynchronous: success only
+     * means `pending deletion`, and the operation shows as `deleting` until it disappears.
+     */
+    async deleteOperation(operationId: string): Promise<DeleteOperationResult> {
         if(operationId.length===0){
-            throw new Error("The name of the model cannot be empty");
+            throw new Error("The id of the operation cannot be empty");
         }
 
         const payload = {
             "operation_id": operationId
         }
-        await this.post<any>("/delete_operation", payload);
+        return await this.post<DeleteOperationResult>("/delete_operation", payload);
     }
 
     async postPredict(model: DeployedModel, input: Record<string,any>){
