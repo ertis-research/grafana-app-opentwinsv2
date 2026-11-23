@@ -9,7 +9,7 @@ import { getModelViewStyles } from './modelView.styles';
 import { TrainingLogsPanel } from './TrainingLogsPanel';
 import { FeatureChips } from './VersionTab';
 
-/** dflow does not document the unit of `createdAt`; values below 1e11 are seconds, larger ones milliseconds. */
+/** kMLOps does not document the unit of `createdAt`; values below 1e11 are seconds, larger ones milliseconds. */
 const formatCreatedAt = (createdAt: number | null | undefined): string | undefined => {
   if (!createdAt || createdAt < 0) {
     return undefined;
@@ -27,8 +27,29 @@ const configFeatures = (config: Record<string, any> | undefined, key: string): R
 };
 
 /**
- * What dflow knows about the training of a model: its job, the configuration and dataset it started with,
- * and its logs, which stay available here after dflow removes the training pod.
+ * Describes how the dataset was split. Ludwig splits randomly 70/20/10 unless `preprocessing.split`
+ * is configured, so only an explicit setting is read from the config.
+ */
+const describeDataSplit = (config: Record<string, any> | undefined): string => {
+  const preprocessing = parseLoggedValue(config?.preprocessing) as Record<string, unknown> | null | undefined;
+  const parsedSplit = parseLoggedValue(preprocessing?.split);
+  if (!parsedSplit || typeof parsedSplit !== 'object') {
+    return 'The data was split randomly: 70% training, 20% validation, 10% test.';
+  }
+  const split = parsedSplit as { type?: unknown; probabilities?: unknown };
+  const details: string[] = [];
+  if (typeof split.type === 'string') {
+    details.push(`type ${split.type}`);
+  }
+  if (Array.isArray(split.probabilities)) {
+    details.push(`probabilities ${split.probabilities.join(' / ')} (training / validation / test)`);
+  }
+  return `The data was split as defined in the configuration${details.length ? ` (${details.join(', ')})` : ''}.`;
+};
+
+/**
+ * What kMLOps knows about the training of a model: its job, the configuration and dataset it started with,
+ * and its logs, which stay available here after kMLOps removes the training pod.
  */
 export const TrainingTab = ({ scene, experiment }: { scene: MachineLearningListScene; experiment?: Experiment }) => {
   const styles = useStyles2(getModelViewStyles);
@@ -82,6 +103,7 @@ export const TrainingTab = ({ scene, experiment }: { scene: MachineLearningListS
             </div>
           </div>
         )}
+        {experiment.config && <p className={styles.cardHint}>{describeDataSplit(experiment.config)}</p>}
         {experiment.config && <PreviewDocument title="Ludwig configuration" document={experiment.config} />}
       </section>
 
@@ -97,7 +119,7 @@ export const TrainingTab = ({ scene, experiment }: { scene: MachineLearningListS
           />
         ) : (
           <span className={styles.muted}>
-            Logs are not available: dflow deletes the training pod ~60 s after it ends and they were not received in this session.
+            Logs are not available: kMLOps deletes the training pod ~60 s after it ends and they were not received in this session.
           </span>
         )}
       </section>

@@ -2,7 +2,7 @@
  * Values, Ludwig configuration mapping and validation of the training form, kept apart from the form
  * UI so they can be unit tested.
  *
- * dflow trains with Ludwig: it receives a CSV and a Ludwig configuration, and runs
+ * kMLOps trains with Ludwig: it receives a CSV and a Ludwig configuration, and runs
  * `LudwigModel(config).train('dataset.csv')` in a Kubernetes Job that logs the run to MLflow. The
  * configuration decides everything; the form builds it from the columns of the CSV so the user only
  * has to say what to predict and from what.
@@ -234,7 +234,7 @@ const autoOrNumber = (text: string): number | 'auto' => (text.trim() === '' || t
 
 const feature = (column: ColumnFields) => ({ name: column.name, type: column.type, ...column.extra });
 
-/** Ludwig configuration sent to dflow. Expects fields without {@link trainingFormIssue}. */
+/** Ludwig configuration sent to kMLOps. Expects fields without {@link trainingFormIssue}. */
 export function buildLudwigConfig(fields: TrainingFormFields): JsonObject {
   return {
     model_type: 'ecd',
@@ -300,7 +300,7 @@ export function parseLudwigConfig(config: unknown, fields: TrainingFormFields): 
 // ---------------------------------------------------------------- Validation
 
 /**
- * Model names become MLflow experiments (which travel in dflow URLs), MLflow registered models and
+ * Model names become MLflow experiments (which travel in kMLOps URLs), MLflow registered models and
  * Bentloy service names, so they keep to letters, digits, dots, hyphens and underscores.
  */
 const MODEL_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;

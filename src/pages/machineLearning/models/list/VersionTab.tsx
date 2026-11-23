@@ -5,6 +5,7 @@ import type { Run } from 'services/mlServices';
 import { FEATURE_TYPE_LABELS, FeatureType, TASK_DESCRIPTIONS } from '../form/trainingPayload';
 import { formatMetric, groupMetrics, RunFeature, runFeatures, trainingSettings } from './ludwigRun';
 import { getModelViewStyles } from './modelView.styles';
+import { TrainingCurves } from './TrainingCurves';
 
 const typeLabel = (type: string) => FEATURE_TYPE_LABELS[type as FeatureType] ?? type;
 
@@ -31,7 +32,7 @@ export const FeatureChips = ({ features, emptyText }: { features: RunFeature[]; 
  * metrics, with everything MLflow logged available in raw form. The training in progress is followed in
  * the Training job tab.
  */
-export const VersionTab = ({ run }: { run: Run }) => {
+export const VersionTab = ({ run, experimentName }: { run: Run; experimentName?: string }) => {
   const styles = useStyles2(getModelViewStyles);
 
   const { inputs, outputs } = runFeatures(run);
@@ -80,7 +81,9 @@ export const VersionTab = ({ run }: { run: Run }) => {
 
       <section className={styles.card}>
         <h4 className={styles.cardTitle}>Metrics</h4>
-        <p className={styles.cardHint}>How well the version did on each part of the data. The validation and test results show how it works with new data.</p>
+        <p className={styles.cardHint}>
+          How well the version did on each part of the data, as of the last epoch. The validation and test results show how it works with new data.
+        </p>
         {metricGroups.length === 0 ? (
           <span className={styles.muted}>No metrics were logged.</span>
         ) : (
@@ -106,6 +109,8 @@ export const VersionTab = ({ run }: { run: Run }) => {
           </div>
         )}
       </section>
+
+      {experimentName && <TrainingCurves run={run} experimentName={experimentName} />}
 
       <section className={styles.card}>
         <h4 className={styles.cardTitle}>Details</h4>

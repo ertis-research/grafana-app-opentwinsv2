@@ -142,7 +142,7 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
         </Field>
 
         {/* ML API Url */}
-        <Field label="DFlow API Url" description="" className={s.marginTop}>
+        <Field label="kMLOps API Url" description="" className={s.marginTop}>
           <Input
             width={60}
             id="ml-api-url"

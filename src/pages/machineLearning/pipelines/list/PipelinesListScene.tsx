@@ -28,30 +28,32 @@ export class PipelinesListScene extends ThingListScene {
     this.addActivationHandler(() => () => this._pipelinesAbortController?.abort());
   }
 
-  /**
-   * The backend pages the pipelines but does not return their total, which the list header shows.
-   * Pipelines are few, so every match is fetched and paginated here; if the backend starts returning
-   * the total, this can request just the visible page.
-   */
+  /** Requests only the visible page; the backend pages by name search and returns the totals of the matches. */
   public override fetchThings = (pageToFetch: number, searchQuery: string) => {
     this._pipelinesAbortController?.abort();
     const abortController = new AbortController();
     this._pipelinesAbortController = abortController;
 
     inferencePipelinesService
-      .listAllAutomations(searchQuery, abortController.signal)
-      .then((pipelines) => {
+      .listAutomations(
+        { page: pageToFetch, pageSize: this.state.pageSize, search: searchQuery || undefined },
+        abortController.signal
+      )
+      .then((result) => {
         if (!this.isActive || abortController.signal.aborted) {
           return;
         }
-        const { pageSize } = this.state;
-        const totalPages = Math.max(1, Math.ceil(pipelines.length / pageSize));
-        const page = Math.min(pageToFetch, totalPages);
+        // An out-of-range page (e.g. the last pipeline of the last page was deleted) comes back empty:
+        // go to the last page that exists instead of showing an empty list
+        if (result.items.length === 0 && pageToFetch > 1 && result.totalPages > 0 && pageToFetch > result.totalPages) {
+          this.fetchThings(result.totalPages, searchQuery);
+          return;
+        }
         this.setState({
-          things: pipelines.slice((page - 1) * pageSize, page * pageSize).map(buildDefaultPipelineThing),
-          currentPage: page,
-          totalPages,
-          totalCount: pipelines.length,
+          things: result.items.map(buildDefaultPipelineThing),
+          currentPage: result.items.length === 0 ? 1 : result.currentPage,
+          totalPages: Math.max(1, result.totalPages),
+          totalCount: result.totalCount,
         });
       })
       .catch((error) => {

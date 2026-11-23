@@ -37,7 +37,7 @@ const nameFromFile = (fileName: string) =>
     .replace(/[^A-Za-z0-9._-]+/g, '-')
     .replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, '');
 
-/** Waits for the user to stop typing before asking dflow whether a model name is taken. */
+/** Waits for the user to stop typing before asking kMLOps whether a model name is taken. */
 const NAME_CHECK_DELAY_MS = 400;
 
 /**
@@ -55,7 +55,7 @@ function useExistingModel(modelName: string): string | undefined {
       mlService
         .getExperiment(modelName, false)
         .then(() => isCurrent && setExisting({ name: modelName, exists: true }))
-        // dflow answers 404 for an unknown name; any other failure is not worth a warning here
+        // kMLOps answers 404 for an unknown name; any other failure is not worth a warning here
         .catch(() => isCurrent && setExisting({ name: modelName, exists: false }));
     }, NAME_CHECK_DELAY_MS);
     return () => {

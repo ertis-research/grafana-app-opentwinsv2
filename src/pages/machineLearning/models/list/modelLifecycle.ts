@@ -5,8 +5,8 @@ import type { Experiment, Run, TrainingStatus } from 'services/mlServices';
  * Where a model is in the Machine Learning workflow: train → a version is ready → deploy → in service.
  *
  * The state comes from three services, each with its own vocabulary:
- * - dflow, for every experiment: queued → launching_job → training → completed, or failed (with a reason in
- *   `status_reason`) or cancelled. dflow follows the training Job, so a failed training is reported. For
+ * - kMLOps, for every experiment: queued → launching_job → training → completed, or failed (with a reason in
+ *   `status_reason`) or cancelled. kMLOps follows the training Job, so a failed training is reported. For
  *   experiments that only exist in MLflow it derives the status from the runs. "cancelled" is only visible
  *   while the cleanup of a cancellation waits for a retry.
  * - MLflow, for every version (run): SCHEDULED, RUNNING, FINISHED, FAILED, KILLED.
@@ -34,10 +34,10 @@ export interface ModelStage {
 }
 
 const RUNNING_RUN_STATES = ['RUNNING', 'SCHEDULED'];
-/** dflow statuses before its training Job starts running. */
-const DFLOW_QUEUED_STATES = ['queued', 'launching_job'];
-/** dflow statuses this view understands; any other one is shown as dflow reports it. */
-const DFLOW_KNOWN_STATES = [...DFLOW_QUEUED_STATES, 'training', 'completed', 'failed', 'cancelled'];
+/** kMLOps statuses before its training Job starts running. */
+const KMLOPS_QUEUED_STATES = ['queued', 'launching_job'];
+/** kMLOps statuses this view understands; any other one is shown as kMLOps reports it. */
+const KMLOPS_KNOWN_STATES = [...KMLOPS_QUEUED_STATES, 'training', 'completed', 'failed', 'cancelled'];
 const FAILED_RUN_STATES = ['FAILED', 'KILLED'];
 const FINISHED_RUN_STATE = 'FINISHED';
 
@@ -111,16 +111,16 @@ const ACTIVE_TRAINING_STATUSES: TrainingStatus[] = ['queued', 'launching_job', '
 /** Whether a training is in progress (it can be cancelled and its logs keep changing). */
 export const isTrainingActive = (status: string | undefined): boolean => ACTIVE_TRAINING_STATUSES.includes(status as TrainingStatus);
 
-/** The experiment and the logs endpoint of dflow now share one vocabulary. */
+/** The experiment and the logs endpoint of kMLOps now share one vocabulary. */
 export const isExperimentTrainingActive = isTrainingActive;
 
 /**
- * Whether dflow trained the model, as opposed to one registered directly in MLflow. `source` is "mlflow"
- * for both, so the signal is `internalId`: the id of dflow's own record, which only experiments launched
- * through dflow have (checked against real responses; a failed MLflow-only experiment has it null).
+ * Whether kMLOps trained the model, as opposed to one registered directly in MLflow. `source` is "mlflow"
+ * for both, so the signal is `internalId`: the id of kMLOps's own record, which only experiments launched
+ * through kMLOps have (checked against real responses; a failed MLflow-only experiment has it null).
  * The configuration and the dataset are kept as signals for older records.
  */
-export const hasDflowTraining = (experiment: Experiment | undefined, hasKeptLogs: boolean): boolean =>
+export const hasKmlopsTraining = (experiment: Experiment | undefined, hasKeptLogs: boolean): boolean =>
   experiment !== undefined && (Boolean(experiment.internalId) || Boolean(experiment.config) || Boolean(experiment.csvFilename) || isExperimentTrainingActive(experiment.status) || hasKeptLogs);
 
 /** Tab a model opens on: its versions when it has any, otherwise the training that will produce the first one. */
@@ -150,11 +150,11 @@ const TRAINING_STATUS_LABELS: Record<TrainingStatus, { label: string; tone: Mode
 export const trainingStatusBadge = (status: TrainingStatus): { label: string; tone: ModelStage['tone'] } =>
   TRAINING_STATUS_LABELS[status] ?? { label: status, tone: 'warning' };
 
-/** dflow's reason when the pod is gone (Job TTL); the logs shown then are the last ones received. */
+/** kMLOps's reason when the pod is gone (Job TTL); the logs shown then are the last ones received. */
 const POD_GONE_REASON = /no longer exists/i;
 
 /**
- * Note above the last logs received once the training is over: dflow's reason when it gives one, and
+ * Note above the last logs received once the training is over: kMLOps's reason when it gives one, and
  * otherwise whether the pod is gone (no pod in the last response, or the reason says so) or still exists.
  */
 export const staleLogsNote = (reason: string | null, podGone = false): string => {
@@ -175,20 +175,20 @@ const plural = (count: number, word: string) => `${count} ${word}${count === 1 ?
 export function modelStage(experiment: Experiment | undefined, runs: Run[], deployments: DeployedModel[], operations: DeployingOp[]): ModelStage {
   const latestRun = runs[0];
   const finishedRuns = runs.filter((run) => runStatus(run) === FINISHED_RUN_STATE);
-  // dflow resolves the status of every experiment, whether it started locally or only exists in MLflow
-  const dflowStatus = experiment?.status;
+  // kMLOps resolves the status of every experiment, whether it started locally or only exists in MLflow
+  const kmlopsStatus = experiment?.status;
   const statusReason = experiment?.statusReason?.trim() || undefined;
 
-  if (dflowStatus && DFLOW_QUEUED_STATES.includes(dflowStatus)) {
+  if (kmlopsStatus && KMLOPS_QUEUED_STATES.includes(kmlopsStatus)) {
     return {
       id: 'queued',
       label: 'Queued',
-      description: 'dflow is uploading the data and starting the training job.',
+      description: 'kMLOps is uploading the data and starting the training job.',
       tone: 'info',
       steps: ['current', 'pending', 'pending', 'pending'],
     };
   }
-  if (dflowStatus === 'training' || (latestRun && RUNNING_RUN_STATES.includes(runStatus(latestRun)))) {
+  if (kmlopsStatus === 'training' || (latestRun && RUNNING_RUN_STATES.includes(runStatus(latestRun)))) {
     return {
       id: 'training',
       label: 'Training',
@@ -198,17 +198,17 @@ export function modelStage(experiment: Experiment | undefined, runs: Run[], depl
     };
   }
 
-  const dflowFailed = dflowStatus === 'failed';
-  const latestFailed = dflowFailed || (latestRun !== undefined && FAILED_RUN_STATES.includes(runStatus(latestRun)));
+  const kmlopsFailed = kmlopsStatus === 'failed';
+  const latestFailed = kmlopsFailed || (latestRun !== undefined && FAILED_RUN_STATES.includes(runStatus(latestRun)));
   const hasFinishedVersion = finishedRuns.length > 0;
   // A failed training does not take the earlier versions away: say it, but let the model carry on
   const failedNote =
     latestFailed && hasFinishedVersion
       ? `The latest training failed${statusReason ? `: ${statusReason}` : ''}. The earlier versions can still be used.`
       : undefined;
-  // The cleanup of a cancellation that failed keeps the training as "cancelled" until dflow retries it
+  // The cleanup of a cancellation that failed keeps the training as "cancelled" until kMLOps retries it
   const cancelledNote =
-    dflowStatus === 'cancelled' ? 'A cancelled training is still being cleaned up. dflow retries the cleanup automatically.' : undefined;
+    kmlopsStatus === 'cancelled' ? 'A cancelled training is still being cleaned up. kMLOps retries the cleanup automatically.' : undefined;
   const note = [cancelledNote, failedNote].filter(Boolean).join(' ') || undefined;
   const runningOperation = operations.find(isOperationInProgress);
 
@@ -267,11 +267,11 @@ export function modelStage(experiment: Experiment | undefined, runs: Run[], depl
       note,
     };
   }
-  if (dflowStatus && !DFLOW_KNOWN_STATES.includes(dflowStatus)) {
+  if (kmlopsStatus && !KMLOPS_KNOWN_STATES.includes(kmlopsStatus)) {
     return {
       id: 'unknown',
       label: 'Unknown',
-      description: `dflow reports the status "${dflowStatus}", which this view does not know, and there is no trained version yet.`,
+      description: `kMLOps reports the status "${kmlopsStatus}", which this view does not know, and there is no trained version yet.`,
       tone: 'warning',
       steps: ['pending', 'pending', 'pending', 'pending'],
     };

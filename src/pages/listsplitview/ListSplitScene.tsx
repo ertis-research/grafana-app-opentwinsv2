@@ -31,6 +31,8 @@ export interface PaginatedList {
     currentPage: number;
     pageSize: number;
     totalPages: number;
+    /** Whether another page exists, when the backend reports it; otherwise a short page is taken as the last one. */
+    hasNext?: boolean;
 }
 
 
@@ -107,7 +109,8 @@ export class ListSplitScene extends SceneObjectBase<ListSplitSceneState> {
             });
 
             const newItems = data.items || [];
-            const isLastPage = newItems.length < pageSize;
+            // Prefer the backend's has-next: a full last page would otherwise trigger an extra request
+            const isLastPage = data.hasNext !== undefined ? !data.hasNext : newItems.length < pageSize;
 
             this.setState({
                 list: reset ? newItems : [...list, ...newItems],

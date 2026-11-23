@@ -1,4 +1,4 @@
-import { defaultModelTab, hasDflowTraining, hasTrainedVersion, isOperationInProgress, modelStage, operationStep, ownedByModel, pickShownTab, summarizeDeployError } from 'pages/machineLearning/models/list/modelLifecycle';
+import { defaultModelTab, hasKmlopsTraining, hasTrainedVersion, isOperationInProgress, modelStage, operationStep, ownedByModel, pickShownTab, summarizeDeployError } from 'pages/machineLearning/models/list/modelLifecycle';
 import type { DeployedModel, DeployingOp } from 'services/bentloyService';
 import type { Experiment, Run } from 'services/mlServices';
 
@@ -10,7 +10,7 @@ const deployment = (runId?: string): DeployedModel => ({ id: 'model-pump', servi
 const operation = (status: string, runId = 'r2', error?: string): DeployingOp => ({ id: `op-${status}`, status, deployedName: 'pump-v2', runId, error }) as DeployingOp;
 
 describe('modelStage', () => {
-  it('follows dflow while it prepares the training', () => {
+  it('follows kMLOps while it prepares the training', () => {
     expect(modelStage(experiment('local', 'queued'), [], [], []).id).toBe('queued');
     expect(modelStage(experiment('local', 'launching_job'), [], [], []).id).toBe('queued');
     expect(modelStage(experiment('local', 'training'), [], [], []).id).toBe('training');
@@ -71,30 +71,30 @@ describe('hasTrainedVersion', () => {
   });
 });
 
-describe('hasDflowTraining', () => {
+describe('hasKmlopsTraining', () => {
   const withFields = (fields: Partial<Experiment>): Experiment => ({ ...experiment('mlflow', 'completed'), ...fields }) as Experiment;
 
   it('is false for a model registered directly in MLflow', () => {
-    expect(hasDflowTraining(undefined, false)).toBe(false);
-    expect(hasDflowTraining(experiment('mlflow', 'completed'), false)).toBe(false);
+    expect(hasKmlopsTraining(undefined, false)).toBe(false);
+    expect(hasKmlopsTraining(experiment('mlflow', 'completed'), false)).toBe(false);
   });
 
-  it('does not count a failed status that dflow derived for an MLflow-only model', () => {
-    expect(hasDflowTraining(withFields({ status: 'failed', statusReason: 'No successful run in MLflow', internalId: null as unknown as undefined }), false)).toBe(false);
+  it('does not count a failed status that kMLOps derived for an MLflow-only model', () => {
+    expect(hasKmlopsTraining(withFields({ status: 'failed', statusReason: 'No successful run in MLflow', internalId: null as unknown as undefined }), false)).toBe(false);
   });
 
-  it('counts a failed job that dflow launched, even without configuration or dataset', () => {
-    expect(hasDflowTraining(withFields({ status: 'failed', internalId: '2938208a' }), false)).toBe(true);
+  it('counts a failed job that kMLOps launched, even without configuration or dataset', () => {
+    expect(hasKmlopsTraining(withFields({ status: 'failed', internalId: '2938208a' }), false)).toBe(true);
   });
 
   it('is true with a stored configuration or dataset', () => {
-    expect(hasDflowTraining(withFields({ config: { input_features: [] } }), false)).toBe(true);
-    expect(hasDflowTraining(withFields({ csvFilename: 'pump.csv' }), false)).toBe(true);
+    expect(hasKmlopsTraining(withFields({ config: { input_features: [] } }), false)).toBe(true);
+    expect(hasKmlopsTraining(withFields({ csvFilename: 'pump.csv' }), false)).toBe(true);
   });
 
   it('is true while training or when logs were kept', () => {
-    expect(hasDflowTraining(experiment('mlflow', 'training'), false)).toBe(true);
-    expect(hasDflowTraining(experiment('mlflow', 'completed'), true)).toBe(true);
+    expect(hasKmlopsTraining(experiment('mlflow', 'training'), false)).toBe(true);
+    expect(hasKmlopsTraining(experiment('mlflow', 'completed'), true)).toBe(true);
   });
 });
 

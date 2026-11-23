@@ -3,7 +3,7 @@ import { SceneComponentProps } from "@grafana/scenes";
 import { Alert, Button, Tab, TabsBar, useStyles2 } from "@grafana/ui";
 import { ListSplitRenderer } from "pages/listsplitview/ListSplitRenderer";
 import type { MachineLearningListScene, MachineLearningListSceneState, ModelViewTab } from "./MachineLearningListScene";
-import { hasDflowTraining, hasTrainedVersion, isOperationInProgress, modelStage, ownedByModel, pickShownTab } from "./modelLifecycle";
+import { hasKmlopsTraining, hasTrainedVersion, isOperationInProgress, modelStage, ownedByModel, pickShownTab } from "./modelLifecycle";
 import { TrainingTab } from "./TrainingTab";
 import { ModelOverview } from "./ModelOverview";
 import { VersionTab } from "./VersionTab";
@@ -68,7 +68,7 @@ export const MachineLearningListRenderer = ({ model }: SceneComponentProps<any>)
     const hasKeptLogs = Boolean(experiment && trainingLogs[experiment.experimentName]?.logs);
     const unavailableTabs: Partial<Record<ModelViewTab, string>> = {
         version: runs.length > 0 ? undefined : 'No trained version yet. Follow the training in Training job.',
-        training: hasDflowTraining(experiment, hasKeptLogs) ? undefined : 'This model was registered directly in MLflow; there is no dflow training data.',
+        training: hasKmlopsTraining(experiment, hasKeptLogs) ? undefined : 'This model was registered directly in MLflow; there is no kMLOps training data.',
         deployments:
             trained || deployments.length > 0 || modelOperations.length > 0 ? undefined : 'Available once a version of the model finishes training',
         try:
@@ -96,12 +96,12 @@ export const MachineLearningListRenderer = ({ model }: SceneComponentProps<any>)
             </TabsBar>
             {nothingToShow && (
                 <Alert className={styles.nothingToShow} severity="info" title="Nothing to show for this model yet">
-                    It has no trained versions in MLflow and no training job in dflow.
+                    It has no trained versions in MLflow and no training job in kMLOps.
                 </Alert>
             )}
             {!nothingToShow && (
             <div className={styles.tabContent}>
-                {shownTab === 'version' && selectedRun && <VersionTab run={selectedRun} />}
+                {shownTab === 'version' && selectedRun && <VersionTab run={selectedRun} experimentName={experiment?.experimentName} />}
                 {shownTab === 'training' && <TrainingTab scene={scene} experiment={experiment} />}
                 {shownTab === 'deployments' && <DeploymentsTab scene={scene} deployments={deployments} operations={modelOperations} />}
                 {shownTab === 'try' && <TryItTab scene={scene} deployments={deployments} />}

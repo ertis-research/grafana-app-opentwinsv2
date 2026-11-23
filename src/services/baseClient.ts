@@ -5,6 +5,9 @@ import { retryDelayMs, shouldRetryRequest } from './transientRetry';
 import pluginJson from '../plugin.json';
 import { fromEvent, lastValueFrom, takeUntil } from 'rxjs';
 
+/** Whether a BackendSrv / fetch error is an HTTP 404. */
+export const isNotFound = (err: unknown): boolean => (err as { status?: number } | undefined)?.status === 404;
+
 /** Extracts the most useful message from a BackendSrv / fetch error. */
 export function describeApiError(error: any, fallback: string): string {
     if (typeof error?.data === 'string' && error.data.trim()) {

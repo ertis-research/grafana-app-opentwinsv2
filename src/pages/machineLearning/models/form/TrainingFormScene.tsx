@@ -26,8 +26,8 @@ export function trainingSubmitIssue(state: ThingFormSceneState): string | null {
 }
 
 /**
- * Form to train a Machine Learning model with dflow: a CSV and a Ludwig configuration, built from the
- * columns of the CSV or written as JSON. It reuses the Thing form scene, but submits to dflow.
+ * Form to train a Machine Learning model with kMLOps: a CSV and a Ludwig configuration, built from the
+ * columns of the CSV or written as JSON. It reuses the Thing form scene, but submits to kMLOps.
  */
 export class TrainingFormScene extends ThingFormScene {
   public static override Component = createFormPage<ThingFormScene>({
@@ -60,7 +60,7 @@ export class TrainingFormScene extends ThingFormScene {
     const request = new FormData();
     request.append('csv_file', fields.file!, fields.dataset!.fileName);
     request.append('config_json', JSON.stringify(config));
-    // dflow only stores the model type; the Ludwig configuration decides the training
+    // kMLOps only stores the model type; the Ludwig configuration decides the training
     request.append('model_type', typeof config.model_type === 'string' ? config.model_type : 'ecd');
     // One model is one experiment: a known name adds a new version (run) to that model
     request.append('experiment_name', fields.modelName.trim());

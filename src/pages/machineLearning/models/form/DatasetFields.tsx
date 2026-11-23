@@ -9,7 +9,7 @@ const PREVIEW_ROWS = 5;
 
 /**
  * Upload of the training CSV: a drop zone until a file is chosen, then its name, size and first rows.
- * The file is read in the browser only to show it and deduce the column types; dflow receives it whole.
+ * The file is read in the browser only to show it and deduce the column types; kMLOps receives it whole.
  */
 export const DatasetFields = ({ dataset, onLoad, onClear }: {
   dataset: DatasetSummary | null;

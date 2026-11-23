@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { cx } from '@emotion/css';
 import { ClipboardButton, useStyles2 } from '@grafana/ui';
 import { getFormLayoutStyles } from 'components/forms/formLayout.styles';
-import { describeApiError } from 'services/baseClient';
+import { describeApiError, isNotFound } from 'services/baseClient';
 import { mlService } from 'services/mlServices';
 import type { MachineLearningListScene, MachineLearningListSceneState } from './MachineLearningListScene';
 import { isExperimentTrainingActive, isTrainingActive, staleLogsNote, trainingStatusBadge } from './modelLifecycle';
@@ -16,18 +16,16 @@ const STICK_TO_BOTTOM_TOLERANCE_PX = 24;
 interface TrainingLogsPanelProps {
   scene: MachineLearningListScene;
   experimentName: string;
-  /** dflow status of the experiment; a change to an active one (a new training) restarts the polling. */
+  /** kMLOps status of the experiment; a change to an active one (a new training) restarts the polling. */
   experimentStatus?: string;
   /** Changes on every reload of the model (e.g. the experiment object); retries the logs after a 404. */
   reloadToken?: unknown;
 }
 
-const isNotFound = (err: unknown) => (err as { status?: number } | undefined)?.status === 404;
-
 /**
- * Live log of the training of a model, as a collapsible section like the Ludwig configuration. dflow returns
+ * Live log of the training of a model, as a collapsible section like the Ludwig configuration. kMLOps returns
  * the last lines each time, so every response replaces the previous one. Responses are stored in the scene,
- * not here: dflow removes the training pod a minute after it ends, and the last logs received must survive
+ * not here: kMLOps removes the training pod a minute after it ends, and the last logs received must survive
  * this panel being unmounted (tab or branch changes). Render it with `key={experimentName}`: the polling
  * state belongs to one experiment and is reset by remounting.
  */
@@ -123,7 +121,7 @@ export const TrainingLogsPanel = ({ scene, experimentName, experimentStatus, rel
 
   // The summary says how the training is doing without opening the section
   const summaryDetails = [kept ? trainingStatusBadge(kept.status).label : undefined, kept?.podPhase].filter(Boolean);
-  // Once the training ended the text is the last received, whatever dflow said in its final response
+  // Once the training ended the text is the last received, whatever kMLOps said in its final response
   const showStaleNote = kept !== undefined && lastLogs !== '' && (!active || kept.reason !== null);
   const placeholder = kept?.reason ?? 'Waiting for the first log lines…';
 

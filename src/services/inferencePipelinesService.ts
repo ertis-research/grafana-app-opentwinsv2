@@ -54,8 +54,32 @@ export interface PipelineTriggerResponse {
   job_name: string;
 }
 
-/** Largest page the backend accepts. */
-const MAX_PAGE_SIZE = 100;
+/** Pagination block of `GET /api/v1/automations/` (same shape as kMLOps). `total_items` counts only matches of `search`. */
+export interface AutomationPagination {
+  total_items: number;
+  total_pages: number;
+  current_page: number;
+  page_size: number;
+  has_next: boolean;
+  has_prev: boolean;
+}
+
+/** Raw body of `GET /api/v1/automations/`. */
+export interface AutomationListResponse {
+  results: InferencePipeline[];
+  pagination: AutomationPagination;
+}
+
+/** One page of pipelines with the pagination in camelCase. `totalPages` is 0 when nothing matches. */
+export interface PaginatedPipelines {
+  items: InferencePipeline[];
+  totalCount: number;
+  currentPage: number;
+  pageSize: number;
+  totalPages: number;
+  hasNext: boolean;
+  hasPrev: boolean;
+}
 
 /**
  * Client of the inference pipelines service (opentwinsv2-inference-pipelines), which runs ML models
@@ -75,24 +99,26 @@ class InferencePipelinesService extends BaseApiClient {
   }
 
   /**
-   * One page of pipelines. The backend pages with `pageSize` 10 by default (100 at most) and does not
-   * return the total, so callers that need every pipeline should use {@link listAllAutomations}.
+   * One page of pipelines (`page` is 1-based; `pageSize` 10 by default, 100 at most) with the totals of the
+   * matches of `search`.
    * Failures are not shown as a Grafana alert: callers report them.
    */
-  listAutomations(params?: { page?: number; pageSize?: number; search?: string }, signal?: AbortSignal) {
-    return this.get<InferencePipeline[]>(`${this.API_V1}/`, params, undefined, signal, false);
-  }
-
-  /** Every pipeline whose name contains `search`, requesting the largest pages until a short one arrives. */
-  async listAllAutomations(search?: string, signal?: AbortSignal): Promise<InferencePipeline[]> {
-    const pipelines: InferencePipeline[] = [];
-    for (let page = 1; ; page++) {
-      const pageItems = await this.listAutomations({ page, pageSize: MAX_PAGE_SIZE, search: search || undefined }, signal);
-      pipelines.push(...pageItems);
-      if (pageItems.length < MAX_PAGE_SIZE) {
-        return pipelines;
-      }
-    }
+  async listAutomations(
+    params?: { page?: number; pageSize?: number; search?: string },
+    signal?: AbortSignal
+  ): Promise<PaginatedPipelines> {
+    const response = await this.get<AutomationListResponse>(`${this.API_V1}/`, params, undefined, signal, false);
+    const items = response.results ?? [];
+    const pagination = response.pagination;
+    return {
+      items,
+      totalCount: pagination?.total_items ?? items.length,
+      currentPage: pagination?.current_page ?? params?.page ?? 1,
+      pageSize: pagination?.page_size ?? params?.pageSize ?? items.length,
+      totalPages: pagination?.total_pages ?? 0,
+      hasNext: pagination?.has_next ?? false,
+      hasPrev: pagination?.has_prev ?? false,
+    };
   }
 
   getAutomation(id: number, signal?: AbortSignal) {

@@ -1,5 +1,5 @@
 import { ListItem, PaginatedList } from "pages/listsplitview/ListSplitScene"
-import { BaseApiClient } from "./baseClient"
+import { BaseApiClient, describeApiError } from "./baseClient"
 import { mapKeys, camelCase } from 'lodash';
 
 export interface DeployedModel extends ListItem{
@@ -50,6 +50,63 @@ export interface PaginatedDeployingOps extends Omit<PaginatedList, 'items'>{
     items: DeployingOp[]
 }
 
+/**
+ * Why a deployment name cannot be used, or `undefined` when it may be accepted. The maximum length is
+ * not checked here: it depends on the gateway's configured prefix, so only the server knows it.
+ */
+export function validateDeployName(name: string): string | undefined {
+    const trimmed = name.trim();
+    if (trimmed.length === 0 || !/[a-z0-9]/i.test(trimmed)) {
+        return 'Use a name with at least one letter or digit.';
+    }
+    return undefined;
+}
+
+/** A failed `deploy_model`, classified from the HTTP status and the structured fields of the body. */
+export type DeployError =
+    | { kind: 'nameInUse'; resourceName: string; runId?: string; experimentName?: string; detail: string }
+    | { kind: 'inProgress'; resourceName: string; operationId: string; status: string; detail: string }
+    | { kind: 'invalidName'; maxLength?: number; detail: string }
+    | { kind: 'unavailable'; detail: string }
+    | { kind: 'other'; message: string };
+
+/**
+ * Classifies a `postDeploy` failure. Only the status and the `conflict` / `invalid_field` fields
+ * are used, never the wording of `detail`, which Bentloy may change.
+ */
+export function parseDeployError(err: unknown): DeployError {
+    const { status, data } = (err ?? {}) as { status?: number; data?: Record<string, unknown> | string };
+    const body: Record<string, unknown> = data && typeof data === 'object' ? data : {};
+    const text = (value: unknown): string | undefined => (typeof value === 'string' && value !== '' ? value : undefined);
+    const detail = text(body.detail) ?? text(body.error) ?? '';
+
+    if (status === 409 && body.conflict === 'exists') {
+        return {
+            kind: 'nameInUse',
+            resourceName: text(body.resource_name) ?? '',
+            runId: text(body.run_id),
+            experimentName: text(body.experiment_name),
+            detail,
+        };
+    }
+    if (status === 409 && body.conflict === 'in_progress') {
+        return {
+            kind: 'inProgress',
+            resourceName: text(body.resource_name) ?? '',
+            operationId: text(body.operation_id) ?? '',
+            status: text(body.status) ?? '',
+            detail,
+        };
+    }
+    if (status === 400 && body.invalid_field === 'deployed_name') {
+        return { kind: 'invalidName', maxLength: typeof body.max_length === 'number' ? body.max_length : undefined, detail };
+    }
+    if (status === 503) {
+        return { kind: 'unavailable', detail };
+    }
+    return { kind: 'other', message: describeApiError(err, 'Could not deploy the model.') };
+}
+
 class BentloyService extends BaseApiClient{
     constructor(){
         super('bentloy-api')
@@ -94,7 +151,7 @@ class BentloyService extends BaseApiClient{
     }
 
     /**
-     * Every deployed model and deploy operation. `list_models` pages both lists at once (from page 0,
+     * Every deployed model and deploy operation. `list_models` pages both lists at once (1-based,
      * 10 items by default), so a single call misses everything after the first page.
      * With `filters.experimentName`, only those of one model.
      */
@@ -103,7 +160,7 @@ class BentloyService extends BaseApiClient{
         const deployed: DeployedModel[] = [];
         const ops: DeployingOp[] = [];
         let first: Awaited<ReturnType<BentloyService['getModels']>> | undefined;
-        for (let page = 0; ; page++) {
+        for (let page = 1; ; page++) {
             const result = await this.getModels({ page, pageSize, ...filters });
             first ??= result;
             deployed.push(...result.deployed.items);
@@ -123,8 +180,12 @@ class BentloyService extends BaseApiClient{
         };
     }
 
-    /** Deploys a version (run) of a model (experiment), naming the deployment `deployName`. */
-    async postDeploy(deployName: string, runId: string, experimentName: string){
+    /**
+     * Deploys a version (run) of a model (experiment), naming the deployment `deployName`.
+     * Failures keep the BackendSrv `status` and `data`, so `parseDeployError` can classify them.
+     * With `overwrite`, Bentloy replaces an existing deployment of that name instead of answering 409.
+     */
+    async postDeploy(deployName: string, runId: string, experimentName: string, options: { overwrite?: boolean } = {}){
         if(deployName.length===0){
             throw new Error("The name of the deployment cannot be empty");
         }
@@ -141,7 +202,8 @@ class BentloyService extends BaseApiClient{
             "deployed_name": deployName,
             "append_date": false,
             // Lets Bentloy tell which model the deployment belongs to, to list them per model
-            "experiment_name": experimentName
+            "experiment_name": experimentName,
+            "overwrite": options.overwrite ?? false
         }
 
         // Bentloy answers invalid requests with 400/403/500 and their reason in `detail`, which the
@@ -191,7 +253,7 @@ class BentloyService extends BaseApiClient{
 
     async postPredict(model: DeployedModel, input: Record<string,any>){
         const payload = {
-            "model_name": model.id,
+            "model_name": bentloyModelName(model),
             "data": input,
             "model_url": model.predictEndpoint
         }
@@ -201,7 +263,7 @@ class BentloyService extends BaseApiClient{
     async postBatchPredict(model: DeployedModel, input: Array<Record<string, any>>){
         const payload = {
             "requests": input.map((inputData) => {return {
-                "model_name": model.id,
+                "model_name": bentloyModelName(model),
                 "data": inputData,
                 "model_url": model.predictEndpoint
             }})
@@ -211,5 +273,13 @@ class BentloyService extends BaseApiClient{
 }
 
 
+
+/**
+ * Name Bentloy resolves as `bentloy-model-{slug}`. `id` is the k8s service name, which would double the prefix;
+ * the fallbacks cover deployments whose inferred name is missing.
+ */
+function bentloyModelName(model: DeployedModel): string {
+    return model.inferredModelName || model.modelSlug || model.id
+}
 
 export const bentloyService = new BentloyService();

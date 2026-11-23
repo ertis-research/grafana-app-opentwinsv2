@@ -2,6 +2,9 @@ import { BaseApiClient } from "./baseClient";
 import { ListItem, PaginatedList } from "pages/listsplitview/ListSplitScene";
 import { mapKeys, camelCase } from 'lodash';
 
+/** kMLOps rejects (422) a metrics/history request with more than 100 distinct `keys`. */
+const METRIC_HISTORY_MAX_KEYS_PER_REQUEST = 100;
+
 export interface Run extends ListItem{
   runId: string
   status: string
@@ -15,11 +18,20 @@ export interface Run extends ListItem{
   tags: Record<string, string>
 }
 
+/** One value of a metric logged by MLflow during training (kMLOps `.../runs/{run_id}/metrics/history`). */
+export interface MetricHistoryPoint {
+  /** Training step; for Ludwig it is the epoch. */
+  step: number;
+  value: number;
+  /** Milliseconds since the epoch. */
+  timestamp: number;
+}
+
 export interface PaginatedModels extends Omit<PaginatedList, 'items'>{
   items: Run[];
 }
 
-/** Status of a training as dflow reports it with its logs. */
+/** Status of a training as kMLOps reports it with its logs. */
 export type TrainingStatus = 'queued' | 'launching_job' | 'training' | 'completed' | 'failed' | 'cancelled';
 
 export interface Experiment extends ListItem{
@@ -27,11 +39,11 @@ export interface Experiment extends ListItem{
   source: string
   mlflowId?: string
   internalId?: string
-  /** dflow resolves it for every experiment; unknown strings are tolerated in case dflow adds new statuses. */
+  /** kMLOps resolves it for every experiment; unknown strings are tolerated in case kMLOps adds new statuses. */
   status?: TrainingStatus | (string & {})
-  /** Why the training failed (or why its cancellation is incomplete), when dflow knows. */
+  /** Why the training failed (or why its cancellation is incomplete), when kMLOps knows. */
   statusReason?: string | null
-  /** Creation time as dflow reports it. */
+  /** Creation time as kMLOps reports it. */
   createdAt?: number
   location?: string
   model?: string
@@ -45,7 +57,7 @@ export interface PaginatedExperiments extends Omit<PaginatedList, 'items'>{
   items: Experiment[]
 }
 
-/** What a cancellation removed (dflow `cleanup_cancelled_training`). */
+/** What a cancellation removed (kMLOps `cleanup_cancelled_training`). */
 export interface CancelledTrainingCleanup {
   k8sJob: string | null;
   mlflowRuns: string[];
@@ -54,7 +66,7 @@ export interface CancelledTrainingCleanup {
   localRecord: boolean;
 }
 
-/** Answer of dflow POST /api/mlops/experiments/{name}/cancel. */
+/** Answer of kMLOps POST /api/mlops/experiments/{name}/cancel. */
 export interface CancelTrainingResult {
   message: string;
   experimentName: string;
@@ -62,14 +74,14 @@ export interface CancelTrainingResult {
   status: 'cancelled';
   /** The model had no other versions, so the whole experiment was deleted. */
   experimentDeleted: boolean;
-  /** `false` when a cleanup step failed: the training stays `cancelled` and dflow retries by itself. */
+  /** `false` when a cleanup step failed: the training stays `cancelled` and kMLOps retries by itself. */
   cleanupComplete: boolean;
   deleted: CancelledTrainingCleanup;
   /** One message per cleanup step that failed. */
   errors: string[];
 }
 
-/** Last log lines of the training of an experiment (dflow GET /api/mlops/experiments/{name}/logs). */
+/** Last log lines of the training of an experiment (kMLOps GET /api/mlops/experiments/{name}/logs). */
 export interface TrainingLogs {
   experimentName: string;
   trainingId: string | null;
@@ -85,7 +97,7 @@ export interface TrainingLogs {
   reason: string | null;
 }
 
-class DFlowService extends BaseApiClient {
+class KmlopsService extends BaseApiClient {
   constructor() {
     super('ml-api');
   }
@@ -106,7 +118,7 @@ class DFlowService extends BaseApiClient {
 
   /**
    * Starts a training: multipart with csv_file, config_json (Ludwig configuration), model_type,
-   * experiment_name, model_name and dependencies (see dflow POST /api/mlops/experiments).
+   * experiment_name, model_name and dependencies (see kMLOps POST /api/mlops/experiments).
    */
   createExperiment(formData: FormData) {
     return this.requestWithNativeFetch<any>('POST', `${this.API_MLOPS}/experiments`, formData);
@@ -122,12 +134,16 @@ class DFlowService extends BaseApiClient {
         ...rest
       };
     });
-    const item = {
-      ...rawResponse.pagination,
-      items: mappedItems
+    const pagination = rawResponse.pagination ?? {};
+    const result: PaginatedList = {
+      items: mappedItems,
+      totalCount: pagination.total_items ?? mappedItems.length,
+      currentPage: pagination.current_page ?? 1,
+      pageSize: pagination.page_size ?? params?.pageSize ?? mappedItems.length,
+      totalPages: pagination.total_pages ?? 1,
+      hasNext: pagination.has_next,
     };
-    console.log(item);
-    return item;
+    return result;
   }
 
   /** @param showErrorAlert `false` when the caller handles a missing experiment itself (e.g. checking whether a name is taken). */
@@ -163,7 +179,7 @@ class DFlowService extends BaseApiClient {
   }
 
   async getRuns(experimentName: string, params?: { page?: number; pageSize?: number; search?: string }, signal?: AbortSignal) {
-    const rawResponse = await this.get<any>(`${this.API_MLOPS}/experiments/${experimentName}/runs`, params, undefined, signal);
+    const rawResponse = await this.get<any>(`${this.API_MLOPS}/experiments/${encodeURIComponent(experimentName)}/runs`, params, undefined, signal);
     const mappedItems: Run[] = rawResponse.results.map((apiItem: any) => {
       const camelCaseData = mapKeys(apiItem, (value, key) => camelCase(key));
       const { runId, ...rest } = camelCaseData;
@@ -176,18 +192,53 @@ class DFlowService extends BaseApiClient {
       ...rawResponse.pagination,
       items: mappedItems
     };
-    console.log(item);
     return item;
   }
 
   /**
-   * Every run of an experiment, newest first. dflow pages them (20 by default, from page 0), so a
+   * Value of each metric at every training step (epoch) of a run, sorted by step. Keys are returned exactly
+   * as MLflow stores them (e.g. `train_metrics.failure.loss`); unknown keys come back as an empty list.
+   * Without `keys`, kMLOps returns every metric of the run.
+   */
+  async getRunMetricHistory(
+    experimentName: string,
+    runId: string,
+    keys: string[],
+    signal?: AbortSignal
+  ): Promise<Record<string, MetricHistoryPoint[]>> {
+    const distinctKeys = Array.from(new Set(keys));
+    // No keys = ask for every metric of the run in a single request
+    const keyChunks: string[][] = [[]];
+    if (distinctKeys.length > 0) {
+      keyChunks.length = 0;
+      for (let start = 0; start < distinctKeys.length; start += METRIC_HISTORY_MAX_KEYS_PER_REQUEST) {
+        keyChunks.push(distinctKeys.slice(start, start + METRIC_HISTORY_MAX_KEYS_PER_REQUEST));
+      }
+    }
+    const partialResults = await Promise.all(
+      keyChunks.map(async (chunk) => {
+        // Repeated `keys` params are built by hand so they do not depend on how BackendSrv serializes arrays
+        const query = chunk.map((key) => `keys=${encodeURIComponent(key)}`).join('&');
+        const response = await this.get<{ run_id: string; metrics: Record<string, MetricHistoryPoint[]> }>(
+          `${this.API_MLOPS}/experiments/${encodeURIComponent(experimentName)}/runs/${encodeURIComponent(runId)}/metrics/history${query ? `?${query}` : ''}`,
+          undefined,
+          undefined,
+          signal
+        );
+        return response.metrics ?? {};
+      })
+    );
+    return partialResults.reduce<Record<string, MetricHistoryPoint[]>>((merged, partial) => ({ ...merged, ...partial }), {});
+  }
+
+  /**
+   * Every run of an experiment, newest first. kMLOps pages them (20 by default, 1-based), so a
    * single call misses the older ones.
    */
   async getAllRuns(experimentName: string): Promise<Run[]> {
     const pageSize = 100;
     const runs: Run[] = [];
-    for (let page = 0; ; page++) {
+    for (let page = 1; ; page++) {
       const result: any = await this.getRuns(experimentName, { page, pageSize });
       runs.push(...result.items);
       if (!result.has_next || result.items.length === 0) {
@@ -196,7 +247,7 @@ class DFlowService extends BaseApiClient {
     }
   }
 
-  /** dflow deletes experiments by name, from its local state and from MLflow. */
+  /** kMLOps deletes experiments by name, from its local state and from MLflow. */
   deleteExperiment(experimentName: string) {
     return this.delete<any>(`${this.API_MLOPS}/experiments/${encodeURIComponent(experimentName)}`);
   }
@@ -229,4 +280,4 @@ class DFlowService extends BaseApiClient {
 
 
 
-export const mlService = new DFlowService();
+export const mlService = new KmlopsService();

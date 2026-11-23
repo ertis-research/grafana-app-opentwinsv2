@@ -1,4 +1,4 @@
-import { formatMetric, groupMetrics, parseLoggedValue, parsePrediction, runFeatures, trainingSettings } from 'pages/machineLearning/models/list/ludwigRun';
+import { formatMetric, groupMetrics, parseLoggedValue, parsePrediction, runFeatures, toEpochFrame, trainingCurveKeys, trainingSettings } from 'pages/machineLearning/models/list/ludwigRun';
 import type { Run } from 'services/mlServices';
 
 const run = (params: Record<string, string>, metrics: Record<string, number> = {}): Run =>
@@ -52,6 +52,83 @@ describe('metrics', () => {
     expect(groups[1].metrics).toEqual([{ name: 'overheating · accuracy', value: 0.9412 }]);
     expect(formatMetric(0.123456)).toBe('0.1235');
     expect(formatMetric(3)).toBe('3');
+  });
+
+  it('puts model.* in its own group with readable labels', () => {
+    const groups = groupMetrics({
+      'train_metrics.combined.loss': 0.5,
+      'validation_metrics.combined.loss': 0.6,
+      'test_metrics.combined.loss': 0.7,
+      'validation_metrics.failure.accuracy': 0.9,
+      'test_metrics.failure.accuracy': 0.8,
+      'model.trainable_params': 100,
+      'model.total_params': 120,
+      'model.size_mb': 1.5,
+      'model.other_thing': 2,
+    });
+    expect(groups.map((group) => group.split)).toEqual(['Training', 'Validation', 'Test', 'Model']);
+    expect(groups[0].metrics).toEqual([{ name: 'combined · loss', value: 0.5 }]);
+    expect(groups[1].metrics.map((m) => m.name)).toEqual(['combined · loss', 'failure · accuracy']);
+    expect(groups[2].metrics.map((m) => m.name)).toEqual(['combined · loss', 'failure · accuracy']);
+    expect(groups[3].metrics.map((m) => m.name)).toEqual(['other_thing', 'Size (MB)', 'Total parameters', 'Trainable parameters']);
+  });
+
+  it('spaces underscores only in the metric segment, keeping the feature name verbatim', () => {
+    const groups = groupMetrics({
+      'validation_metrics.motor_temp.mean_absolute_error': 1,
+      'validation_metrics.failure.roc_auc': 2,
+    });
+    expect(groups[0].metrics.map((m) => m.name)).toEqual(['failure · roc auc', 'motor_temp · mean absolute error']);
+    const [curve] = trainingCurveKeys({ 'train_metrics.motor_temp.mean_absolute_error': 1 });
+    expect(curve).toEqual({
+      id: 'motor_temp.mean_absolute_error',
+      label: 'motor_temp · mean absolute error',
+      keys: { Training: 'train_metrics.motor_temp.mean_absolute_error' },
+    });
+  });
+
+  it('works for old runs with only model.* metrics', () => {
+    const groups = groupMetrics({ 'model.size_mb': 2 });
+    expect(groups).toEqual([{ split: 'Model', metrics: [{ name: 'Size (MB)', value: 2 }] }]);
+  });
+});
+
+describe('training curves', () => {
+  it('builds curves from the split metrics, omitting missing splits, combined loss first', () => {
+    const curves = trainingCurveKeys({
+      'train_metrics.failure.accuracy': 1,
+      'validation_metrics.failure.accuracy': 1,
+      'train_metrics.combined.loss': 1,
+      'test_metrics.combined.loss': 1,
+      'model.size_mb': 1,
+    });
+    expect(curves).toEqual([
+      { id: 'combined.loss', label: 'combined · loss', keys: { Training: 'train_metrics.combined.loss', Test: 'test_metrics.combined.loss' } },
+      {
+        id: 'failure.accuracy',
+        label: 'failure · accuracy',
+        keys: { Training: 'train_metrics.failure.accuracy', Validation: 'validation_metrics.failure.accuracy' },
+      },
+    ]);
+    expect(trainingCurveKeys({ 'model.size_mb': 1 })).toEqual([]);
+  });
+
+  it('aligns the splits by step, with null where one lacks a step', () => {
+    const [curve] = trainingCurveKeys({ 'train_metrics.failure.loss': 1, 'validation_metrics.failure.loss': 1 });
+    const frame = toEpochFrame(
+      {
+        'train_metrics.failure.loss': [
+          { step: 0, value: 0.9, timestamp: 1 },
+          { step: 1, value: 0.7, timestamp: 2 },
+        ],
+        'validation_metrics.failure.loss': [{ step: 1, value: 0.8, timestamp: 2 }],
+      },
+      curve
+    );
+    expect(frame.fields.map((field) => field.name)).toEqual(['Epoch', 'Training', 'Validation']);
+    expect(Array.from(frame.fields[0].values)).toEqual([0, 1]);
+    expect(Array.from(frame.fields[1].values)).toEqual([0.9, 0.7]);
+    expect(Array.from(frame.fields[2].values)).toEqual([null, 0.8]);
   });
 });
 

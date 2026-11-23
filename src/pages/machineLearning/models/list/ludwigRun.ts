@@ -1,4 +1,5 @@
-import type { Run } from 'services/mlServices';
+import { createDataFrame, DataFrame, FieldType } from '@grafana/data';
+import type { MetricHistoryPoint, Run } from 'services/mlServices';
 
 /*
  * Reads what Ludwig logs in MLflow for every training (version), and what Bentloy answers when a deployed
@@ -85,28 +86,115 @@ const SPLITS = [
   { split: 'Test', prefixes: ['test'] },
 ];
 
+const MODEL_GROUP = 'Model';
+const MODEL_LABELS: Record<string, string> = {
+  trainable_params: 'Trainable parameters',
+  total_params: 'Total parameters',
+  size_mb: 'Size (MB)',
+};
+
 export interface MetricGroup {
   split: string;
   metrics: Array<{ name: string; value: number }>;
 }
 
 /**
+ * Joins the parts of a metric key (after the split prefix) into a display name. Only the last part
+ * (the metric) gets spaces instead of underscores; the output feature is the user's own name and stays verbatim.
+ */
+const metricDisplayName = (parts: string[]): string =>
+  parts.map((part, index) => (index === parts.length - 1 ? part.replace(/_/g, ' ') : part)).join(' · ');
+
+/**
  * Metrics grouped by the data they were measured on (training, validation, test), recognised by the
  * first part of their name (e.g. `validation_metrics.overheating.accuracy`); the rest go to "Other".
  */
 export function groupMetrics(metrics: Record<string, number> | undefined): MetricGroup[] {
+  const all = metrics ?? {};
   const groups = new Map<string, MetricGroup['metrics']>();
-  for (const [key, value] of Object.entries(metrics ?? {})) {
+  for (const [key, value] of Object.entries(all)) {
     const [first, ...rest] = key.split(/[./]/);
+    if (first === 'model') {
+      const restOfKey = rest.join(' · ');
+      groups.set(MODEL_GROUP, [...(groups.get(MODEL_GROUP) ?? []), { name: MODEL_LABELS[restOfKey] ?? (restOfKey || key), value }]);
+      continue;
+    }
     const firstWord = first.toLowerCase().split('_')[0];
     const match = SPLITS.find(({ prefixes }) => prefixes.includes(firstWord));
     const split = match?.split ?? 'Other';
-    const name = match ? rest.join(' · ') || first : key;
+    const name = match ? metricDisplayName(rest) || first : key;
     groups.set(split, [...(groups.get(split) ?? []), { name, value }]);
   }
-  return [...SPLITS.map(({ split }) => split), 'Other']
+  return [...SPLITS.map(({ split }) => split), MODEL_GROUP, 'Other']
     .filter((split) => groups.has(split))
     .map((split) => ({ split, metrics: groups.get(split)!.sort((a, b) => a.name.localeCompare(b.name)) }));
+}
+
+type CurveSplit = 'Training' | 'Validation' | 'Test';
+
+const CURVE_PREFIXES: Array<{ split: CurveSplit; prefix: string }> = [
+  { split: 'Training', prefix: 'train_metrics.' },
+  { split: 'Validation', prefix: 'validation_metrics.' },
+  { split: 'Test', prefix: 'test_metrics.' },
+];
+
+/** One metric of one output feature, measured on each split it was logged for; drawn as a single chart. */
+export interface TrainingCurve {
+  /** `<feature>.<metric>`, e.g. `failure.loss`. */
+  id: string;
+  /** Readable id, e.g. `failure · loss`. */
+  label: string;
+  /** MLflow key of the metric on each split that has it. */
+  keys: Partial<Record<CurveSplit, string>>;
+}
+
+const COMBINED_LOSS_ID = 'combined.loss';
+
+/**
+ * Curves that can be drawn for a run, built from its `<split>_metrics.*` keys, one per metric and
+ * output feature. `combined · loss` goes first.
+ */
+export function trainingCurveKeys(metrics: Record<string, number> | undefined): TrainingCurve[] {
+  const curves = new Map<string, TrainingCurve>();
+  for (const key of Object.keys(metrics ?? {})) {
+    const match = CURVE_PREFIXES.find(({ prefix }) => key.startsWith(prefix));
+    const id = match ? key.slice(match.prefix.length) : '';
+    if (!match || !id) {
+      continue;
+    }
+    const curve = curves.get(id) ?? { id, label: metricDisplayName(id.split('.')), keys: {} };
+    curves.set(id, { ...curve, keys: { ...curve.keys, [match.split]: key } });
+  }
+  return [...curves.values()].sort((a, b) => {
+    if (a.id === COMBINED_LOSS_ID || b.id === COMBINED_LOSS_ID) {
+      return a.id === COMBINED_LOSS_ID ? -1 : 1;
+    }
+    return a.label.localeCompare(b.label);
+  });
+}
+
+/**
+ * Table for a chart of the curve over the epochs: an `Epoch` column and one column per split, `null`
+ * where a split has no value for that step (e.g. test is not evaluated every epoch). Lives here, not in a
+ * separate file, because `@grafana/data` is already a dependency of the whole plugin and it is only used with the curves.
+ */
+export function toEpochFrame(history: Record<string, MetricHistoryPoint[]>, curve: TrainingCurve): DataFrame {
+  const series = (Object.entries(curve.keys) as Array<[CurveSplit, string]>).map(([split, key]) => ({
+    split,
+    valueByStep: new Map((history[key] ?? []).map((point) => [point.step, point.value])),
+  }));
+  const steps = [...new Set(series.flatMap(({ valueByStep }) => [...valueByStep.keys()]))].sort((a, b) => a - b);
+  return createDataFrame({
+    name: curve.label,
+    fields: [
+      { name: 'Epoch', type: FieldType.number, values: steps },
+      ...series.map(({ split, valueByStep }) => ({
+        name: split,
+        type: FieldType.number,
+        values: steps.map((step) => valueByStep.get(step) ?? null),
+      })),
+    ],
+  });
 }
 
 /** Rounded for display: up to 4 significant decimals, integers as they are. */

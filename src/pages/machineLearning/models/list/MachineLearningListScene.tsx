@@ -4,7 +4,7 @@ import { AppEvents, rangeUtil } from "@grafana/data";
 import { getAppEvents, locationService } from "@grafana/runtime";
 import { ListSplitScene, ListSplitSceneState, PaginatedList } from "pages/listsplitview/ListSplitScene";
 import { Experiment, mlService, Run, TrainingLogs, TrainingStatus } from "services/mlServices";
-import { bentloyService, DeployedModel, DeployingOp } from "services/bentloyService";
+import { bentloyService, DeployedModel, DeployingOp, DeployError, parseDeployError } from "services/bentloyService";
 import { describeApiError } from "services/baseClient";
 import { prefixRoute } from "utils/utils.routing";
 import { ROUTES } from "app-constants";
@@ -15,7 +15,7 @@ import { defaultModelTab, ownedByModel } from "./modelLifecycle";
 export type ModelViewTab = 'version' | 'training' | 'deployments' | 'try';
 
 /**
- * Last training logs received for an experiment. dflow deletes the training pod about a minute after it
+ * Last training logs received for an experiment. kMLOps deletes the training pod about a minute after it
  * ends, so they are kept here (not in a component) to survive tab changes and remounts.
  */
 export interface KeptTrainingLogs {
@@ -24,7 +24,7 @@ export interface KeptTrainingLogs {
     podName: string | null;
     podPhase: string | null;
     reason: string | null;
-    /** The last response had no pod and no logs: dflow already removed it. */
+    /** The last response had no pod and no logs: kMLOps already removed it. */
     podGone: boolean;
     /** Epoch milliseconds when they were received. */
     receivedAt: number;
@@ -58,7 +58,7 @@ export interface MachineLearningListSceneState extends ListSplitSceneState {
     autoRefreshInterval: string;
     /** True while refreshSelected is reloading the selected model. */
     refreshing: boolean;
-    /** True while dflow cancels the training in progress and removes what it created. */
+    /** True while kMLOps cancels the training in progress and removes what it created. */
     cancelling: boolean;
     /** Training logs received in this session, by experiment name. In memory only; kept when switching models. */
     trainingLogs: Record<string, KeptTrainingLogs>;
@@ -132,7 +132,7 @@ export class MachineLearningListScene extends ListSplitScene {
     override loadItem = async (id: string) => {
         const previous = this.modelState;
         // Deployments come from Bentloy, a separate service: if it is down or misconfigured,
-        // the model and its versions (served by dflow) must still be shown.
+        // the model and its versions (served by kMLOps) must still be shown.
         const deploymentsPromise = this.loadDeployments(id);
         const experiment = await mlService.getExperiment(id);
         // A model still training has no versions yet; that is not an error of the view
@@ -204,7 +204,7 @@ export class MachineLearningListScene extends ListSplitScene {
 
     setActiveTab = (activeTab: ModelViewTab) => this.setModelState({ activeTab });
 
-    /** Stores the logs dflow just returned. A later response without text (pod gone) keeps the previous text. */
+    /** Stores the logs kMLOps just returned. A later response without text (pod gone) keeps the previous text. */
     keepTrainingLogs = (experimentName: string, response: TrainingLogs) => {
         const { trainingLogs } = this.modelState;
         this.setModelState({
@@ -248,22 +248,29 @@ export class MachineLearningListScene extends ListSplitScene {
         getAppEvents().publish({ type: alertTypes[kind].name, payload: [title, message] });
     }
 
-    /** Deploys the selected version with the given name. Returns whether Bentloy accepted it. */
-    deployModel = async (deployedName: string): Promise<boolean> => {
+    /**
+     * Deploys the selected version with the given name. Resolves `{ kind: 'deployed' }` when Bentloy
+     * accepted it; otherwise the classified failure. Name conflicts, invalid names and an unavailable
+     * Kubernetes are left to the caller to present; any other failure is already notified here.
+     */
+    deployModel = async (deployedName: string, options: { overwrite?: boolean } = {}): Promise<{ kind: 'deployed' } | DeployError> => {
         const { experiment, runs, selectedRunId } = this.modelState;
         const run = runs.find((item) => item.id === selectedRunId) ?? runs[0];
         if (!experiment || !run) {
-            return false;
+            return { kind: 'other', message: 'There is no version to deploy.' };
         }
         this.setModelState({ deploying: true });
         try {
-            await bentloyService.postDeploy(deployedName, run.id, experiment.experimentName);
+            await bentloyService.postDeploy(deployedName, run.id, experiment.experimentName, options);
             this.notify('success', 'Deployment started', `${deployedName} is being deployed. Its progress is shown in Deployments.`);
             await this.refreshSelected();
-            return true;
+            return { kind: 'deployed' };
         } catch (err) {
-            this.notify('error', 'Deploy Error', describeApiError(err, 'Could not deploy the model.'));
-            return false;
+            const deployError = parseDeployError(err);
+            if (deployError.kind === 'other') {
+                this.notify('error', 'Deploy Error', deployError.message);
+            }
+            return deployError;
         } finally {
             this.setModelState({ deploying: false });
         }
@@ -288,7 +295,7 @@ export class MachineLearningListScene extends ListSplitScene {
         await this.loadAndUpdateOperations();
     };
 
-    /** Deletes the selected model, with all its versions, from dflow and MLflow. */
+    /** Deletes the selected model, with all its versions, from kMLOps and MLflow. */
     override deleteSelected = async () => {
         const { selected } = this.state;
         if (!selected) {
@@ -308,7 +315,7 @@ export class MachineLearningListScene extends ListSplitScene {
     };
 
     /**
-     * Stops the training in progress. dflow removes it, and the whole model too when it had no other
+     * Stops the training in progress. kMLOps removes it, and the whole model too when it had no other
      * versions; otherwise the existing versions are kept.
      */
     cancelTraining = async () => {
@@ -325,8 +332,8 @@ export class MachineLearningListScene extends ListSplitScene {
                 this.notify('success', 'Training cancelled', `The training of ${selected} was stopped. Its existing versions were kept.`);
             }
             if (!result.cleanupComplete) {
-                // The training stays "cancelled" and dflow retries the cleanup by itself
-                this.notify('warning', 'Cleanup incomplete', 'Cleanup incomplete; dflow will retry it automatically.');
+                // The training stays "cancelled" and kMLOps retries the cleanup by itself
+                this.notify('warning', 'Cleanup incomplete', 'Cleanup incomplete; kMLOps will retry it automatically.');
             }
             if (result.experimentDeleted) {
                 this.setModelState({ selected: null, experiment: undefined });

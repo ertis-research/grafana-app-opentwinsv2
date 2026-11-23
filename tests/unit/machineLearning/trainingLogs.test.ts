@@ -6,7 +6,7 @@ describe('training logs helpers', () => {
     expect(['completed', 'failed', 'cancelled', undefined].some(isTrainingActive)).toBe(false);
   });
 
-  it('recognizes an active training from the dflow status of the experiment', () => {
+  it('recognizes an active training from the kMLOps status of the experiment', () => {
     expect(['queued', 'launching_job', 'training'].every(isExperimentTrainingActive)).toBe(true);
     expect(['completed', 'failed', 'cancelled'].some(isExperimentTrainingActive)).toBe(false);
     expect(isExperimentTrainingActive(undefined)).toBe(false);

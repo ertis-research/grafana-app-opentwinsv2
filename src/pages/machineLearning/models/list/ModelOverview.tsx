@@ -101,7 +101,7 @@ export const ModelOverview = ({ scene, stage }: { scene: MachineLearningListScen
   }
   const selectedRun = runs.find((run) => run.id === selectedRunId);
   const version = versionNumber(runs, selectedRunId);
-  // dflow deletes the whole model on cancel when no version finished; the run being trained does not count
+  // kMLOps deletes the whole model on cancel when no version finished; the run being trained does not count
   const trainedVersionCount = runs.filter((run) => run.status.toUpperCase() === 'FINISHED').length;
 
   return (

@@ -1,15 +1,18 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { cx } from '@emotion/css';
-import { Badge, Button, ConfirmModal, Field, Icon, IconButton, Input, LoadingPlaceholder, Modal, useStyles2 } from '@grafana/ui';
-import { bentloyService, type DeployedModel, type DeployingOp } from 'services/bentloyService';
+import { Alert, Badge, Button, ConfirmModal, Field, Icon, IconButton, Input, LoadingPlaceholder, Modal, useStyles2 } from '@grafana/ui';
+import {
+  bentloyService,
+  validateDeployName,
+  type DeployError as DeployFailure,
+  type DeployedModel,
+  type DeployingOp,
+} from 'services/bentloyService';
 import { describeApiError } from 'services/baseClient';
 import type { MachineLearningListScene, MachineLearningListSceneState } from './MachineLearningListScene';
 import { DEPLOY_STEPS, FAILED_OPERATION_STATES, isOperationInProgress, operationStep, summarizeDeployError } from './modelLifecycle';
 import { versionNumber } from './ModelOverview';
 import { getModelViewStyles } from './modelView.styles';
-
-/** Bentloy turns the deployment name into a Kubernetes service name: lowercase letters, digits and hyphens. */
-const DEPLOYMENT_NAME_PATTERN = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/;
 
 const formatTime = (iso?: string) => (iso ? new Date(iso).toLocaleString() : '');
 
@@ -20,22 +23,7 @@ const formatTime = (iso?: string) => (iso ? new Date(iso).toLocaleString() : '')
 const DeployError = ({ operation }: { operation: DeployingOp }) => {
   const styles = useStyles2(getModelViewStyles);
   const [isLogOpen, setLogOpen] = useState(false);
-  const [log, setLog] = useState<{ loading: boolean; text?: string | null; error?: string }>({ loading: false });
   const hasLog = FAILED_OPERATION_STATES.includes(operation.status.toLowerCase());
-
-  const toggleLog = async () => {
-    const opening = !isLogOpen;
-    setLogOpen(opening);
-    if (!opening || log.text !== undefined || log.loading) {
-      return;
-    }
-    setLog({ loading: true });
-    try {
-      setLog({ loading: false, text: await bentloyService.getOperationLog(operation.id) });
-    } catch (err) {
-      setLog({ loading: false, error: describeApiError(err, 'Could not load the log.') });
-    }
-  };
 
   return (
     <div className={styles.deployError}>
@@ -43,16 +31,39 @@ const DeployError = ({ operation }: { operation: DeployingOp }) => {
       {operation.error && <span className={styles.note}>{summarizeDeployError(operation.error)}</span>}
       {hasLog && (
         <>
-          <Button variant="secondary" fill="text" size="sm" icon={isLogOpen ? 'angle-up' : 'angle-down'} onClick={toggleLog}>
+          <Button variant="secondary" fill="text" size="sm" icon={isLogOpen ? 'angle-up' : 'angle-down'} onClick={() => setLogOpen(!isLogOpen)}>
             {isLogOpen ? 'Hide full log' : 'Show full log'}
           </Button>
-          {isLogOpen && log.loading && <LoadingPlaceholder text="Loading the log..." />}
-          {isLogOpen && log.error && <span className={styles.note}>{log.error}</span>}
-          {isLogOpen && !log.loading && !log.error && <pre className={styles.log}>{log.text || 'Bentloy has no log for this operation.'}</pre>}
+          {isLogOpen && <OperationLog operationId={operation.id} />}
         </>
       )}
     </div>
   );
+};
+
+/** Loads, when mounted, the log of one Bentloy operation and shows it with its loading and error states. */
+const OperationLog = ({ operationId }: { operationId: string }) => {
+  const styles = useStyles2(getModelViewStyles);
+  const [log, setLog] = useState<{ loading: boolean; text?: string | null; error?: string }>({ loading: true });
+
+  useEffect(() => {
+    let cancelled = false;
+    bentloyService
+      .getOperationLog(operationId)
+      .then((text) => !cancelled && setLog({ loading: false, text }))
+      .catch((err) => !cancelled && setLog({ loading: false, error: describeApiError(err, 'Could not load the log.') }));
+    return () => {
+      cancelled = true;
+    };
+  }, [operationId]);
+
+  if (log.loading) {
+    return <LoadingPlaceholder text="Loading the log..." />;
+  }
+  if (log.error) {
+    return <span className={styles.note}>{log.error}</span>;
+  }
+  return <pre className={styles.log}>{log.text || 'Bentloy has no log for this operation.'}</pre>;
 };
 
 /**
@@ -95,19 +106,46 @@ export const DeploymentsTab = ({ scene, deployments, operations }: { scene: Mach
   const { selected, runs, selectedRunId, deploymentsError, deploying, isOperationsOpen } = state;
   const [deployName, setDeployName] = useState('');
   const [deploymentToDelete, setDeploymentToDelete] = useState<string>();
+  // Last deploy that Bentloy refused in a way the user can act on, with what is needed to repeat it
+  const [deployProblem, setDeployProblem] = useState<{ outcome: DeployFailure; name: string; overwrite: boolean }>();
+  // Whether the in-progress modal shows the log of the operation that blocks the name
+  const [isViewingBlockingOperation, setViewingBlockingOperation] = useState(false);
   const version = versionNumber(runs, selectedRunId);
   const selectedRun = runs.find((run) => run.id === selectedRunId);
   const canDeploy = selectedRun?.status.toUpperCase() === 'FINISHED';
-  const nameIsValid = DEPLOYMENT_NAME_PATTERN.test(deployName);
+  // Raw text is only checked once typed; the same rule guards the submit button
+  const nameError = deployName !== '' ? validateDeployName(deployName) : undefined;
+  const nameIsValid = deployName !== '' && validateDeployName(deployName) === undefined;
   const inProgress = operations.filter(isOperationInProgress);
   const failedOperations = operations.filter((operation) => operation.status.toLowerCase() === 'failed');
 
-  const deploy = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (nameIsValid && (await scene.deployModel(deployName))) {
+  const submitDeploy = async (overwrite: boolean) => {
+    const name = deployName.trim();
+    setDeployProblem(undefined);
+    setViewingBlockingOperation(false);
+    const outcome = await scene.deployModel(name, { overwrite });
+    if (outcome.kind === 'deployed') {
       setDeployName('');
+    } else if (outcome.kind !== 'other') {
+      // 'other' failures were already notified by the scene
+      setDeployProblem({ outcome, name, overwrite });
     }
   };
+
+  const deploy = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (nameIsValid) {
+      void submitDeploy(false);
+    }
+  };
+
+  const problem = deployProblem?.outcome;
+  // The server may reject a name the client check let through: show its limit in the same field error
+  const fieldError = nameError ?? (problem?.kind === 'invalidName'
+    ? problem.maxLength !== undefined
+      ? `Use a name with letters or digits, up to ${problem.maxLength} characters.`
+      : problem.detail
+    : undefined);
 
   return (
     <>
@@ -125,15 +163,32 @@ export const DeploymentsTab = ({ scene, deployments, operations }: { scene: Mach
             noMargin
             className={styles.grow}
             label="Deployment name"
-            invalid={deployName !== '' && !nameIsValid}
-            error={deployName !== '' && !nameIsValid ? 'Lowercase letters, digits and hyphens, starting and ending with a letter or digit.' : undefined}
+            invalid={fieldError !== undefined}
+            error={fieldError}
           >
-            <Input value={deployName} placeholder="e.g. pump-overheating-v2" onChange={(e) => setDeployName(e.currentTarget.value)} />
+            <Input
+              value={deployName}
+              placeholder="e.g. pump-overheating-v2"
+              onChange={(e) => {
+                setDeployName(e.currentTarget.value);
+                setDeployProblem(undefined);
+              }}
+            />
           </Field>
           <Button type="submit" icon={deploying ? 'spinner' : 'rocket'} disabled={!canDeploy || !nameIsValid || deploying} style={{ alignSelf: 'flex-end' }}>
             Deploy version {version ?? ''}
           </Button>
         </form>
+        {deployProblem && problem?.kind === 'unavailable' && (
+          <Alert
+            severity="error"
+            title="Could not check the name"
+            buttonContent="Retry"
+            onRemove={() => void submitDeploy(deployProblem.overwrite)}
+          >
+            The gateway could not reach Kubernetes to check whether this name is in use. Nothing was deployed. Try again later.
+          </Alert>
+        )}
       </section>
 
       {(inProgress.length > 0 || failedOperations.length > 0) && (
@@ -200,10 +255,68 @@ export const DeploymentsTab = ({ scene, deployments, operations }: { scene: Mach
         onDismiss={() => setDeploymentToDelete(undefined)}
       />
 
+      {deployProblem && problem?.kind === 'nameInUse' && (
+        <ConfirmModal
+          isOpen
+          title="Name already in use"
+          body={
+            <>
+              <p>{describeNameInUse(deployProblem.name, problem)}</p>
+              <p>Overwriting replaces that model. Dashboards and automations that call it will start getting predictions from the new one.</p>
+            </>
+          }
+          confirmText="Overwrite"
+          dismissText="Choose another name"
+          confirmButtonVariant="destructive"
+          onConfirm={() => void submitDeploy(true)}
+          onDismiss={() => setDeployProblem(undefined)}
+        />
+      )}
+
+      {deployProblem && problem?.kind === 'inProgress' && (
+        <Modal
+          title="Deployment in progress"
+          isOpen
+          onDismiss={() => {
+            setDeployProblem(undefined);
+            setViewingBlockingOperation(false);
+          }}
+        >
+          <p>
+            {problem.resourceName} is still being deployed or deleted (operation {problem.operationId}, status &quot;{problem.status}&quot;). Wait until it
+            finishes before deploying again under this name.
+          </p>
+          {isViewingBlockingOperation && <OperationLog operationId={problem.operationId} />}
+          <Modal.ButtonRow>
+            <Button variant="secondary" fill="outline" disabled={isViewingBlockingOperation} onClick={() => setViewingBlockingOperation(true)}>
+              View operation
+            </Button>
+            <Button
+              onClick={() => {
+                setDeployProblem(undefined);
+                setViewingBlockingOperation(false);
+              }}
+            >
+              Close
+            </Button>
+          </Modal.ButtonRow>
+        </Modal>
+      )}
+
       {isOperationsOpen && <OperationsModal scene={scene} />}
     </>
   );
 };
+
+/** Sentence telling which existing deployment would be replaced by `deployName`. */
+function describeNameInUse(deployName: string, conflict: Extract<DeployFailure, { kind: 'nameInUse' }>): string {
+  const target = `"${deployName}" would be deployed as ${conflict.resourceName}`;
+  if (!conflict.runId) {
+    return `${target}, which is already used by an existing deployment.`;
+  }
+  const experiment = conflict.experimentName ? ` (experiment "${conflict.experimentName}")` : '';
+  return `${target}, which is already running run ${conflict.runId}${experiment}.`;
+}
 
 /** Every Bentloy operation, of all models, to follow or clean them up. */
 const OperationsModal = ({ scene }: { scene: MachineLearningListScene }) => {
