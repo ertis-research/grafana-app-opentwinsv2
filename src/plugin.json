@@ -47,7 +47,7 @@
       "name": "Overview",
       "path": "/a/ertis-opentwinsv2-app/overview",
       "addToNav": true,
-      "defaultNav": true
+      "defaultNav": false
     },
     {
       "type": "page",

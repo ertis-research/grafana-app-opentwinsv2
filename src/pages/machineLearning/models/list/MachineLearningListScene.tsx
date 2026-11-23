@@ -91,8 +91,8 @@ export class MachineLearningListScene extends ListSplitScene {
 
     static Component = ({ model }: SceneComponentProps<any>) => <MachineLearningListRenderer model={model as MachineLearningListScene} />;
 
-    constructor(initialState: Partial<MachineLearningListSceneState> = {}) {
-        super('', { ...DEFAULT_STATE, ...initialState });
+    constructor(initialState: Partial<MachineLearningListSceneState> = {}, routeBasePath?: string) {
+        super('', { ...DEFAULT_STATE, ...initialState }, routeBasePath);
         this.fetch(true);
 
         // The timer belongs to the scene so it stops when the page is left and restarts when the interval changes
@@ -298,7 +298,8 @@ export class MachineLearningListScene extends ListSplitScene {
         try {
             await mlService.deleteExperiment(selected);
             this.notify('success', 'Model deleted', `${selected} and its versions were deleted.`);
-            this.setState({ selected: null, deleting: false });
+            // The base delete() then moves the URL to the list, which clears the view through the route sync
+            this.setModelState({ selected: null, deleting: false, experiment: undefined });
             this.fetch(true);
         } catch (err) {
             this.setState({ deleting: false });
@@ -328,7 +329,10 @@ export class MachineLearningListScene extends ListSplitScene {
                 this.notify('warning', 'Cleanup incomplete', 'Cleanup incomplete; dflow will retry it automatically.');
             }
             if (result.experimentDeleted) {
-                this.setState({ selected: null });
+                this.setModelState({ selected: null, experiment: undefined });
+                if (this.routeBasePath) {
+                    locationService.push(this.routeBasePath);
+                }
                 this.fetch(true);
             } else {
                 await this.refreshSelected();

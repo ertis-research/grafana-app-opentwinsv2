@@ -69,12 +69,13 @@ export class TrainingFormScene extends ThingFormScene {
 
     this.setState({ isSubmitting: true, error: null });
     try {
+      const experimentName = fields.modelName.trim();
       await mlService.createExperiment(request);
       getAppEvents().publish({
         type: AppEvents.alertSuccess.name,
-        payload: ['Training started', `${fields.modelName.trim()} is training. Its progress is shown in Models.`],
+        payload: ['Training started', `${experimentName} is training. Its progress is shown in Models.`],
       });
-      locationService.push(prefixRoute(ROUTES.Models));
+      locationService.push(prefixRoute(`${ROUTES.Models}/${encodeURIComponent(experimentName)}`));
     } catch (error) {
       this.setState({ error: describeApiError(error, 'Could not start the training.') });
     } finally {
