@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { css } from '@emotion/css';
 import { GrafanaTheme2 } from '@grafana/data';
+import { locationService } from '@grafana/runtime';
+import { PRESELECTED_DEPLOYMENT_PARAM } from '../pipelineThing';
 import { Alert, Button, Combobox, ComboboxOption, Field, Icon, IconButton, Input, RadioButtonGroup, useStyles2 } from '@grafana/ui';
 import type { ThingFormScene } from 'pages/things/form/ThingFormScene';
 import { FormLayout, FormSection, getFormLayoutStyles, removeAt, replaceAt } from 'components/forms';
@@ -37,9 +39,20 @@ export const PipelineFormTab = ({ model }: { model: ThingFormScene }) => {
   const [name, setName] = useState('');
   const [cron, setCron] = useState(DEFAULT_CRON);
   const [isCustomSchedule, setIsCustomSchedule] = useState(false);
-  const [selectedModel, setSelectedModel] = useState('');
+  // The user's own choice (even an empty one); undefined until they touch the field
+  const [pickedModel, setPickedModel] = useState<string | undefined>(undefined);
   const [sourceThings, setSourceThings] = useState<SourceThingFields[]>([]);
   const [targetEvents, setTargetEvents] = useState<TargetEvent[]>([newTargetEvent()]);
+  // Read when the form mounts (not when the scene is built): the scene is cached between navigations
+  const [requestedModel] = useState(() => {
+    const param = locationService.getSearchObject()[PRESELECTED_DEPLOYMENT_PARAM];
+    return typeof param === 'string' ? param : '';
+  });
+  // The options load asynchronously, so the requested model applies once it is among them; one that is not
+  // deployed is ignored, and anything the user picked wins
+  const requestedModelIsDeployed = requestedModel !== '' && modelOptions.some((option) => option.value === requestedModel);
+  const selectedModel = pickedModel ?? (requestedModelIsDeployed ? requestedModel : '');
+  const setSelectedModel = setPickedModel;
   const getThingProperties = useThingPropertyOptions(sourceThings.map((source) => source.thingId));
 
   const fields: PipelineFormFields = { name, cron, model: selectedModel, sourceThings, targetEvents };

@@ -410,8 +410,17 @@ class BentloyService extends BaseApiClient{
  * Name Bentloy resolves as `bentloy-model-{slug}`. `id` is the k8s service name, which would double the prefix;
  * the fallbacks cover deployments whose inferred name is missing.
  */
-function bentloyModelName(model: DeployedModel): string {
+export function bentloyModelName(model: DeployedModel): string {
     return model.inferredModelName || model.modelSlug || model.id
+}
+
+/**
+ * Name to show for a deployment. Same as `bentloyModelName`, except that when it falls back to the service name
+ * the Bentloy prefix is dropped, since it carries no information for the user. Never use it to call Bentloy.
+ */
+export function bentloyDeploymentLabel(model: DeployedModel): string {
+    const name = bentloyModelName(model)
+    return name.startsWith(BENTLOY_SERVICE_PREFIX) ? name.slice(BENTLOY_SERVICE_PREFIX.length) || name : name
 }
 
 export const bentloyService = new BentloyService();

@@ -11,11 +11,13 @@ export interface Run extends ListItem{
   source: string
   experimentId: string
   uri?: string
-  startTime?: number
-  endTime?: number
-  metrics: Record<string, number>
-  params: Record<string, any>
-  tags: Record<string, string>
+  startTime?: number | null
+  /** `null` while the run has not finished. */
+  endTime?: number | null
+  /** Each run carries only the keys it logged: runs of one experiment may have different ones. */
+  metrics: Partial<Record<string, number>>
+  params: Partial<Record<string, any>>
+  tags: Partial<Record<string, string>>
 }
 
 /** One value of a metric logged by MLflow during training (kMLOps `.../runs/{run_id}/metrics/history`). */
@@ -178,8 +180,9 @@ class KmlopsService extends BaseApiClient {
     };
   }
 
-  async getRuns(experimentName: string, params?: { page?: number; pageSize?: number; search?: string }, signal?: AbortSignal) {
-    const rawResponse = await this.get<any>(`${this.API_MLOPS}/experiments/${encodeURIComponent(experimentName)}/runs`, params, undefined, signal);
+  /** @param showErrorAlert `false` for background fetches whose failure the caller tolerates (e.g. a deleted experiment). */
+  async getRuns(experimentName: string, params?: { page?: number; pageSize?: number; search?: string }, signal?: AbortSignal, showErrorAlert = true) {
+    const rawResponse = await this.get<any>(`${this.API_MLOPS}/experiments/${encodeURIComponent(experimentName)}/runs`, params, undefined, signal, showErrorAlert);
     const mappedItems: Run[] = rawResponse.results.map((apiItem: any) => {
       const camelCaseData = mapKeys(apiItem, (value, key) => camelCase(key));
       const { runId, ...rest } = camelCaseData;
@@ -235,11 +238,11 @@ class KmlopsService extends BaseApiClient {
    * Every run of an experiment, newest first. kMLOps pages them (20 by default, 1-based), so a
    * single call misses the older ones.
    */
-  async getAllRuns(experimentName: string): Promise<Run[]> {
+  async getAllRuns(experimentName: string, showErrorAlert = true): Promise<Run[]> {
     const pageSize = 100;
     const runs: Run[] = [];
     for (let page = 1; ; page++) {
-      const result: any = await this.getRuns(experimentName, { page, pageSize });
+      const result: any = await this.getRuns(experimentName, { page, pageSize }, undefined, showErrorAlert);
       runs.push(...result.items);
       if (!result.has_next || result.items.length === 0) {
         return runs;

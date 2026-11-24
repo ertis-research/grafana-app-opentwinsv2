@@ -125,6 +125,11 @@ export class MachineLearningListScene extends ListSplitScene {
         locationService.push(prefixRoute(`${ROUTES.Models}/new`));
     };
 
+    /** Opens the training form to add a version to a model: only its name is fixed. */
+    public navigateToNewVersion = (modelName: string) => {
+        locationService.push(prefixRoute(`${ROUTES.Models}/new?model=${encodeURIComponent(modelName)}`));
+    };
+
     override fetchItems = async (params?: { page?: number; pageSize?: number; search?: string }): Promise<PaginatedList> => {
         return await mlService.getExperiments(params);
     };
@@ -332,6 +337,12 @@ export class MachineLearningListScene extends ListSplitScene {
             this.fetch(true);
         } catch (err) {
             this.setState({ deleting: false });
+            // 502: cleaning up the MLflow registry failed. The model is still there, so the user can retry
+            if ((err as { status?: number } | undefined)?.status === 502) {
+                const detail = describeApiError(err, '');
+                this.notify('error', 'Delete Error', `Temporary problem deleting the model. Try again.${detail ? ` ${detail}` : ''}`);
+                return;
+            }
             this.notify('error', 'Delete Error', describeApiError(err, 'Could not delete the model.'));
         }
     };

@@ -1,35 +1,14 @@
 import React, { useState } from 'react';
 import { cx } from '@emotion/css';
-import { Badge, Button, Combobox, ComboboxOption, ConfirmModal, Icon, RefreshPicker, useStyles2 } from '@grafana/ui';
+import { Badge, Button, Combobox, ComboboxOption, ConfirmModal, Icon, RefreshPicker, Tooltip, useStyles2 } from '@grafana/ui';
 import type { Run } from 'services/mlServices';
 import { AUTO_REFRESH_INTERVALS, MachineLearningListScene, MachineLearningListSceneState } from './MachineLearningListScene';
-import { isExperimentTrainingActive, LIFECYCLE_STEPS, LifecycleStepState, ModelStage } from './modelLifecycle';
+import { isExperimentTrainingActive, LIFECYCLE_STEPS, LifecycleStepState, ModelStage, versionNumber } from './modelLifecycle';
+import { formatRunDuration } from './ludwigRun';
 import { getModelViewStyles, toneColor } from './modelView.styles';
 import { getStyles as getListSplitStyles } from 'pages/listsplitview/listSplit.styles';
 
-/** Version number of a run: runs come newest first, and the oldest one is version 1. */
-export const versionNumber = (runs: Run[], runId: string | undefined) => {
-  const index = runs.findIndex((run) => run.id === runId);
-  return index < 0 ? undefined : runs.length - index;
-};
-
-const formatTime = (ts?: number) => (ts ? new Date(ts).toLocaleString() : undefined);
-
-function formatDuration(run: Run): string | undefined {
-  if (!run.startTime || !run.endTime) {
-    return undefined;
-  }
-  const seconds = Math.round((run.endTime - run.startTime) / 1000);
-  // MLflow logs some runs with the same start and end time: a duration of 0 would only confuse
-  if (seconds < 1) {
-    return undefined;
-  }
-  if (seconds < 60) {
-    return `${seconds}s`;
-  }
-  const minutes = Math.floor(seconds / 60);
-  return minutes < 60 ? `${minutes}m ${seconds % 60}s` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
-}
+const formatTime = (ts?: number | null) => (ts ? new Date(ts).toLocaleString() : undefined);
 
 const RUN_STATUS_LABELS: Record<string, string> = {
   FINISHED: 'trained',
@@ -102,6 +81,7 @@ export const ModelOverview = ({ scene, stage }: { scene: MachineLearningListScen
   if (!selected || !stage) {
     return <p className={listSplitStyles.unselectedHint}>Select a model in the list, or train a new one with Add model.</p>;
   }
+  const isTrainingActive = isExperimentTrainingActive(experiment?.status);
   const selectedRun = runs.find((run) => run.id === selectedRunId);
   const version = versionNumber(runs, selectedRunId);
   // kMLOps deletes the whole model on cancel when no version finished; the run being trained does not count
@@ -123,7 +103,14 @@ export const ModelOverview = ({ scene, stage }: { scene: MachineLearningListScen
             onRefresh={scene.refreshSelected}
             onIntervalChanged={scene.setAutoRefreshInterval}
           />
-          {isExperimentTrainingActive(experiment?.status) && (
+          <Tooltip content="A training is in progress. Wait for it to finish or cancel it to train another version." show={isTrainingActive ? undefined : false}>
+            <span>
+              <Button variant="secondary" icon="plus" disabled={isTrainingActive} onClick={() => scene.navigateToNewVersion(selected)}>
+                New version
+              </Button>
+            </span>
+          </Tooltip>
+          {isTrainingActive && (
             <Button variant="destructive" fill="outline" icon={cancelling ? 'spinner' : 'times'} disabled={cancelling} onClick={() => setCancelOpen(true)}>
               {cancelling ? 'Cancelling…' : 'Cancel training'}
             </Button>
@@ -143,7 +130,11 @@ export const ModelOverview = ({ scene, stage }: { scene: MachineLearningListScen
           <span>Version {version}</span>
           <span>{RUN_STATUS_LABELS[selectedRun.status.toUpperCase()] ?? selectedRun.status.toLowerCase()}</span>
           {formatTime(selectedRun.startTime) && <span>Started {formatTime(selectedRun.startTime)}</span>}
-          {formatDuration(selectedRun) && <span>Took {formatDuration(selectedRun)}</span>}
+          {formatRunDuration(selectedRun.startTime, selectedRun.endTime) && (
+            <span>Took {formatRunDuration(selectedRun.startTime, selectedRun.endTime)}</span>
+          )}
+          {/* A run still training has no end time yet */}
+          {!selectedRun.endTime && selectedRun.status.toUpperCase() === 'RUNNING' && <span>In progress</span>}
         </div>
       )}
 

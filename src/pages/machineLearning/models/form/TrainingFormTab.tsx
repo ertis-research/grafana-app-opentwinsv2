@@ -1,25 +1,32 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { mlService } from 'services/mlServices';
+import { ROUTES } from 'app-constants';
+import { prefixRoute } from 'utils/utils.routing';
 import { css, cx } from '@emotion/css';
 import { GrafanaTheme2 } from '@grafana/data';
-import { Alert, Field, InlineSwitch, Input, useStyles2 } from '@grafana/ui';
+import { Alert, Field, InlineSwitch, Input, TextLink, useStyles2 } from '@grafana/ui';
 import { FormLayout, FormSection, getFormLayoutStyles, JsonEditor, ModeSwitch, replaceAt, useFormJsonSync } from 'components/forms';
-import type { ThingFormScene } from 'pages/things/form/ThingFormScene';
-import type { TrainingFormDraft } from './TrainingFormScene';
+import type { TrainingFormDraft, TrainingFormScene, TrainingFormSceneState } from './TrainingFormScene';
 import { ColumnTable } from './ColumnTable';
 import { DatasetFields } from './DatasetFields';
 import { TrainingPreview } from './TrainingPreview';
 import {
+  applyLockedFeatures,
   buildLudwigConfig,
   ColumnFields,
   columnsFromDataset,
   DatasetSummary,
   emptyTrainingFields,
+  ModelNameCheck,
+  modelNameIssue,
   parseLudwigConfig,
+  readConfigObject,
   TRAINING_PRESETS,
   TrainingFormFields,
   trainingJsonIssue,
   TrainingPreset,
+  unguidedFeatures,
+  versionFeaturesOf,
 } from './trainingPayload';
 
 const parseJson = (text: string): unknown => {
@@ -37,15 +44,22 @@ const nameFromFile = (fileName: string) =>
     .replace(/[^A-Za-z0-9._-]+/g, '-')
     .replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, '');
 
+const SUBMIT_ERROR_TITLES: Record<NonNullable<TrainingFormSceneState['submitErrorKind']>, string> = {
+  features: 'The features do not match the previous versions',
+  in_progress: 'This model is already training',
+  invalid_config: 'The configuration is not valid',
+  temporary: 'Temporary problem',
+  other: 'The training was not started',
+};
+
 /** Waits for the user to stop typing before asking kMLOps whether a model name is taken. */
 const NAME_CHECK_DELAY_MS = 400;
 
 /**
- * Name of an existing model with the given name, or undefined. Training with that name adds a version
- * to it instead of creating a model, which the form tells the user.
+ * Asks kMLOps whether the model name written exists and reports it to the scene, whose submit rules
+ * block taking a name in "Add model" and a missing one when adding a version.
  */
-function useExistingModel(modelName: string): string | undefined {
-  const [existing, setExisting] = useState<{ name: string; exists: boolean }>();
+function useModelNameCheck(modelName: string, delayMs: number, report: (check: ModelNameCheck) => void) {
   useEffect(() => {
     if (!modelName) {
       return;
@@ -54,32 +68,56 @@ function useExistingModel(modelName: string): string | undefined {
     const timeout = setTimeout(() => {
       mlService
         .getExperiment(modelName, false)
-        .then(() => isCurrent && setExisting({ name: modelName, exists: true }))
-        // kMLOps answers 404 for an unknown name; any other failure is not worth a warning here
-        .catch(() => isCurrent && setExisting({ name: modelName, exists: false }));
-    }, NAME_CHECK_DELAY_MS);
+        // The same answer gives the configuration of the model, which fixes the features of a new version
+        .then((experiment) => isCurrent && report({ name: modelName, status: 'exists', previousConfig: experiment?.config }))
+        // kMLOps answers 404 for an unknown name; any other failure must not block the form
+        .catch((error: { status?: number }) => isCurrent && report({ name: modelName, status: error?.status === 404 ? 'missing' : 'unknown' }));
+    }, delayMs);
     return () => {
       isCurrent = false;
       clearTimeout(timeout);
     };
-  }, [modelName]);
-  // Only the answer for the name currently written counts
-  return existing?.exists && existing.name === modelName ? modelName : undefined;
+  }, [modelName, delayMs, report]);
 }
 
 /**
  * Training form for users who do not know Ludwig: upload a CSV, say what to predict and from which
  * columns, and pick how long to train. The JSON mode edits the whole Ludwig configuration instead.
  */
-export const TrainingFormTab = ({ model }: { model: ThingFormScene }) => {
+export const TrainingFormTab = ({ model }: { model: TrainingFormScene }) => {
   const styles = { ...useStyles2(getFormLayoutStyles), ...useStyles2(getTrainingFormStyles) };
-  const { error, jsonString } = model.useState();
-  const [fields, setFields] = useState<TrainingFormFields>(emptyTrainingFields);
+  const { error, submitErrorKind, jsonString, versionOf, nameCheck } = model.useState() as unknown as TrainingFormSceneState;
+  const versionFeatures = useMemo(() => versionFeaturesOf(versionOf, nameCheck), [versionOf, nameCheck]);
+  const lockedFeatures = versionFeatures?.kind === 'locked' ? versionFeatures.features : undefined;
+  const previousConfig = useMemo(() => (lockedFeatures ? readConfigObject(nameCheck?.previousConfig) : null), [lockedFeatures, nameCheck]);
+  // In version mode only the name is preset; everything else starts as for a new model
+  const initialFields = (modelName: string | undefined): TrainingFormFields => ({ ...emptyTrainingFields(), modelName: modelName ?? '' });
+  const [typedFields, setFields] = useState<TrainingFormFields>(() => initialFields(versionOf));
+  // The fixed features may be known before or after the CSV is loaded, so they are applied on top of what
+  // the user did instead of copied into the state. Skipped when the guided form cannot show a fixed type:
+  // the issue then sends the user to the JSON mode.
+  const fields = useMemo(
+    () =>
+      lockedFeatures && unguidedFeatures(lockedFeatures).length === 0
+        ? { ...typedFields, columns: applyLockedFeatures(typedFields.columns, lockedFeatures) }
+        : typedFields,
+    [typedFields, lockedFeatures]
+  );
   const [showAdvanced, setShowAdvanced] = useState(false);
+
+  // The page can keep this form open while the URL changes to another model (or to a new model)
+  const shownVersionOf = useRef(versionOf);
+  useEffect(() => {
+    if (shownVersionOf.current !== versionOf) {
+      shownVersionOf.current = versionOf;
+      setFields(initialFields(versionOf));
+    }
+  }, [versionOf]);
 
   const { inputMode, switchMode, discardModal } = useFormJsonSync({
     fields,
-    toJson: (current) => JSON.stringify(buildLudwigConfig(current), null, 2),
+    // Without a CSV the form has no features yet: a new version starts from the configuration of the model
+    toJson: (current) => JSON.stringify(previousConfig && !current.dataset ? previousConfig : buildLudwigConfig(current), null, 2),
     fromJson: (json) => parseLudwigConfig(parseJson(json), fields),
     jsonString,
     setJsonString: model.setJsonString,
@@ -104,14 +142,22 @@ export const TrainingFormTab = ({ model }: { model: ThingFormScene }) => {
         ...previous,
         file,
         dataset,
-        columns: columnsFromDataset(dataset),
-        modelName: previous.modelName || suggestedName,
+        columns: columnsFromDataset(dataset), // locked on top of this state when the model fixes its features
+        // The name of a version is fixed: the file name must not replace it
+        modelName: versionOf ? previous.modelName : previous.modelName || suggestedName,
       };
     });
   const clearDataset = () => update({ file: null, dataset: null, columns: [] });
 
-  const jsonIssue = inputMode === 'json' ? trainingJsonIssue(fields, jsonString) : null;
-  const existingModel = useExistingModel(fields.modelName.trim());
+  const trimmedName = fields.modelName.trim();
+  // Only an answer about the name written now counts (see modelNameIssue)
+  const currentCheck = nameCheck?.name === trimmedName ? nameCheck.status : undefined;
+  // The model of a version is checked at once: the page opens from a link, not from typing
+  useModelNameCheck(trimmedName, versionOf ? 0 : NAME_CHECK_DELAY_MS, model.setNameCheck);
+  const nameIssue = modelNameIssue(fields.modelName, versionOf, nameCheck);
+  const nameTakenInNewMode = !versionOf && currentCheck === 'exists';
+  const modelMissingInVersionMode = !!versionOf && currentCheck === 'missing';
+  const jsonIssue = inputMode === 'json' ? (nameIssue ?? trainingJsonIssue(fields, jsonString, versionFeatures)) : null;
 
   const selectPreset = (preset: Exclude<TrainingPreset, 'custom'>) =>
     update({ preset, epochs: String(TRAINING_PRESETS[preset].epochs), earlyStop: String(TRAINING_PRESETS[preset].earlyStop) });
@@ -119,21 +165,73 @@ export const TrainingFormTab = ({ model }: { model: ThingFormScene }) => {
   const updateTraining = (changes: Partial<TrainingFormFields>) => update({ ...changes, preset: 'custom' });
 
   const generalSection = (
-    <FormSection step={1} title="General" description="The model this training creates, or a new version of an existing model.">
+    <FormSection
+      step={1}
+      title={
+        versionOf ? (
+          <>
+            New version of <strong>{versionOf}</strong>
+          </>
+        ) : (
+          'General'
+        )
+      }
+      description={versionOf ? 'Trains a new version of this model with new data or settings.' : 'The model this training creates.'}
+    >
       <Field
         noMargin
         label="Model name"
-        required
-        description="Letters, digits, dots, hyphens and underscores. Using the name of an existing model trains a new version of it."
+        required={!versionOf}
+        description={versionOf ? 'The name of a model cannot change.' : 'Letters, digits, dots, hyphens and underscores.'}
+        invalid={nameTakenInNewMode}
       >
-        <Input value={fields.modelName} placeholder="e.g. overheating-detector" onChange={(e) => update({ modelName: e.currentTarget.value })} />
+        <Input
+          value={fields.modelName}
+          placeholder="e.g. overheating-detector"
+          readOnly={!!versionOf}
+          disabled={!!versionOf}
+          onChange={(e) => update({ modelName: e.currentTarget.value })}
+        />
       </Field>
-      {existingModel && (
-        <p className={styles.existingModel}>
-          There is already a model called <strong>{existingModel}</strong>: this training adds a new version of it.
+      {nameTakenInNewMode && (
+        <p className={styles.nameError} role="alert">
+          A model called <strong>{trimmedName}</strong> already exists.{' '}
+          <TextLink href={prefixRoute(`${ROUTES.Models}/new?model=${encodeURIComponent(trimmedName)}`)} inline>
+            Train a new version of {trimmedName} instead
+          </TextLink>
         </p>
       )}
+      {modelMissingInVersionMode && <Alert severity="error" title={`There is no model called ${versionOf}.`} />}
+      {versionFeatures?.kind === 'locked' && (
+        <Alert severity="info" title="Same inputs and outputs">
+          Versions of a model keep the same inputs and outputs, so they cannot be changed here. To use other columns, create a new model.
+        </Alert>
+      )}
+      {versionFeatures?.kind === 'unreadable' && (
+        <Alert severity="warning" title="The features of this model could not be read">
+          Nothing is locked here, but the server checks that this version has the same inputs and outputs as the previous ones and rejects it otherwise.
+        </Alert>
+      )}
+      {versionOf && (
+        <TextLink href={prefixRoute(`${ROUTES.Models}/${encodeURIComponent(versionOf)}`)} icon="arrow-left">
+          Back to model
+        </TextLink>
+      )}
     </FormSection>
+  );
+
+  const submitError = error && (
+    <Alert severity={submitErrorKind === 'temporary' ? 'warning' : 'error'} title={SUBMIT_ERROR_TITLES[submitErrorKind ?? 'other']}>
+      {error}
+      {submitErrorKind === 'in_progress' && versionOf && (
+        <>
+          {' '}
+          <TextLink href={prefixRoute(`${ROUTES.Models}/${encodeURIComponent(versionOf)}`)} inline>
+            Open the model to wait for the training or cancel it
+          </TextLink>
+        </>
+      )}
+    </Alert>
   );
 
   const dataSection = (
@@ -164,10 +262,10 @@ export const TrainingFormTab = ({ model }: { model: ThingFormScene }) => {
           </FormSection>
           {dataSection}
           {jsonIssue && <div className={styles.issue}>{jsonIssue}</div>}
-          {error && <Alert severity="error" title="The training was not started">{error}</Alert>}
+          {submitError}
         </>
       ) : (
-        <FormLayout preview={<TrainingPreview fields={fields} />}>
+        <FormLayout preview={<TrainingPreview fields={fields} nameIssue={nameIssue} versionFeatures={versionFeatures} />}>
           {generalSection}
           <FormSection step={2} title="Training" description="How long the model trains. Longer trainings can learn more, but take more time.">
             <div className={styles.presets} role="radiogroup" aria-label="Training length">
@@ -210,14 +308,17 @@ export const TrainingFormTab = ({ model }: { model: ThingFormScene }) => {
             <FormSection
               step={4}
               title="Columns"
-              description="Mark the column to predict, and which ones the model learns from. The kind of data is deduced from the values; change it if it is wrong."
+              description={
+                lockedFeatures
+                  ? 'The columns the model uses are fixed by its previous versions; the rest are ignored.'
+                  : 'Mark the column to predict, and which ones the model learns from. The kind of data is deduced from the values; change it if it is wrong.'
+              }
             >
               <ColumnTable columns={fields.columns} onChange={updateColumn} />
             </FormSection>
           )}
 
-
-          {error && <Alert severity="error" title="The training was not started">{error}</Alert>}
+          {submitError}
         </FormLayout>
       )}
 
@@ -232,9 +333,9 @@ const getTrainingFormStyles = (theme: GrafanaTheme2) => ({
     flex-direction: column;
     gap: ${theme.spacing(2)};
   `,
-  existingModel: css`
+  nameError: css`
     margin: 0;
-    color: ${theme.colors.info.text};
+    color: ${theme.colors.error.text};
   `,
   presets: css`
     display: grid;

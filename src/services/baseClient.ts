@@ -209,7 +209,15 @@ export class BaseApiClient {
 
             if (!response.ok) {
                 const errorText = await response.text();
-                throw new Error(`Error ${response.status}: ${errorText}`);
+                // Same shape as a BackendSrv error (`status`, `data`) so callers can tell 409 from 422
+                // and `describeApiError` can show the server's `detail`
+                let errorData: unknown = errorText;
+                try {
+                    errorData = JSON.parse(errorText);
+                } catch {
+                    // Not JSON: keep the text
+                }
+                throw Object.assign(new Error(`Error ${response.status}: ${errorText}`), { status: response.status, data: errorData });
             }
             const result = await response.json();
             return result;

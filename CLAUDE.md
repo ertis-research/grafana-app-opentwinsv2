@@ -56,3 +56,17 @@ All code generated for the interface and Grafana plugins must strictly adhere to
 ### Coherent Separation of Concerns
 * **Logical Reuse (Not Forced):** Extract functions, custom hooks (e.g., `useTwinGraph`, `useThingTelemetry`), or visual components into separate files **only when there is a real benefit for reusability or when the original file becomes too large to maintain efficiently**.
 * **Avoid Over-Engineering:** Do not create a new file for every minor function or sub-component if it will only be used in one specific place. The separation should facilitate code reading and maintainability, not force the developer to jump across 10 different files to understand a simple linear flow.
+
+## 4. Working Agreement for Claude (Strict Rules)
+
+### Agents
+The main agent coordinates and verifies; it does not do the work of the project agents itself. Always delegate to the agents defined in `.claude/agents/`:
+* **`project-reader` (Haiku):** every search or read of project files needed to gather context.
+* **`code-writer` (Sonnet):** every code change (implementation, refactors, fixes, tests).
+* **`tester` (Haiku, Playwright):** visual and behavioural checks in the browser at `http://localhost:3000` (user `admin`, password `admin`). Use it after any UI change, without asking first.
+
+After each agent reports back, the main agent checks the result (diff, typecheck/lint/test output, screenshots) against what the user asked before reporting to the user.
+
+### Commits
+* **Claude never commits** (nor pushes). The user makes every commit; Claude may only propose the commit message when asked.
+* Commit messages must follow **Conventional Commits** and be written **in English** (e.g. `feat: add live deployment logs`, `fix: ...`, `refactor: ...`).

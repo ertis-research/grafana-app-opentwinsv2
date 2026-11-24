@@ -5,7 +5,7 @@ import { getFormLayoutStyles } from './formLayout.styles';
 /** Card of a form step: numbered badge, title and description over its fields. */
 export const FormSection = ({ step, title, description, children }: {
   step: number;
-  title: string;
+  title: React.ReactNode;
   description: React.ReactNode;
   children: React.ReactNode;
 }) => {

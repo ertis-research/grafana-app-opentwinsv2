@@ -36,6 +36,8 @@ export interface FormPageOptions<Model extends FormPageModel<any>> {
   framed?: boolean;
   /** Shows the Cancel buttons next to Save. Defaults to true. */
   showCancel?: boolean;
+  /** Replaces the default texts of a form that creates something other than its entity, e.g. a new version. */
+  getCreateTexts?: (state: ReturnType<Model['useState']>) => { title: string; subtitle?: string; saveLabel: string; savingLabel: string } | undefined;
   /** Keeps Save disabled while it returns true, e.g. until the required fields are filled. */
   isSubmitDisabled?: (state: ReturnType<Model['useState']>) => boolean;
   /** Content of the form. */
@@ -47,7 +49,7 @@ export interface FormPageOptions<Model extends FormPageModel<any>> {
  * Pages using it grow with their content and scroll with the browser (see BROWSER_SCROLL_ROUTES).
  */
 export function createFormPage<Model extends FormPageModel<any>>(options: FormPageOptions<Model>) {
-  const { entityName, subtitle, maxWidth = 800, framed = true, showCancel = true, isSubmitDisabled, renderForm } = options;
+  const { entityName, subtitle, maxWidth = 800, framed = true, showCancel = true, getCreateTexts, isSubmitDisabled, renderForm } = options;
   const entityLabel = entityName.toLowerCase();
 
   const FormPage = ({ model }: { model: Model }) => {
@@ -58,8 +60,10 @@ export function createFormPage<Model extends FormPageModel<any>>(options: FormPa
     const submitDisabled = isSubmitDisabled?.(state) ?? false;
     const isCreating = state.mode === 'create';
     const isSubmitting = state.isSubmitting ?? false;
-    const idleSaveLabel = isCreating ? `Create ${entityLabel}` : 'Save changes';
-    const saveLabel = isSubmitting ? (isCreating ? `Creating ${entityLabel}…` : 'Saving changes…') : idleSaveLabel;
+    const createTexts = isCreating ? getCreateTexts?.(state) : undefined;
+    const idleSaveLabel = isCreating ? (createTexts?.saveLabel ?? `Create ${entityLabel}`) : 'Save changes';
+    const creatingLabel = createTexts?.savingLabel ?? `Creating ${entityLabel}…`;
+    const saveLabel = isSubmitting ? (isCreating ? creatingLabel : 'Saving changes…') : idleSaveLabel;
     const saveIcon = isSubmitting ? 'spinner' : 'check';
 
     if (state.isLoading) {
@@ -80,8 +84,8 @@ export function createFormPage<Model extends FormPageModel<any>>(options: FormPa
       <div className={styles.container}>
         <div className={styles.page} style={{ maxWidth }}>
           <PageHeader
-            title={isCreating ? `New ${entityLabel}` : `Edit ${entityLabel}`}
-            subtitle={subtitle}
+            title={isCreating ? (createTexts?.title ?? `New ${entityLabel}`) : `Edit ${entityLabel}`}
+            subtitle={createTexts?.subtitle ?? subtitle}
             onBack={model.handleBackToList}
             backDisabled={isSubmitting}
             actions={

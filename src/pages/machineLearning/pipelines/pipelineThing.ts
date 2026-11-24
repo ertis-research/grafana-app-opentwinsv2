@@ -25,10 +25,16 @@ export const parsePipelineId = (thingOrPipelineId: string): number | null => {
   return /^\d+$/.test(rawId) ? Number(rawId) : null;
 };
 
+/** Query param of the new pipeline URL naming the deployed model the form opens with. */
+export const PRESELECTED_DEPLOYMENT_PARAM = 'deployment';
+
 /** Page URLs of the Inference resources, shared by the pipelines and models pages. */
 export const mlUrls = {
   pipelinesList: () => prefixRoute(ROUTES.Inference),
-  newPipeline: () => prefixRoute(`${ROUTES.InferencePipelines}/new`),
+  /** `deployedModelName` is the value of the form's "Deployed model" option to preselect. */
+  newPipeline: (deployedModelName?: string) =>
+    prefixRoute(`${ROUTES.InferencePipelines}/new`) +
+    (deployedModelName ? `?${PRESELECTED_DEPLOYMENT_PARAM}=${encodeURIComponent(deployedModelName)}` : ''),
   pipelineDetails: (pipelineId: number) => prefixRoute(`${ROUTES.InferencePipelines}/${pipelineId}`),
   models: () => prefixRoute(ROUTES.Models),
 };

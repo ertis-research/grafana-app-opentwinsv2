@@ -14,6 +14,9 @@ const TYPE_OPTIONS: Array<ComboboxOption<FeatureType>> = FEATURE_TYPES.map((type
 
 /** Note under a column: why it does not work as it is set (warning), or what it means (info). */
 function columnNote(column: ColumnFields): { kind: 'warning' | 'info'; text: string } | undefined {
+  if (column.locked) {
+    return { kind: 'info', text: 'Fixed by the previous versions of this model.' };
+  }
   if (column.role === 'output') {
     return OUTPUT_FEATURE_TYPES.includes(column.type)
       ? { kind: 'info', text: `The model will learn to ${TASK_DESCRIPTIONS[column.type]}.` }
@@ -47,10 +50,10 @@ export const ColumnTable = ({ columns, onChange }: { columns: ColumnFields[]; on
               {column.samples.length > 0 && <span className={styles.samples}>e.g. {column.samples.join(', ')}</span>}
             </div>
             <div role="cell">
-              <RadioButtonGroup size="sm" options={ROLE_OPTIONS} value={column.role} onChange={(role) => onChange(index, { role })} />
+              <RadioButtonGroup size="sm" options={ROLE_OPTIONS} value={column.role} disabled={column.locked} onChange={(role) => onChange(index, { role })} />
             </div>
             <div role="cell" className={styles.typeCell}>
-              <Combobox options={TYPE_OPTIONS} value={column.type} onChange={(option) => onChange(index, { type: option.value })} />
+              <Combobox options={TYPE_OPTIONS} value={column.type} disabled={column.locked} onChange={(option) => onChange(index, { type: option.value })} />
               {column.type !== column.inferredType && <span className={styles.samples}>Detected: {FEATURE_TYPE_LABELS[column.inferredType]}</span>}
             </div>
             {note && (

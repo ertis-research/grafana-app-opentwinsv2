@@ -60,7 +60,14 @@ const getStyles = (theme: GrafanaTheme2) => ({
     overflow: hidden;
     min-width: 0;
 
-    & div:not(.otv2-intial, .otv2-intial *){
+    /* Grafana Alerts keep their own layout: forcing flex/column on their inner divs squeezed the icon against the title */
+    /* With a long body the icon box (a flex item with shrink 1) shrinks below its svg and the icon touches the title */
+    & [role='alert'] > [data-testid^='data-testid Alert'] > :first-child,
+    & [role='status'] > [data-testid^='data-testid Alert'] > :first-child {
+      flex-shrink: 0;
+    }
+
+    & div:not(.otv2-intial, .otv2-intial *, [role='alert'], [role='alert'] *, [role='status'], [role='status'] *){
       display: flex !important;
       flex: 1 1 0% !important;
       min-height: 0 !important;

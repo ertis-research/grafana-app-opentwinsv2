@@ -109,10 +109,13 @@ const metricDisplayName = (parts: string[]): string =>
  * Metrics grouped by the data they were measured on (training, validation, test), recognised by the
  * first part of their name (e.g. `validation_metrics.overheating.accuracy`); the rest go to "Other".
  */
-export function groupMetrics(metrics: Record<string, number> | undefined): MetricGroup[] {
+export function groupMetrics(metrics: Partial<Record<string, number>> | undefined): MetricGroup[] {
   const all = metrics ?? {};
   const groups = new Map<string, MetricGroup['metrics']>();
   for (const [key, value] of Object.entries(all)) {
+    if (value === undefined) {
+      continue;
+    }
     const [first, ...rest] = key.split(/[./]/);
     if (first === 'model') {
       const restOfKey = rest.join(' · ');
@@ -126,8 +129,10 @@ export function groupMetrics(metrics: Record<string, number> | undefined): Metri
     groups.set(split, [...(groups.get(split) ?? []), { name, value }]);
   }
   return [...SPLITS.map(({ split }) => split), MODEL_GROUP, 'Other']
-    .filter((split) => groups.has(split))
-    .map((split) => ({ split, metrics: groups.get(split)!.sort((a, b) => a.name.localeCompare(b.name)) }));
+    .flatMap((split) => {
+      const splitMetrics = groups.get(split);
+      return splitMetrics ? [{ split, metrics: [...splitMetrics].sort((a, b) => a.name.localeCompare(b.name)) }] : [];
+    });
 }
 
 type CurveSplit = 'Training' | 'Validation' | 'Test';
@@ -154,7 +159,7 @@ const COMBINED_LOSS_ID = 'combined.loss';
  * Curves that can be drawn for a run, built from its `<split>_metrics.*` keys, one per metric and
  * output feature. `combined · loss` goes first.
  */
-export function trainingCurveKeys(metrics: Record<string, number> | undefined): TrainingCurve[] {
+export function trainingCurveKeys(metrics: Partial<Record<string, number>> | undefined): TrainingCurve[] {
   const curves = new Map<string, TrainingCurve>();
   for (const key of Object.keys(metrics ?? {})) {
     const match = CURVE_PREFIXES.find(({ prefix }) => key.startsWith(prefix));
@@ -197,8 +202,33 @@ export function toEpochFrame(history: Record<string, MetricHistoryPoint[]>, curv
   });
 }
 
-/** Rounded for display: up to 4 significant decimals, integers as they are. */
-export const formatMetric = (value: number) => (Number.isInteger(value) ? String(value) : String(Number(value.toPrecision(4))));
+/** Shown where a run has no value for a key (each run logs only its own metrics, params and tags). */
+export const MISSING_VALUE = '—';
+
+/** Rounded for display: up to 4 significant decimals, integers as they are; "—" when the run lacks the metric. */
+export const formatMetric = (value: number | undefined | null) => {
+  if (value === undefined || value === null || !Number.isFinite(value)) {
+    return MISSING_VALUE;
+  }
+  return Number.isInteger(value) ? String(value) : String(Number(value.toPrecision(4)));
+};
+
+/** Duration of a run as text; undefined while it is unfinished or when start/end are unknown. */
+export function formatRunDuration(startTime?: number | null, endTime?: number | null): string | undefined {
+  if (!startTime || !endTime) {
+    return undefined;
+  }
+  const seconds = Math.round((endTime - startTime) / 1000);
+  // MLflow logs some runs with the same start and end time: a duration of 0 would only confuse
+  if (seconds < 1) {
+    return undefined;
+  }
+  if (seconds < 60) {
+    return `${seconds}s`;
+  }
+  const minutes = Math.floor(seconds / 60);
+  return minutes < 60 ? `${minutes}m ${seconds % 60}s` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+}
 
 export interface PredictedOutput {
   output: string;

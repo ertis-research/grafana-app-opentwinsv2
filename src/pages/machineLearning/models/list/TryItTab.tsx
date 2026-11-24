@@ -2,13 +2,13 @@ import React, { useState } from 'react';
 import { locationService } from '@grafana/runtime';
 import { Alert, Button, Checkbox, Combobox, ComboboxOption, Field, IconButton, Input, RadioButtonGroup, useStyles2 } from '@grafana/ui';
 import { PreviewDocument } from 'components/forms';
-import { bentloyService, type DeployedModel, type DeploymentLogs } from 'services/bentloyService';
+import { bentloyDeploymentLabel, bentloyModelName, bentloyService, type DeployedModel, type DeploymentLogs } from 'services/bentloyService';
 import { mlUrls } from 'pages/machineLearning/pipelines/pipelineThing';
 import { FEATURE_TYPE_LABELS, FeatureType } from '../form/trainingPayload';
 import type { MachineLearningListScene, MachineLearningListSceneState } from './MachineLearningListScene';
 import { LogsPanel, type LogsSnapshot } from './LogsPanel';
 import { parsePrediction, RunFeature, runFeatures } from './ludwigRun';
-import { versionNumber } from './ModelOverview';
+import { versionNumber } from './modelLifecycle';
 import { getModelViewStyles } from './modelView.styles';
 import { describeTryInputProblems, emptyRow, findTryInputProblems, Row, typedValue } from './tryItInputs';
 
@@ -70,6 +70,31 @@ const ServiceLogsPanel = ({ serviceName }: { serviceName: string }) => {
 };
 
 /**
+ * Opens the new inference pipeline form. It needs no deployment: the pipeline picks its model there, so the
+ * button is always available.
+ */
+export const UseInPipelineButton = ({
+  children,
+  size,
+  deployment,
+}: {
+  children: React.ReactNode;
+  size?: 'sm' | 'md';
+  /** Deployment the pipeline form opens with as its deployed model; none leaves the field empty. */
+  deployment?: DeployedModel;
+}) => (
+  <Button
+    variant="secondary"
+    fill="outline"
+    size={size}
+    icon="arrow-right"
+    onClick={() => locationService.push(mlUrls.newPipeline(deployment && bentloyModelName(deployment)))}
+  >
+    {children}
+  </Button>
+);
+
+/**
  * Tries a deployment of the model: one row (or several) of input values, and the predicted value of
  * every output, with its confidence for classifications.
  */
@@ -89,14 +114,25 @@ export const TryItTab = ({ scene, deployments }: { scene: MachineLearningListSce
   const problemsText = describeTryInputProblems(problems, rows.length);
 
   if (deployments.length === 0) {
-    return <div className={styles.emptyState}>Deploy a version of this model to try its predictions.</div>;
+    return (
+      <>
+        <div className={styles.emptyState}>Deploy a version of this model to try its predictions.</div>
+        <div>
+          <UseInPipelineButton>Use it in an inference pipeline</UseInPipelineButton>
+        </div>
+      </>
+    );
   }
 
-  const deploymentOptions: Array<ComboboxOption<string>> = deployments.map((item) => ({
-    value: item.id,
-    label: item.id,
-    description: item.runId ? `Version ${versionNumber(runs, item.runId)}` : undefined,
-  }));
+  // Versions of one model share its name: tell them apart by version, and by service name when that is not enough
+  const deploymentOptions: Array<ComboboxOption<string>> = deployments.map((item) => {
+    const label = bentloyDeploymentLabel(item);
+    const version = item.runId ? `Version ${versionNumber(runs, item.runId)}` : undefined;
+    const isAmbiguous = deployments.some(
+      (other) => other.id !== item.id && bentloyDeploymentLabel(other) === label && (other.runId ? `Version ${versionNumber(runs, other.runId)}` : undefined) === version
+    );
+    return { value: item.id, label, description: [version, isAmbiguous ? item.id : undefined].filter(Boolean).join(' · ') || undefined };
+  });
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -199,13 +235,12 @@ export const TryItTab = ({ scene, deployments }: { scene: MachineLearningListSce
             </div>
           ))}
           <PreviewDocument title="Full answer" document={inferenceResult} />
-          <div>
-            <Button variant="secondary" fill="outline" icon="arrow-right" onClick={() => locationService.push(mlUrls.newPipeline())}>
-              Use it in an inference pipeline
-            </Button>
-          </div>
         </section>
       )}
+
+      <div>
+        <UseInPipelineButton deployment={deployment}>Use it in an inference pipeline</UseInPipelineButton>
+      </div>
     </>
   );
 };

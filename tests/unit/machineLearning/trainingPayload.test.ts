@@ -3,6 +3,7 @@ import {
   columnsFromDataset,
   emptyTrainingFields,
   inferFeatureType,
+  modelNameIssue,
   parseCsv,
   parseLudwigConfig,
   summarizeCsv,
@@ -126,5 +127,32 @@ describe('validation', () => {
     expect(trainingJsonIssue(fields, '{"input_features": [{"name": "pressure", "type": "number"}], "output_features": [{"name": "overheating", "type": "binary"}]}')).toMatch(
       /"pressure" is not a column/
     );
+  });
+});
+
+describe('modelNameIssue', () => {
+  it('blocks a name that already exists when creating a new model', () => {
+    expect(modelNameIssue('pump', undefined, { name: 'pump', status: 'exists' })).toMatch(/already exists/);
+    expect(modelNameIssue('pump', undefined, { name: 'pump', status: 'missing' })).toBeNull();
+  });
+
+  it('blocks a model that does not exist when adding a version', () => {
+    expect(modelNameIssue('pump', 'pump', { name: 'pump', status: 'missing' })).toMatch(/no model called pump/);
+    expect(modelNameIssue('pump', 'pump', { name: 'pump', status: 'exists' })).toBeNull();
+  });
+
+  it('blocks while there is no answer for the name written now', () => {
+    expect(modelNameIssue('pump', undefined, undefined)).toMatch(/Checking/);
+    expect(modelNameIssue('pump-2', undefined, { name: 'pump', status: 'missing' })).toMatch(/Checking/);
+  });
+
+  it('does not block when the check failed for another reason than a missing model', () => {
+    expect(modelNameIssue('pump', undefined, { name: 'pump', status: 'unknown' })).toBeNull();
+    expect(modelNameIssue('pump', 'pump', { name: 'pump', status: 'unknown' })).toBeNull();
+  });
+
+  it('leaves empty or malformed names to the form rules', () => {
+    expect(modelNameIssue('  ', undefined, undefined)).toBeNull();
+    expect(modelNameIssue('my model', undefined, undefined)).toBeNull();
   });
 });

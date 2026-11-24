@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ComboboxOption } from '@grafana/ui';
-import { bentloyService } from 'services/bentloyService';
+import { bentloyModelName, bentloyService, type DeployedModel } from 'services/bentloyService';
+import { mlService, type Run } from 'services/mlServices';
+import { versionNumber } from 'pages/machineLearning/models/list/modelLifecycle';
 import { thingService } from 'services/thingService';
 import { describeApiError } from 'services/baseClient';
 
@@ -17,6 +19,37 @@ const THING_SEARCH_PAGE_SIZE = 50;
  */
 const SCALAR_PROPERTY_TYPES = ['number', 'integer', 'boolean', 'string'];
 
+/**
+ * One option per deployment name (the value Bentloy is called with). The description says which model
+ * (experiment) and version (run) it serves, so same-looking deployments of different models can be told apart.
+ * Without runs, or when the deployment does not record its run, the description degrades to what is known.
+ */
+export function buildDeployedModelOptions(
+  deployments: DeployedModel[],
+  runsByExperiment: Record<string, Run[]> = {}
+): Array<ComboboxOption<string>> {
+  const optionsByName = new Map<string, ComboboxOption<string> & { sortKey: string }>();
+  for (const deployment of deployments) {
+    const name = bentloyModelName(deployment);
+    // Names must stay unique: the first deployment with a name provides the description
+    if (optionsByName.has(name)) {
+      continue;
+    }
+    const experimentName = deployment.experimentName || undefined;
+    const version = experimentName && deployment.runId ? versionNumber(runsByExperiment[experimentName] ?? [], deployment.runId) : undefined;
+    const description = [experimentName, version !== undefined ? `Version ${version}` : undefined].filter(Boolean).join(' · ') || undefined;
+    optionsByName.set(name, {
+      label: name,
+      value: name,
+      description,
+      sortKey: `${experimentName ?? ''}\u0000${String(version ?? 0).padStart(8, '0')}\u0000${name}`,
+    });
+  }
+  return [...optionsByName.values()]
+    .sort((a, b) => a.sortKey.localeCompare(b.sortKey))
+    .map(({ sortKey, ...option }) => option);
+}
+
 /** Deployed models offered by the model selector. */
 export function useDeployedModelOptions() {
   const [modelOptions, setModelOptions] = useState<Array<ComboboxOption<string>>>([]);
@@ -29,10 +62,26 @@ export function useDeployedModelOptions() {
       .then((models) => {
         // Only deployed models: the backend rejects pipelines whose model Bentloy does not serve
         const deployedModels = models.deployed?.items ?? [];
-        const modelNames = [...new Set(deployedModels.map((model) => model.inferredModelName || model.modelSlug || model.id))];
-        if (isMounted) {
-          setModelOptions(modelNames.map((name) => ({ label: name, value: name })));
+        if (!isMounted) {
+          return;
         }
+        // Names first so the select is usable at once; versions are added when the runs arrive
+        setModelOptions(buildDeployedModelOptions(deployedModels));
+        const experimentNames = [...new Set(deployedModels.map((model) => model.experimentName).filter((name): name is string => !!name))];
+        // A failed fetch only leaves that model without version (e.g. its experiment was deleted): the select
+        // must not depend on it, so no error toast either
+        return Promise.all(
+          experimentNames.map((experimentName) =>
+            mlService.getAllRuns(experimentName, false).then(
+              (runs): [string, Run[]] => [experimentName, runs],
+              (): [string, Run[]] => [experimentName, []]
+            )
+          )
+        ).then((entries) => {
+          if (isMounted) {
+            setModelOptions(buildDeployedModelOptions(deployedModels, Object.fromEntries(entries)));
+          }
+        });
       })
       .catch((error) => {
         if (isMounted) {

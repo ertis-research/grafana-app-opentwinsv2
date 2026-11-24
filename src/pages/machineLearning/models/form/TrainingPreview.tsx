@@ -10,15 +10,25 @@ import {
   TRAINING_PRESETS,
   trainingFormIssue,
   TrainingFormFields,
+  VersionFeatures,
 } from './trainingPayload';
 
 /**
  * Live summary of the training: the data, what the model learns from, how long it trains and what it
  * predicts. It also tells the names of the model inputs, which inference pipelines use later.
  */
-export const TrainingPreview = ({ fields }: { fields: TrainingFormFields }) => {
+export const TrainingPreview = ({
+  fields,
+  nameIssue = null,
+  versionFeatures,
+}: {
+  fields: TrainingFormFields;
+  nameIssue?: string | null;
+  /** Features fixed by the previous versions of the model, when adding a version. */
+  versionFeatures?: VersionFeatures;
+}) => {
   const styles = { ...useStyles2(getFormLayoutStyles), ...useStyles2(getPreviewStyles) };
-  const issue = trainingFormIssue(fields);
+  const issue = nameIssue ?? trainingFormIssue(fields, versionFeatures);
   const inputs = fields.columns.filter((column) => column.role === 'input');
   const outputs = fields.columns.filter((column) => column.role === 'output');
   const presetLabel = fields.preset === 'custom' ? 'Custom training' : `${TRAINING_PRESETS[fields.preset].label} training`;

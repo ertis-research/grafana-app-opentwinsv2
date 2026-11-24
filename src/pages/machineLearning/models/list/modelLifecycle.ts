@@ -307,3 +307,9 @@ export function modelStage(experiment: Experiment | undefined, runs: Run[], depl
     note: cancelledNote,
   };
 }
+
+/** Version number of a run: runs come newest first, and the oldest one is version 1. */
+export const versionNumber = (runs: Run[], runId: string | undefined): number | undefined => {
+  const index = runs.findIndex((run) => run.id === runId);
+  return index < 0 ? undefined : runs.length - index;
+};

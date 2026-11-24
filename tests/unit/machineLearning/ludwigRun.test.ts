@@ -1,4 +1,4 @@
-import { formatMetric, groupMetrics, parseLoggedValue, parsePrediction, runFeatures, toEpochFrame, trainingCurveKeys, trainingSettings } from 'pages/machineLearning/models/list/ludwigRun';
+import { formatMetric, formatRunDuration, MISSING_VALUE, groupMetrics, parseLoggedValue, parsePrediction, runFeatures, toEpochFrame, trainingCurveKeys, trainingSettings } from 'pages/machineLearning/models/list/ludwigRun';
 import type { Run } from 'services/mlServices';
 
 const run = (params: Record<string, string>, metrics: Record<string, number> = {}): Run =>
@@ -152,5 +152,21 @@ describe('predictions', () => {
       [{ output: 'power', value: 13, confidence: undefined }],
     ]);
     expect(parsePrediction({ error: 'Model not available' })).toEqual([]);
+  });
+});
+
+describe('runs with missing values', () => {
+  it('formats a missing metric as a dash', () => {
+    expect(formatMetric(undefined)).toBe(MISSING_VALUE);
+    expect(formatMetric(null)).toBe(MISSING_VALUE);
+    expect(formatMetric(NaN)).toBe(MISSING_VALUE);
+    expect(formatMetric(0.123456)).toBe('0.1235');
+  });
+
+  it('has no duration while the run has no end time', () => {
+    expect(formatRunDuration(1000, null)).toBeUndefined();
+    expect(formatRunDuration(undefined, 5000)).toBeUndefined();
+    expect(formatRunDuration(0, 5000)).toBeUndefined();
+    expect(formatRunDuration(1000, 66000)).toBe('1m 5s');
   });
 });

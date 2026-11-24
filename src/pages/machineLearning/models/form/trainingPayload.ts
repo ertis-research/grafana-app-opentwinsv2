@@ -53,6 +53,8 @@ export interface ColumnFields {
   looksLikeIdentifier: boolean;
   /** Keys of its Ludwig feature the form does not edit (encoder, preprocessing…), kept from the JSON. */
   extra: JsonObject;
+  /** Role and type are fixed by the previous versions of the model: the table does not let the user change them. */
+  locked?: boolean;
 }
 
 export interface DatasetSummary {
@@ -321,13 +323,213 @@ function namesIssue(fields: TrainingFormFields): string | null {
   return null;
 }
 
+/**
+ * Answer of kMLOps about whether a model name is taken. It carries the name it was asked for, so an
+ * answer about an older text of the field is never taken for the current one.
+ * 'unknown' means the check failed (not a 404): it does not block, kMLOps itself rejects bad requests.
+ */
+export interface ModelNameCheck {
+  name: string;
+  status: 'exists' | 'missing' | 'unknown';
+  /** Ludwig configuration kMLOps returned for the existing model (only with status 'exists'). */
+  previousConfig?: unknown;
+}
+
+// ---------------------------------------------------------------- Features fixed by the model
+
+/** Name and type of a Ludwig feature: what kMLOps compares between the versions of a model. */
+export interface FeatureSignature {
+  name: string;
+  type: string;
+}
+
+/** Input and output features of a Ludwig configuration, without their other settings. */
+export interface LockedFeatures {
+  inputs: FeatureSignature[];
+  outputs: FeatureSignature[];
+}
+
+/**
+ * What the previous versions of a model fix for a new version. `unreadable` means the previous
+ * configuration could not be read: the form does not lock anything and the server checks the features.
+ */
+export type VersionFeatures = { kind: 'locked'; features: LockedFeatures } | { kind: 'unreadable' };
+
+const signaturesOf = (list: unknown): FeatureSignature[] | null => {
+  if (!Array.isArray(list) || list.length === 0) {
+    return null;
+  }
+  const signatures: FeatureSignature[] = [];
+  for (const item of list) {
+    if (!isObject(item) || typeof item.name !== 'string' || !item.name.trim() || typeof item.type !== 'string' || !item.type.trim()) {
+      return null;
+    }
+    signatures.push({ name: item.name, type: item.type });
+  }
+  return signatures;
+};
+
+/** A Ludwig configuration as an object; kMLOps may give it as an object or as JSON text. */
+export function readConfigObject(config: unknown): JsonObject | null {
+  if (typeof config === 'string') {
+    try {
+      const parsed: unknown = JSON.parse(config);
+      return isObject(parsed) ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+  return isObject(config) ? config : null;
+}
+
+/** Input and output features (name and type) of a Ludwig configuration, or null when it has no valid ones. */
+export function extractLockedFeatures(config: unknown): LockedFeatures | null {
+  const parsed = readConfigObject(config);
+  if (!parsed) {
+    return null;
+  }
+  const inputs = signaturesOf(parsed.input_features);
+  const outputs = signaturesOf(parsed.output_features);
+  return inputs && outputs ? { inputs, outputs } : null;
+}
+
+/** Features the new version must keep, from the answer of the name check; undefined while unknown or not a version. */
+export function versionFeaturesOf(versionOf: string | undefined, check: ModelNameCheck | undefined): VersionFeatures | undefined {
+  if (!versionOf || check?.name !== versionOf || check.status !== 'exists') {
+    return undefined;
+  }
+  const features = extractLockedFeatures(check.previousConfig);
+  return features ? { kind: 'locked', features } : { kind: 'unreadable' };
+}
+
+/** Features whose type the guided form cannot show (it only offers {@link FEATURE_TYPES}). */
+export const unguidedFeatures = (locked: LockedFeatures): FeatureSignature[] =>
+  [...locked.inputs, ...locked.outputs].filter((item) => !isFeatureType(item.type));
+
+/** Columns the model needs that the CSV does not have. */
+export function missingFeatureColumns(locked: LockedFeatures, datasetColumns: string[]): string[] {
+  return [...locked.inputs, ...locked.outputs].map((item) => item.name).filter((name) => !datasetColumns.includes(name));
+}
+
+/**
+ * Applies the fixed features to the columns of the CSV: features get their role and type, and every other
+ * column is ignored, so the new version has exactly the features of the previous ones.
+ */
+export function applyLockedFeatures(columns: ColumnFields[], locked: LockedFeatures): ColumnFields[] {
+  return columns.map((column) => {
+    const output = locked.outputs.find((item) => item.name === column.name);
+    const input = locked.inputs.find((item) => item.name === column.name);
+    const fixed = output ?? input;
+    if (!fixed) {
+      return { ...column, role: 'ignore', extra: {}, locked: true };
+    }
+    // A type the guided form does not offer cannot be shown: trainingFormIssue sends the user to the JSON mode
+    return isFeatureType(fixed.type) ? { ...column, role: output ? 'output' : 'input', type: fixed.type, extra: {}, locked: true } : column;
+  });
+}
+
+/**
+ * Explains how the features of a configuration differ from the fixed ones (order does not matter), or null
+ * when they match. kMLOps rejects (409) a different set, so this tells it before sending the CSV.
+ */
+export function lockedFeaturesIssue(locked: LockedFeatures, config: unknown): string | null {
+  const current = extractLockedFeatures(config);
+  if (!current) {
+    // Missing or malformed features are explained by the structure rules
+    return null;
+  }
+  const problems: string[] = [];
+  for (const [label, expected, actual] of [
+    ['input', locked.inputs, current.inputs],
+    ['output', locked.outputs, current.outputs],
+  ] as const) {
+    const missing = expected.filter((item) => !actual.some((other) => other.name === item.name)).map((item) => item.name);
+    const extra = actual.filter((item) => !expected.some((other) => other.name === item.name)).map((item) => item.name);
+    if (missing.length > 0) {
+      problems.push(`${label} features missing: ${missing.join(', ')}`);
+    }
+    if (extra.length > 0) {
+      problems.push(`${label} features not in the previous versions: ${extra.join(', ')}`);
+    }
+    for (const item of actual) {
+      const before = expected.find((other) => other.name === item.name);
+      if (before && before.type !== item.type) {
+        problems.push(`"${item.name}" changed from ${before.type} to ${item.type}`);
+      }
+    }
+  }
+  return problems.length === 0
+    ? null
+    : `The features must stay the same as in the previous versions of this model (${problems.join('; ')}). To use other features, train a new model.`;
+}
+
+/** How the submit failed, to show it in the form with what the user can do about it. */
+export interface TrainingSubmitError {
+  kind: 'features' | 'in_progress' | 'invalid_config' | 'temporary' | 'other';
+  message: string;
+}
+
+/**
+ * Classifies a failed `POST /api/mlops/experiments`. kMLOps answers 409 for two different reasons and
+ * only the `detail` text tells them apart: the feature mismatch always talks about features.
+ */
+export function classifyTrainingError(error: unknown, fallback: string): TrainingSubmitError {
+  const { status, data } = (error ?? {}) as { status?: number; data?: { detail?: unknown } | string };
+  const detail = typeof data === 'object' && typeof data?.detail === 'string' ? data.detail : undefined;
+  const message = detail ?? (typeof data === 'string' && data.trim() ? data : undefined) ?? (error as Error | undefined)?.message ?? fallback;
+  if (status === 409) {
+    return /feature/i.test(message) ? { kind: 'features', message } : { kind: 'in_progress', message };
+  }
+  if (status === 422 && detail) {
+    return { kind: 'invalid_config', message: detail };
+  }
+  if (status === 502) {
+    return { kind: 'temporary', message: "Temporary problem reading the model's versions. Nothing was created; try again." };
+  }
+  return { kind: 'other', message };
+}
+
+/**
+ * Problem with the model name that depends on whether the model exists. `versionOf` is the model the
+ * user is adding a version to; without it the form creates a new model, so a taken name is an error
+ * (the training would silently become a version of the other model). While the check has no answer for
+ * the current name the form is blocked, so a submit cannot race through.
+ */
+export function modelNameIssue(modelName: string, versionOf: string | undefined, check: ModelNameCheck | undefined): string | null {
+  const name = modelName.trim();
+  // The name rules of the form already explain an empty or malformed name
+  if (!name || !MODEL_NAME_PATTERN.test(name)) {
+    return null;
+  }
+  if (check?.name !== name) {
+    return 'Checking the model name…';
+  }
+  if (check.status === 'exists' && !versionOf) {
+    return `A model called ${name} already exists. Train a new version of it instead.`;
+  }
+  if (check.status === 'missing' && versionOf) {
+    return `There is no model called ${name}.`;
+  }
+  return null;
+}
+
 const isPositiveInteger = (text: string) => /^\d+$/.test(text.trim()) && Number(text) > 0;
 
 /** First problem that keeps the form from being submitted, in plain words; null when it is complete. */
-export function trainingFormIssue(fields: TrainingFormFields): string | null {
+export function trainingFormIssue(fields: TrainingFormFields, versionFeatures?: VersionFeatures): string | null {
   const issue = namesIssue(fields);
   if (issue) {
     return issue;
+  }
+  if (versionFeatures?.kind === 'locked') {
+    const unguided = unguidedFeatures(versionFeatures.features);
+    if (unguided.length > 0) {
+      return `The previous versions use kinds of data the guided form does not offer (${unguided.map((item) => `${item.name}: ${item.type}`).join(', ')}). Use the JSON mode.`;
+    }
+    const missing = missingFeatureColumns(versionFeatures.features, fields.dataset?.columns ?? []);
+    if (missing.length > 0) {
+      return `The CSV is missing columns that the previous versions of this model use: ${missing.join(', ')}.`;
+    }
   }
   const outputs = fields.columns.filter((column) => column.role === 'output');
   if (outputs.length === 0) {
@@ -357,7 +559,7 @@ export function trainingFormIssue(fields: TrainingFormFields): string | null {
 }
 
 /** Problem of a Ludwig configuration written by hand, plus the shared data and names; null when it can be sent. */
-export function trainingJsonIssue(fields: TrainingFormFields, jsonString: string): string | null {
+export function trainingJsonIssue(fields: TrainingFormFields, jsonString: string, versionFeatures?: VersionFeatures): string | null {
   const issue = namesIssue(fields);
   if (issue) {
     return issue;
@@ -371,16 +573,32 @@ export function trainingJsonIssue(fields: TrainingFormFields, jsonString: string
   if (!isObject(config)) {
     return 'The configuration must be a JSON object.';
   }
+  // Same rules as kMLOps (422): both lists, every feature with name and type, no repeated names
+  const seenNames = new Set<string>();
   for (const key of ['input_features', 'output_features'] as const) {
     const features = config[key];
     if (!Array.isArray(features) || features.length === 0) {
       return `The configuration needs "${key}" with at least one feature.`;
     }
     for (const item of features) {
-      if (!isObject(item) || typeof item.name !== 'string' || typeof item.type !== 'string') {
+      if (!isObject(item) || typeof item.name !== 'string' || !item.name.trim() || typeof item.type !== 'string' || !item.type.trim()) {
         return `Every entry of "${key}" needs a "name" and a "type".`;
       }
-      if (!fields.dataset?.columns.includes(item.name)) {
+      if (seenNames.has(item.name)) {
+        return `The feature "${item.name}" appears more than once: every feature needs a different name.`;
+      }
+      seenNames.add(item.name);
+    }
+  }
+  if (versionFeatures?.kind === 'locked') {
+    const mismatch = lockedFeaturesIssue(versionFeatures.features, config);
+    if (mismatch) {
+      return mismatch;
+    }
+  }
+  for (const key of ['input_features', 'output_features'] as const) {
+    for (const item of config[key] as JsonObject[]) {
+      if (!fields.dataset?.columns.includes(item.name as string)) {
         return `"${item.name}" is not a column of ${fields.dataset?.fileName ?? 'the CSV'}.`;
       }
     }

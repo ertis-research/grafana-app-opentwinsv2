@@ -3,6 +3,7 @@ import { cx } from '@emotion/css';
 import { Alert, Badge, Button, ConfirmModal, Field, Icon, IconButton, Input, LoadingPlaceholder, Modal, useStyles2 } from '@grafana/ui';
 import {
   BENTLOY_SERVICE_PREFIX,
+  bentloyDeploymentLabel,
   bentloyService,
   validateDeployName,
   type BuildLogs,
@@ -21,10 +22,11 @@ import {
   operationColor,
   operationStep,
   summarizeDeployError,
+  versionNumber,
 } from './modelLifecycle';
 import { LogsPanel, type LogsSnapshot } from './LogsPanel';
-import { versionNumber } from './ModelOverview';
 import { getModelViewStyles } from './modelView.styles';
+import { UseInPipelineButton } from './TryItTab';
 
 const formatTime = (iso?: string) => (iso ? new Date(iso).toLocaleString() : '');
 
@@ -171,6 +173,11 @@ export const DeploymentsTab = ({ scene, deployments, operations }: { scene: Mach
   const [deployProblem, setDeployProblem] = useState<{ outcome: DeployFailure; name: string; overwrite: boolean }>();
   // Whether the in-progress modal shows the log of the operation that blocks the name
   const [isViewingBlockingOperation, setViewingBlockingOperation] = useState(false);
+  const pendingDeletion = deployments.find((deployment) => deployment.id === deploymentToDelete);
+  // Friendly name and version for the text; the raw id only when the deployment is no longer in the list
+  const deploymentToDeleteLabel = pendingDeletion
+    ? `${bentloyDeploymentLabel(pendingDeletion)}${pendingDeletion.runId ? ` (version ${versionNumber(runs, pendingDeletion.runId)})` : ''}`
+    : deploymentToDelete;
   const version = versionNumber(runs, selectedRunId);
   const selectedRun = runs.find((run) => run.id === selectedRunId);
   const canDeploy = selectedRun?.status.toUpperCase() === 'FINISHED';
@@ -294,12 +301,17 @@ export const DeploymentsTab = ({ scene, deployments, operations }: { scene: Mach
         {deployments.map((deployment) => (
           <div key={deployment.id} className={styles.card}>
             <div className={styles.cardHeader}>
-              <span className={styles.mono}>{deployment.id}</span>
+              <span className={styles.mono} title={deployment.id}>{bentloyDeploymentLabel(deployment)}</span>
               {deployment.runId && <Badge color="green" text={`Version ${versionNumber(runs, deployment.runId)}`} />}
+              {/* The raw service name is shown when the name and version alone would not tell the rows apart */}
+              {deployments.some((other) => other.id !== deployment.id && bentloyDeploymentLabel(other) === bentloyDeploymentLabel(deployment) && other.runId === deployment.runId) && (
+                <span className={cx(styles.muted, styles.mono)}>{deployment.id}</span>
+              )}
               <div className={styles.row} style={{ marginLeft: 'auto' }}>
                 <Button size="sm" icon="play" onClick={() => scene.tryDeployment(deployment.id)}>
                   Try it
                 </Button>
+                <UseInPipelineButton size="sm" deployment={deployment}>Use in pipeline</UseInPipelineButton>
                 <IconButton name="trash-alt" aria-label={`Delete ${deployment.id}`} tooltip="Delete deployment" onClick={() => setDeploymentToDelete(deployment.id)} />
               </div>
             </div>
@@ -310,7 +322,7 @@ export const DeploymentsTab = ({ scene, deployments, operations }: { scene: Mach
       <ConfirmModal
         isOpen={deploymentToDelete !== undefined}
         title="Delete deployment"
-        body={`${deploymentToDelete} stops serving predictions, and inference pipelines that use it will fail.`}
+        body={`${deploymentToDeleteLabel} stops serving predictions, and inference pipelines that use it will fail.`}
         confirmText="Delete deployment"
         onConfirm={() => {
           const id = deploymentToDelete;
