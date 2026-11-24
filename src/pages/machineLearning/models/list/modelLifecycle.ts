@@ -205,7 +205,7 @@ export function modelStage(experiment: Experiment | undefined, runs: Run[], depl
     return {
       id: 'queued',
       label: 'Queued',
-      description: 'kMLOps is uploading the data and starting the training job.',
+      description: 'Training is about to start: kMLOps is uploading the data and starting the job. The first version will appear here when it finishes.',
       tone: 'info',
       steps: ['current', 'pending', 'pending', 'pending'],
     };
@@ -214,7 +214,7 @@ export function modelStage(experiment: Experiment | undefined, runs: Run[], depl
     return {
       id: 'training',
       label: 'Training',
-      description: 'Ludwig is training a new version of the model in Kubernetes. It appears here when it finishes.',
+      description: 'Training in progress. The new version will appear here when it finishes.',
       tone: 'info',
       steps: ['current', 'pending', 'pending', 'pending'],
     };
@@ -301,7 +301,7 @@ export function modelStage(experiment: Experiment | undefined, runs: Run[], depl
   return {
     id: 'noVersions',
     label: 'No versions',
-    description: 'The model has no trained version yet.',
+    description: 'Nothing has been trained yet. Train the model to create its first version.',
     tone: 'warning',
     steps: ['pending', 'pending', 'pending', 'pending'],
     note: cancelledNote,

@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
 import { locationService } from '@grafana/runtime';
-import { Alert, Button, Combobox, ComboboxOption, Field, IconButton, Input, RadioButtonGroup, useStyles2 } from '@grafana/ui';
+import { Alert, Button, Checkbox, Combobox, ComboboxOption, Field, IconButton, Input, RadioButtonGroup, useStyles2 } from '@grafana/ui';
 import { PreviewDocument } from 'components/forms';
-import type { DeployedModel } from 'services/bentloyService';
+import { bentloyService, type DeployedModel, type DeploymentLogs } from 'services/bentloyService';
 import { mlUrls } from 'pages/machineLearning/pipelines/pipelineThing';
 import { FEATURE_TYPE_LABELS, FeatureType } from '../form/trainingPayload';
 import type { MachineLearningListScene, MachineLearningListSceneState } from './MachineLearningListScene';
+import { LogsPanel, type LogsSnapshot } from './LogsPanel';
 import { parsePrediction, RunFeature, runFeatures } from './ludwigRun';
 import { versionNumber } from './ModelOverview';
 import { getModelViewStyles } from './modelView.styles';
@@ -29,6 +30,44 @@ const InputValue = ({ input, value, onChange }: { input: RunFeature; value: stri
   );
 
 const formatValue = (value: unknown) => (typeof value === 'boolean' ? (value ? 'Yes' : 'No') : typeof value === 'number' ? String(Number(value.toPrecision(6))) : String(value));
+
+/**
+ * Live log of the pod serving a deployment, so a prediction can be run and watched at the same time. Render it
+ * with `key={serviceName}`: the toggle and the polling belong to one deployment.
+ */
+const ServiceLogsPanel = ({ serviceName }: { serviceName: string }) => {
+  const [meta, setMeta] = useState<Pick<DeploymentLogs, 'podName' | 'podPhase' | 'restartCount'>>();
+  const [showPrevious, setShowPrevious] = useState(false);
+
+  const fetchLogs = async (signal: AbortSignal): Promise<LogsSnapshot> => {
+    const result = await bentloyService.getDeploymentLogs(serviceName, { previous: showPrevious }, signal);
+    if (!signal.aborted) {
+      setMeta({ podName: result.podName, podPhase: result.podPhase, restartCount: result.restartCount });
+    }
+    return { logs: result.logs, available: result.available, reason: result.reason };
+  };
+
+  const restarts = meta?.restartCount ?? 0;
+  const metaText = [meta?.podName, restarts > 0 ? `${restarts} ${restarts === 1 ? 'restart' : 'restarts'}` : undefined].filter(Boolean).join(' · ');
+
+  return (
+    <LogsPanel
+      // The other container is a new source: remount to request it at once and drop the lines of the current one
+      key={String(showPrevious)}
+      title={`Service logs${meta?.podPhase ? ` · ${meta.podPhase}` : ''}`}
+      meta={metaText}
+      actions={
+        restarts > 0 || showPrevious ? (
+          <Checkbox label="Previous container" value={showPrevious} onChange={(e) => setShowPrevious(e.currentTarget.checked)} />
+        ) : undefined
+      }
+      fetchLogs={fetchLogs}
+      // The previous container has ended: its log does not change
+      active={!showPrevious}
+      errorFallback="Could not load the service logs."
+    />
+  );
+};
 
 /**
  * Tries a deployment of the model: one row (or several) of input values, and the predicted value of
@@ -73,6 +112,8 @@ export const TryItTab = ({ scene, deployments }: { scene: MachineLearningListSce
         <Field noMargin label="Deployment" description="The deployment answers with the version it serves.">
           <Combobox options={deploymentOptions} value={tryDeploymentId ?? null} placeholder="Choose a deployment" onChange={(option) => scene.selectTryDeployment(option.value)} />
         </Field>
+        {/* The card is a flex column with a gap, which separates the logs from the selector */}
+        {deployment && <ServiceLogsPanel key={deployment.id} serviceName={deployment.id} />}
       </section>
 
       {deployment && (

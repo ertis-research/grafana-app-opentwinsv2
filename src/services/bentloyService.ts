@@ -51,6 +51,61 @@ export type DeleteOperationResult =
     | { status: 'pending deletion'; message?: string }
     | { status: 'error'; message: string }
 
+const DEFAULT_LOG_TAIL_LINES = 500;
+
+/**
+ * Log of the pod serving a deployment. Expected states (pod starting, scaled to 0) come with
+ * `available: false` and a human `reason`, not as an error.
+ */
+export interface DeploymentLogs {
+    serviceName: string
+    podName: string | null
+    podPhase: string | null
+    containerReady: boolean
+    restartCount: number
+    available: boolean
+    reason: string | null
+    logs: string
+}
+
+/** Step of the image build and rollout that Bentloy reports in `build_logs`. */
+export type BuildLogsStep = 'queued' | 'create_job' | 'kaniko_push' | 'apply_resources' | 'rollout' | 'completed' | 'failed'
+
+/** Log of the build job of a deploy operation. `available: false` carries a human `reason` (e.g. job deleted by TTL). */
+export interface BuildLogs {
+    operationId: string
+    jobName: string | null
+    podName: string | null
+    podPhase: string | null
+    step: BuildLogsStep | null
+    available: boolean
+    reason: string | null
+    /** Sections per container: `===== prepare-build-context =====` then `===== kaniko =====`. */
+    logs: string
+}
+
+interface RawDeploymentLogs {
+    service_name: string
+    pod_name: string | null
+    pod_phase: string | null
+    container_ready: boolean
+    restart_count: number
+    available: boolean
+    reason: string | null
+    logs: string
+}
+
+interface RawBuildLogs {
+    operation_id: string
+    job_name: string | null
+    pod_name: string | null
+    pod_phase: string | null
+    step: BuildLogsStep | null
+    available: boolean
+    reason: string | null
+    logs: string
+}
+
 /** Filters of `list_models`, applied by Bentloy before paging. */
 export interface DeploymentFilters {
     /** Part of the deployed name, case-insensitive. */
@@ -64,6 +119,9 @@ export interface DeploymentFilters {
 export interface PaginatedDeployingOps extends Omit<PaginatedList, 'items'>{
     items: DeployingOp[]
 }
+
+/** Prefix Bentloy adds to a deployment name to build the Kubernetes service name (`DeployedModel.id`). */
+export const BENTLOY_SERVICE_PREFIX = 'bentloy-model-';
 
 /**
  * Why a deployment name cannot be used, or `undefined` when it may be accepted. The maximum length is
@@ -273,6 +331,56 @@ class BentloyService extends BaseApiClient{
             "operation_id": operationId
         }
         return await this.post<DeleteOperationResult>("/delete_operation", payload);
+    }
+
+    /**
+     * Last lines of the log of the pod serving a deployment. Meant to be polled: it neither alerts nor retries
+     * transient errors, since the next poll is the retry. A 404 means the deployment does not exist.
+     * @param serviceName `bentloy-model-*` name (`DeployedModel.id`).
+     */
+    async getDeploymentLogs(
+        serviceName: string,
+        options: { tailLines?: number; previous?: boolean } = {},
+        signal?: AbortSignal
+    ): Promise<DeploymentLogs> {
+        const raw = await this.request<RawDeploymentLogs>(
+            'POST', '/deployment_logs',
+            { service_name: serviceName, tail_lines: options.tailLines ?? DEFAULT_LOG_TAIL_LINES, previous: options.previous ?? false },
+            undefined, undefined, signal, false
+        );
+        return {
+            serviceName: raw.service_name,
+            podName: raw.pod_name,
+            podPhase: raw.pod_phase,
+            containerReady: raw.container_ready,
+            restartCount: raw.restart_count,
+            available: raw.available,
+            reason: raw.reason,
+            logs: raw.logs ?? '',
+        };
+    }
+
+    /**
+     * Last lines of the image build and rollout of a deploy operation, one `===== container =====` section per
+     * container. Operations live in gateway memory, so a 404 also happens after a gateway restart.
+     * Like `getDeploymentLogs`, it is polled and so is neither alerted nor retried.
+     */
+    async getBuildLogs(operationId: string, options: { tailLines?: number } = {}, signal?: AbortSignal): Promise<BuildLogs> {
+        const raw = await this.request<RawBuildLogs>(
+            'POST', '/build_logs',
+            { operation_id: operationId, tail_lines: options.tailLines ?? DEFAULT_LOG_TAIL_LINES },
+            undefined, undefined, signal, false
+        );
+        return {
+            operationId: raw.operation_id,
+            jobName: raw.job_name,
+            podName: raw.pod_name,
+            podPhase: raw.pod_phase,
+            step: raw.step,
+            available: raw.available,
+            reason: raw.reason,
+            logs: raw.logs ?? '',
+        };
     }
 
     async postPredict(model: DeployedModel, input: Record<string,any>){

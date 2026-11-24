@@ -2,8 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { cx } from '@emotion/css';
 import { Alert, Badge, Button, ConfirmModal, Field, Icon, IconButton, Input, LoadingPlaceholder, Modal, useStyles2 } from '@grafana/ui';
 import {
+  BENTLOY_SERVICE_PREFIX,
   bentloyService,
   validateDeployName,
+  type BuildLogs,
   type DeployError as DeployFailure,
   type DeployedModel,
   type DeployingOp,
@@ -14,11 +16,13 @@ import {
   DEPLOY_STEPS,
   FAILED_OPERATION_STATES,
   isOperationDeleting,
+  isOperationInProgress,
   isOperationPending,
   operationColor,
   operationStep,
   summarizeDeployError,
 } from './modelLifecycle';
+import { LogsPanel, type LogsSnapshot } from './LogsPanel';
 import { versionNumber } from './ModelOverview';
 import { getModelViewStyles } from './modelView.styles';
 
@@ -32,6 +36,11 @@ const DeployError = ({ operation }: { operation: DeployingOp }) => {
   const styles = useStyles2(getModelViewStyles);
   const [isLogOpen, setLogOpen] = useState(false);
   const hasLog = FAILED_OPERATION_STATES.includes(operation.status.toLowerCase());
+
+  // An empty wrapper would still be a flex item of the card and add a gap of blank space below the build logs
+  if (!operation.error && !hasLog) {
+    return null;
+  }
 
   return (
     <div className={styles.deployError}>
@@ -74,6 +83,20 @@ const OperationLog = ({ operationId }: { operationId: string }) => {
   return <pre className={styles.log}>{log.text || 'Bentloy has no log for this operation.'}</pre>;
 };
 
+/** The DeploySteps label that each step reported by the build logs belongs to. */
+const BUILD_STEP_LABELS: Record<string, (typeof DEPLOY_STEPS)[number] | 'failed'> = {
+  queued: 'queued',
+  create_job: 'building',
+  kaniko_push: 'pushing',
+  apply_resources: 'deploying',
+  rollout: 'deploying',
+  completed: 'ready',
+  failed: 'failed',
+};
+
+/** Human label of a build step, so the logs title matches DeploySteps; unknown steps are shown as received. */
+const buildStepLabel = (step: string): string => BUILD_STEP_LABELS[step.toLowerCase()] ?? step;
+
 /**
  * Steps of a Bentloy deployment, with the current one highlighted. Not shown for failed operations:
  * Bentloy does not say at which step they failed, so only their error is shown.
@@ -101,6 +124,36 @@ const DeploySteps = ({ operation }: { operation: DeployingOp }) => {
         );
       })}
     </div>
+  );
+};
+
+/**
+ * Live log of the image build and rollout of an operation in progress. It is polled only while the operation
+ * moves forward: the build pod is deleted soon after it ends, so a finished operation has nothing more to show.
+ */
+const BuildLogsPanel = ({ operation }: { operation: DeployingOp }) => {
+  const [meta, setMeta] = useState<Pick<BuildLogs, 'step' | 'podPhase' | 'podName'>>();
+  const operationId = operation.id;
+
+  const fetchLogs = async (signal: AbortSignal): Promise<LogsSnapshot> => {
+    const result = await bentloyService.getBuildLogs(operationId, { tailLines: 500 }, signal);
+    if (!signal.aborted) {
+      setMeta({ step: result.step, podPhase: result.podPhase, podName: result.podName });
+    }
+    return { logs: result.logs, available: result.available, reason: result.reason };
+  };
+
+  const titleDetails = [buildStepLabel(meta?.step ?? operation.status), meta?.podPhase].filter(Boolean);
+  return (
+    <LogsPanel
+      title={`Build logs · ${titleDetails.join(' · ')}`}
+      meta={meta?.podName}
+      fetchLogs={fetchLogs}
+      active={isOperationInProgress(operation)}
+      // The build pod may not exist yet (404); ask again when the operation advances
+      reloadToken={operation.updatedAt}
+      errorFallback="Could not load the build logs."
+    />
   );
 };
 
@@ -172,6 +225,11 @@ export const DeploymentsTab = ({ scene, deployments, operations }: { scene: Mach
             noMargin
             className={styles.grow}
             label="Deployment name"
+            description={
+              deployName.trim() !== ''
+                ? `The service will be named ${BENTLOY_SERVICE_PREFIX}${deployName.trim()}.`
+                : `Bentloy adds the prefix ${BENTLOY_SERVICE_PREFIX} to this name.`
+            }
             invalid={fieldError !== undefined}
             error={fieldError}
           >
@@ -214,6 +272,7 @@ export const DeploymentsTab = ({ scene, deployments, operations }: { scene: Mach
                 </span>
               </div>
               <DeploySteps operation={operation} />
+              {isOperationInProgress(operation) && <BuildLogsPanel operation={operation} />}
               <DeployError operation={operation} />
             </div>
           ))}
@@ -244,7 +303,6 @@ export const DeploymentsTab = ({ scene, deployments, operations }: { scene: Mach
                 <IconButton name="trash-alt" aria-label={`Delete ${deployment.id}`} tooltip="Delete deployment" onClick={() => setDeploymentToDelete(deployment.id)} />
               </div>
             </div>
-            <span className={cx(styles.muted, styles.mono)}>{deployment.predictEndpoint}</span>
           </div>
         ))}
       </section>
