@@ -5,6 +5,7 @@ import type { Run } from 'services/mlServices';
 import { AUTO_REFRESH_INTERVALS, MachineLearningListScene, MachineLearningListSceneState } from './MachineLearningListScene';
 import { isExperimentTrainingActive, LIFECYCLE_STEPS, LifecycleStepState, ModelStage } from './modelLifecycle';
 import { getModelViewStyles, toneColor } from './modelView.styles';
+import { getStyles as getListSplitStyles } from 'pages/listsplitview/listSplit.styles';
 
 /** Version number of a run: runs come newest first, and the oldest one is version 1. */
 export const versionNumber = (runs: Run[], runId: string | undefined) => {
@@ -91,13 +92,15 @@ const LifecycleSteps = ({ stage }: { stage: ModelStage }) => {
  */
 export const ModelOverview = ({ scene, stage }: { scene: MachineLearningListScene; stage?: ModelStage }) => {
   const styles = useStyles2(getModelViewStyles);
+  // Same hint style as the other list/detail pages so the header heights match
+  const listSplitStyles = useStyles2(getListSplitStyles);
   const state = scene.useState() as unknown as MachineLearningListSceneState;
   const { selected, runs, selectedRunId, deleting, loadingView, refreshing, autoRefreshInterval, experiment, cancelling } = state;
   const [isDeleteOpen, setDeleteOpen] = useState(false);
   const [isCancelOpen, setCancelOpen] = useState(false);
 
   if (!selected || !stage) {
-    return <p className={styles.stageDescription}>Select a model in the list, or train a new one with Add model.</p>;
+    return <p className={listSplitStyles.unselectedHint}>Select a model in the list, or train a new one with Add model.</p>;
   }
   const selectedRun = runs.find((run) => run.id === selectedRunId);
   const version = versionNumber(runs, selectedRunId);

@@ -96,7 +96,7 @@ const ThingListRenderer = ({ model }: SceneComponentProps<ThingListScene>) => {
               </Button>) : (<></>)}
               {extraHeaderActions?.()}
               <Button onClick={model.handleCreate} icon="plus">
-                Add {entityName}
+                Add {entityName.toLowerCase()}
               </Button>
             </>
           )}
@@ -192,7 +192,7 @@ const ThingListRenderer = ({ model }: SceneComponentProps<ThingListScene>) => {
         onDismiss={model.closeDeleteModal}
       >
         <p>
-          Are you sure you want to delete <strong>{thingsToDelete.length}</strong> selected {entityName}{(thingsToDelete.length === 1 ? "" : "s")}?
+          Are you sure you want to delete <strong>{thingsToDelete.length}</strong> selected {entityName.toLowerCase()}{(thingsToDelete.length === 1 ? "" : "s")}?
           This action cannot be undone.
         </p>
         <Modal.ButtonRow>

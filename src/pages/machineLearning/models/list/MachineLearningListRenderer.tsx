@@ -118,7 +118,9 @@ export const MachineLearningListRenderer = ({ model }: SceneComponentProps<any>)
             viewComponent={view}
             entityName="model"
             loadingMessage="Loading model"
-            showUnselectedMessage={false}
+            listTitle="Models"
+            listIcon="brain"
+            emptyStateIcon="brain"
         />
     );
 };

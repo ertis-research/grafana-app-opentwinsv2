@@ -170,7 +170,6 @@ export const SPARQLRenderer = ({model}: SceneComponentProps<any>) => {
         viewComponent={viewComponent}
         entityName={state.selectedStructure === undefined ? 'entity' : state.selectedStructure}
         headerComponent={headerComponent}
-        showUnselectedMessage={false}
         loadingMessage="Loading query results"
     />)
 };

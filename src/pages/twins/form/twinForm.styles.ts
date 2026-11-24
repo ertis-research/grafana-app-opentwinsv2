@@ -85,37 +85,6 @@ export const getStyles = (theme: GrafanaTheme2) => {
       z-index: 50;
       cursor: progress;
     `,
-    canvasHint: css`
-      position: absolute;
-      bottom: ${theme.spacing(2)};
-      left: 50%;
-      transform: translateX(-50%);
-      max-width: min(620px, 80%);
-      padding: ${theme.spacing(1, 2)};
-      background: ${theme.colors.background.primary};
-      border: ${border};
-      border-radius: ${theme.shape.radius.default};
-      color: ${theme.colors.text.secondary};
-      font-size: ${theme.typography.bodySmall.fontSize};
-      text-align: center;
-      pointer-events: none;
-      z-index: 5;
-    `,
-    canvasHintLink: css`
-      display: block;
-      margin: ${theme.spacing(0.5)} auto 0;
-      padding: 0;
-      border: none;
-      background: none;
-      color: ${theme.colors.text.link};
-      font-size: inherit;
-      cursor: pointer;
-      /* The hint ignores the pointer so it never blocks the canvas; only this link is clickable */
-      pointer-events: auto;
-      &:hover {
-        text-decoration: underline;
-      }
-    `,
     modeSelector: css`
       display: inline-flex;
       align-items: center;

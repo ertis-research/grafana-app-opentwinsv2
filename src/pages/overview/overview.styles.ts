@@ -60,20 +60,6 @@ export function getOverviewStyles(theme: GrafanaTheme2) {
       borderRadius: theme.shape.radius.default,
       overflow: 'hidden',
     }),
-    emptyState: css({
-      position: 'absolute',
-      inset: 0,
-      display: 'flex',
-      flexDirection: 'column',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: 8,
-      color: theme.colors.text.secondary,
-      fontSize: 14,
-      textAlign: 'center',
-      padding: theme.spacing(4),
-      pointerEvents: 'none',
-    }),
 
     // Catalog lists
     listCard: css({

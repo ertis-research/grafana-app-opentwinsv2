@@ -3,6 +3,8 @@ import { ControlButton, Edge, MarkerType, Node, useReactFlow, useStore } from 'r
 import { Button, Icon, IconButton, LinkButton, RadioButtonGroup, useStyles2, useTheme2 } from '@grafana/ui';
 import { SceneComponentProps } from '@grafana/scenes';
 import { locationUtil } from '@grafana/data';
+import { CanvasHint } from 'components/EmptyState/CanvasHint';
+import { EmptyStateIcon } from 'components/EmptyState/EmptyStateIcon';
 import { GraphCanvas } from 'components/Graph/core/GraphCanvas';
 import { EdgeBendContext } from 'components/Graph/core/EdgeBendContext';
 import { toDisplayEdges } from 'components/Graph/core/edges/edgeRouting';
@@ -310,14 +312,20 @@ export const OverviewRenderer = ({ model }: SceneComponentProps<OverviewScene>) 
           </ExplorerActionsContext.Provider>
 
           {isEmpty && (
-            <div className={styles.emptyState}>
-              <Icon name="apps" size="xxl" />
-              <p>
+            <>
+              <EmptyStateIcon icon="apps" />
+              <CanvasHint
+                learnMore={{
+                  label: 'New here? Learn how OpenTwinsV2 works',
+                  // TODO: the help target is still pending, so the link does nothing for now
+                  onClick: () => {},
+                }}
+              >
                 Add twins, ontologies or Things from the lists to see how they relate.
                 <br />
                 Each twin is a box with its members; a Thing shared by several twins appears in each of them.
-              </p>
-            </div>
+              </CanvasHint>
+            </>
           )}
 
           {selectedNodeId && nodeIds.has(selectedNodeId) && (

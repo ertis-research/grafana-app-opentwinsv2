@@ -38,7 +38,7 @@ export function getStyles(theme: GrafanaTheme2) {
             background: ${surface};
             border: 1px solid ${border};
             border-radius: ${theme.shape.radius.default};
-            padding: 16px;
+            padding: 12px;
             display: flex;
             flex-direction: column;
             flex-grow: 1;
@@ -51,6 +51,11 @@ export function getStyles(theme: GrafanaTheme2) {
             font-weight: 600;
             border-bottom: 1px solid ${border};
             padding-bottom: 8px;
+            /* Same title-to-search spacing as the Overview lists, which get it from a flex gap */
+            margin-bottom: ${theme.spacing(1)};
+            display: flex;
+            align-items: center;
+            gap: 6px;
         `,
         scrollArea: css`
             flex: 1 1 0px;
@@ -185,7 +190,16 @@ export function getStyles(theme: GrafanaTheme2) {
             flex-grow: 1; margin: 0; padding: 16px; overflow: auto;
             font-family: monospace; font-size: 12px; line-height: 1.65; color: ${textPrimary};
         `,
-        emptyState: css` position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: ${textSecondary}; font-size: 14px; `,
+        // The text is shorter than a button (line-height ~21px vs 32px), so without a min-height the view
+        // header ends up shorter than the sidebar header, which always holds buttons (md Button = spacing(4)).
+        unselectedHint: css`
+            display: flex;
+            align-items: center;
+            min-height: ${theme.spacing(4)};
+            margin: 0;
+            overflow-wrap: anywhere;
+            color: ${textSecondary};
+        `,
         
     };
 }

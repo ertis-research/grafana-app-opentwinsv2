@@ -34,6 +34,12 @@ export interface ImportButtonProps {
   allowShapeValidation?: boolean;
   /** Fixes the `urn:` prefix in the ID field, as twins and Things require it. */
   requireUrnId?: boolean;
+  /** Placeholder of the URN ID field (only used with `requireUrnId`). */
+  idPlaceholder?: string;
+  /** Help text shown under the ID field in the modal. */
+  idDescription?: string;
+  /** Stretches the button to the full width of its container. */
+  fullWidth?: boolean;
   /** Creates the item; a rejection keeps the modal open and shows the error. */
   onImport: (request: ImportRequest) => Promise<void>;
 }
@@ -44,12 +50,12 @@ function describeImportError(err: unknown): string {
   return message.replace(/^Error \d+:\s*/, '') || 'Unknown error';
 }
 
-interface ImportModalProps extends Omit<ImportButtonProps, 'formats'> {
+interface ImportModalProps extends Omit<ImportButtonProps, 'formats' | 'fullWidth'> {
   format: ImportFormat;
   onDismiss: () => void;
 }
 
-const ImportModal = ({ entityName, format, allowShapeValidation, requireUrnId, onImport, onDismiss }: ImportModalProps) => {
+const ImportModal = ({ entityName, format, allowShapeValidation, requireUrnId, idPlaceholder = 'dev:ops:my-twin', idDescription, onImport, onDismiss }: ImportModalProps) => {
   const [itemId, setItemId] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [shape, setShape] = useState<ComboboxOption<string> | null>(null);
@@ -79,9 +85,9 @@ const ImportModal = ({ entityName, format, allowShapeValidation, requireUrnId, o
   return (
     <Modal title={`Import ${entityName} from ${label}`} isOpen onDismiss={importing ? () => {} : onDismiss}>
       {error && <Alert severity="error" title={`Failed to import ${entityName}`}>{error}</Alert>}
-      <Field label={`${entityName.charAt(0).toUpperCase() + entityName.slice(1)} ID`} required>
+      <Field label={`${entityName.charAt(0).toUpperCase() + entityName.slice(1)} ID`} description={idDescription} required>
         {requireUrnId
-          ? <UrnInput value={itemId} onChange={setItemId} placeholder="dev:ops:my-twin" autoFocus />
+          ? <UrnInput value={itemId} onChange={setItemId} placeholder={idPlaceholder} autoFocus />
           : <Input value={itemId} onChange={e => setItemId(e.currentTarget.value)} autoFocus />}
       </Field>
       {allowShapeValidation && (
@@ -123,7 +129,7 @@ const ImportModal = ({ entityName, format, allowShapeValidation, requireUrnId, o
  * Dropdown button that creates a new item from a file in one of the given formats.
  * Each format opens a modal to provide the identifier and the file.
  */
-export const ImportButton = ({ formats, ...modalProps }: ImportButtonProps) => {
+export const ImportButton = ({ formats, fullWidth, ...modalProps }: ImportButtonProps) => {
   const [openFormat, setOpenFormat] = useState<ImportFormat | null>(null);
 
   const menu = (
@@ -137,7 +143,7 @@ export const ImportButton = ({ formats, ...modalProps }: ImportButtonProps) => {
   return (
     <>
       <Dropdown overlay={menu} placement="bottom-end">
-        <Button variant="secondary" icon="upload">Import</Button>
+        <Button variant="secondary" icon="upload" fullWidth={fullWidth}>Import</Button>
       </Dropdown>
       {openFormat && <ImportModal {...modalProps} format={openFormat} onDismiss={() => setOpenFormat(null)} />}
     </>

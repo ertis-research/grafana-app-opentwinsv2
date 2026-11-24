@@ -21,6 +21,7 @@ import { SceneComponentProps } from '@grafana/scenes';
 
 import { TwinFormScene } from './TwinFormScene';
 import { TwinFormCanvas } from './TwinFormCanvas';
+import { CanvasHint } from 'components/EmptyState/CanvasHint';
 import { UrnInput } from './UrnInput';
 import { HelpHint, TwinFormHelpDrawer } from './TwinFormHelp';
 import { ThingPreviewPanel, TwinNodeInspector } from './TwinNodeInspector';
@@ -668,16 +669,15 @@ export const TwinFormRenderer = ({ model }: SceneComponentProps<TwinFormScene>) 
           )}
 
           {draftNodes.length === 0 && !isLoadingOntology && (
-            <div className={styles.canvasHint}>
+            <CanvasHint
+              learnMore={{ label: 'New here? Learn how twins work', onClick: () => model.openHelp(HelpTopic.STEP_BY_STEP) }}
+            >
               {mode === TwinFormMode.SCRATCH
                 ? 'Add existing Things from the sidebar, or right-click the canvas to create a new Thing or a context node. To relate two nodes, drag the link grip of a node onto another one, or use "Add relationship" in the node menu.'
                 : ontologyId
                   ? 'Create instances from the sidebar or by right-clicking an ontology node. Drag the link grip of an instance onto another one, or use "Add relationship" in its menu.'
                   : 'Select an ontology to instantiate.'}
-              <button type="button" className={styles.canvasHintLink} onClick={() => model.openHelp(HelpTopic.STEP_BY_STEP)}>
-                New here? Learn how twins work
-              </button>
-            </div>
+            </CanvasHint>
           )}
 
           {isJsonLdOpen && <JsonLdDrawer model={model} />}

@@ -4,6 +4,7 @@ import { SceneComponentProps } from "@grafana/scenes";
 import { KnowledgeGraphLoader } from "components/Graph/knowledgeGraph/knowledgeGraphLoader";
 import { KnowledgeGraphScene } from "components/Graph/knowledgeGraph/KnowledgeGraphScene";
 import { ExportFormat } from "components/ExportButton/ExportButton";
+import type { ImportRequest } from "components/ImportButton/ImportButton";
 import { ListSplitScene, ListSplitSceneState, PaginatedList } from "pages/listsplitview/ListSplitScene";
 import React from "react";
 import { ontologyService } from "services/ontologyService";
@@ -93,26 +94,17 @@ export class OntologyScene extends ListSplitScene {
   }
 
   /**
-   * Uploads a new TTL file and refreshes the ontology list.
+   * Creates an ontology from an uploaded file and selects it. Errors are rethrown so the
+   * import modal can show them (e.g. a duplicated id).
    */
-  async uploadTTL(id: string, file: File) {
-    this.setState({ uploading: true, error: null });
-    const appEvents = getAppEvents();
-    try {
-      await ontologyService.postOntology(id, file);
-      this.setState({ uploading: false });
-      appEvents.publish({
-        type: AppEvents.alertSuccess.name,
-        payload: ['Ontology uploaded successfully', `ID: ${id}`],
-      });
-      this.fetch(true);
-    } catch (err) {
-      this.setState({ uploading: false });
-      console.log('Upload error:', err);
-      appEvents.publish({
-        type: AppEvents.alertError.name,
-        payload: ['Failed to upload ontology', String(err)],
-      });
-    }
-  }
+  importOntology = async ({ id, format, file }: ImportRequest) => {
+    await ontologyService.importOntology(id, format, file);
+    getAppEvents().publish({
+      type: AppEvents.alertSuccess.name,
+      payload: ['Ontology imported', `ID: ${id.toLowerCase()}`],
+    });
+    this.fetch(true);
+    // The backend lowercases ontology ids, so the stored id may differ from the typed one
+    this.select(id.toLowerCase());
+  };
 }

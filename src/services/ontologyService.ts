@@ -51,7 +51,8 @@ class OntologyService extends BaseApiClient {
     return this.getText(`${SERVICE_ID}/ontologies/${encodeURIComponent(id)}/export/${endpointByFormat[format]}`, signal);
   }
 
-  postOntology(id: string, file: File) {
+  /** Creates an ontology from a file. The backend stores the id in lowercase. */
+  importOntology(id: string, _format: 'ttl', file: File) {
     const formData = new FormData();
     formData.append('ontologyFile', file);
     return this.requestWithNativeFetch('POST',`${SERVICE_ID}/ontologies/${encodeURIComponent(id)}`, formData);

@@ -1,8 +1,9 @@
 import { SceneComponentProps } from "@grafana/scenes";
 import { ListItem, ListSplitScene } from "./ListSplitScene";
-import { Button, Icon, IconButton, Input, Spinner, useStyles2 } from "@grafana/ui";
+import { Button, Icon, IconButton, IconName, Input, Spinner, useStyles2 } from "@grafana/ui";
 import React, { useEffect, useRef, useState } from "react";
 import { getStyles } from "./listSplit.styles";
+import { EmptyStateIcon } from "components/EmptyState/EmptyStateIcon";
 import { useParams } from "react-router-dom";
 import { LIST_SPLIT_ITEM_ROUTE_PARAM } from "./listSplitPage";
 
@@ -13,8 +14,11 @@ export const ListSplitRenderer = ( {
   headerComponent, 
   headerActions,
   entityName, 
-  showUnselectedMessage = true, 
-  showReloadButton = false, 
+  unselectedHint,
+  emptyStateIcon,
+  listTitle,
+  listIcon,
+  showReloadButton = false,
   loadingMessage = "Building Graph"
 }:  
   SceneComponentProps<ListSplitScene> & 
@@ -23,7 +27,14 @@ export const ListSplitRenderer = ( {
   {entityName: string} & 
   {headerComponent?: React.JSX.Element} & 
   {headerActions?: React.JSX.Element} &
-  {showUnselectedMessage?: boolean} & 
+  /** Replaces the header with this text (no title or actions) while nothing is selected. */
+  {unselectedHint?: string} &
+  /** Icon shown centered in the canvas while nothing is selected; nothing is drawn when omitted. */
+  {emptyStateIcon?: IconName} &
+  /** Plural sidebar list title (e.g. "Twins"); when omitted the capitalised entityName is shown. */
+  {listTitle?: string} &
+  /** Small icon shown before listTitle in the sidebar list header. */
+  {listIcon?: IconName} &
   {showReloadButton?: boolean} & 
   {loadingMessage?: string}) => {
     const state = model.useState();
@@ -74,6 +85,8 @@ export const ListSplitRenderer = ( {
             setTimeout(() => setJsonLdCopied(false), 2000);
         });
     };
+
+    const unselectedHeader = unselectedHint ? <p className={styles.unselectedHint}>{unselectedHint}</p> : null;
 
     const viewHeader = (
         <>
@@ -128,11 +141,17 @@ export const ListSplitRenderer = ( {
 
         {/* Row 2: Search and Infinite Scroll List */}
         <div className={styles.listCard}>
-          <h3 className={styles.cardTitle}>{entityName.charAt(0).toUpperCase() + entityName.slice(1)}</h3>
+          <h3 className={styles.cardTitle}>
+            {listTitle ? (
+              <>{listIcon && <Icon name={listIcon} />} {listTitle}</>
+            ) : (
+              entityName.charAt(0).toUpperCase() + entityName.slice(1)
+            )}
+          </h3>
           <div style={{ marginBottom: '12px' }}>
             <Input
               type="text"
-              placeholder={`Search ${entityName.match(/[^aeiou]y$/i) ? entityName.slice(0, -1) + 'ies' : entityName + 's'}...`}
+              placeholder={`Search ${listTitle ? listTitle.toLowerCase() : entityName.match(/[^aeiou]y$/i) ? entityName.slice(0, -1) + 'ies' : entityName + 's'}...`}
               value={state.searchQuery}
               prefix={<Icon name="search" />}
               onChange={(e) => model.setSearchQuery(e.currentTarget.value)}
@@ -192,7 +211,7 @@ export const ListSplitRenderer = ( {
         )} */}
 
         <div className={`${styles.graphHeader} ${!state.showingView ? styles.fullgraphHeader : styles.limited}`}>
-            {headerComponent ?? viewHeader}
+            {headerComponent ?? (state.selected ? viewHeader : (unselectedHeader ?? viewHeader))}
         </div>
 
         {/* The React Flow Canvas */}
@@ -204,10 +223,8 @@ export const ListSplitRenderer = ( {
             </div>
           )}
 
-          {showUnselectedMessage && !state.loadingView && !state.error && !state.selected && (
-            <div className={styles.emptyState}>
-              <p>Select a twin from the sidebar to explore its graph.</p>
-            </div>
+          {emptyStateIcon && !state.loadingView && !state.error && !state.selected && (
+            <EmptyStateIcon icon={emptyStateIcon} />
           )}
 
           {!state.loadingView && state.selected && state.showingView && (viewComponent)}
