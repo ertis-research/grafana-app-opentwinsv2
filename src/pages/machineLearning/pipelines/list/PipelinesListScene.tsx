@@ -6,7 +6,7 @@ import { ThingListScene } from 'pages/things/list/ThingsListScene';
 import { ThingListSceneRenderer } from 'pages/things/list/ThingsListRenderer';
 import { inferencePipelinesService } from 'services/inferencePipelinesService';
 import { describeApiError } from 'services/baseClient';
-import { buildDefaultPipelineThing, mlUrls, parsePipelineId } from '../pipelineThing';
+import { mlUrls, pipelineListCard } from '../pipelineThing';
 
 const PipelinesListRenderer = ThingListSceneRenderer('Pipeline', false, {
   showConnectionsFilter: false,
@@ -35,7 +35,7 @@ export class PipelinesListScene extends ThingListScene {
     this._pipelinesAbortController = abortController;
 
     inferencePipelinesService
-      .listAutomations(
+      .listPipelines(
         { page: pageToFetch, pageSize: this.state.pageSize, search: searchQuery || undefined },
         abortController.signal
       )
@@ -50,7 +50,7 @@ export class PipelinesListScene extends ThingListScene {
           return;
         }
         this.setState({
-          things: result.items.map(buildDefaultPipelineThing),
+          things: result.items.map(pipelineListCard),
           currentPage: result.items.length === 0 ? 1 : result.currentPage,
           totalPages: Math.max(1, result.totalPages),
           totalCount: result.totalCount,
@@ -74,33 +74,9 @@ export class PipelinesListScene extends ThingListScene {
 
   public override handleCreate = () => locationService.push(mlUrls.newPipeline());
 
-  public override handleView = (thingId: string) => {
-    const pipelineId = parsePipelineId(thingId);
-    if (pipelineId !== null) {
-      locationService.push(mlUrls.pipelineDetails(pipelineId));
-    }
-  };
+  public override handleView = (thingId: string) => locationService.push(mlUrls.pipelineDetails(thingId));
 
   public override handleCardClick = (_event: React.MouseEvent, thingId: string) => this.handleView(thingId);
 
-  public override confirmDelete = async () => {
-    const { thingsToDelete, currentPage, activeSearch } = this.state;
-    const appEvents = getAppEvents();
-    const pipelineIds = thingsToDelete.map(parsePipelineId).filter((id): id is number => id !== null);
-    try {
-      await Promise.all(pipelineIds.map((id) => inferencePipelinesService.deleteAutomation(id)));
-      appEvents.publish({
-        type: AppEvents.alertSuccess.name,
-        payload: ['Success', `${pipelineIds.length} pipeline(s) deleted successfully.`],
-      });
-    } catch (error) {
-      appEvents.publish({
-        type: AppEvents.alertError.name,
-        payload: ['Delete Error', describeApiError(error, 'Failed to delete the pipeline.')],
-      });
-    } finally {
-      this.setState({ isDeleteModalOpen: false, thingsToDelete: [] });
-      this.fetchThings(currentPage, activeSearch);
-    }
-  };
+  // Deleting is inherited: the Things list sends pipelines to the pipelines API
 }

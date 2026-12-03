@@ -71,12 +71,13 @@ export const LEGACY_ROUTE_REDIRECTS: ReadonlyArray<{ from: string; to: ROUTES }>
 
 /**
  * Pages that grow with their content and scroll with the browser (forms). The rest of the app keeps a
- * fixed height with inner scroll, which the graph and split views need.
+ * fixed height with inner scroll, which the graph and split views need. A `:param` segment matches any id.
  */
 export const BROWSER_SCROLL_ROUTES = [
   `${ROUTES.Things}/new`,
   `${ROUTES.Connections}/new`,
   `${ROUTES.InferencePipelines}/new`,
+  `${ROUTES.InferencePipelines}/:pipelineId/edit`,
   `${ROUTES.Models}/new`,
 ];
 

@@ -4,9 +4,12 @@ import React from 'react';
 import { getAppEvents, locationService } from '@grafana/runtime';
 import { AppEvents } from '@grafana/data';
 import { thingService } from 'services/thingService';
+import { describeApiError } from 'services/baseClient';
 import { WoTThing } from 'types/wot.types';
 import { SceneObjectBase, SceneObjectState } from '@grafana/scenes';
+import { isPipelineThing, mlUrls } from 'pages/machineLearning/pipelines/pipelineThing';
 import { ThingListSceneRenderer } from './ThingsListRenderer';
+import { deleteThingOrPipeline, isPipelineToDelete } from './deleteThings';
 
 /** Approximate number of cards per page; the real page size is rounded up to whole grid rows. */
 const TARGET_PAGE_SIZE = 48;
@@ -169,10 +172,16 @@ export class ThingListScene extends SceneObjectBase<ThingListSceneState> {
 
   // --- NAVIGATION ---
   public handleCreate = () => locationService.push(`things/new`);
-  public handleView = (id: string, isConnection: boolean) => 
-    !isConnection ?  
-      locationService.push(`things/${encodeURIComponent(id)}`) :
+  public handleView = (id: string, isConnection: boolean, isPipeline = false) => {
+    if (isPipeline) {
+      // Inference pipelines have their own page, with their schedule, inputs and runs
+      locationService.push(mlUrls.pipelineDetails(id));
+    } else if (isConnection) {
       locationService.push(prefixRoute(`${ROUTES.Connections}/${encodeURIComponent(id)}`));
+    } else {
+      locationService.push(`things/${encodeURIComponent(id)}`);
+    }
+  };
 
   public handleNextPage = () => {
     const { currentPage, totalPages, activeSearch, showConnections } = this.state;
@@ -217,7 +226,7 @@ export class ThingListScene extends SceneObjectBase<ThingListSceneState> {
     // If not in selection mode, left click redirects to view
     if (!isSelectionMode) {
       const type = things[index]['@type'];
-      this.handleView(id, type !== undefined && (Array.isArray(type) ? type.includes("Connection") : type === "Connection"));
+      this.handleView(id, type !== undefined && (Array.isArray(type) ? type.includes("Connection") : type === "Connection"), isPipelineThing(things[index]));
       return;
     }
 
@@ -266,31 +275,38 @@ export class ThingListScene extends SceneObjectBase<ThingListSceneState> {
   };
 
   public confirmDelete = async () => {
-    const { thingsToDelete, currentPage, activeSearch, showConnections } = this.state;
+    const { thingsToDelete, things, currentPage, activeSearch, showConnections } = this.state;
     const appEvents = getAppEvents();
 
-    try {
-      await Promise.all(thingsToDelete.map(id => thingService.deleteThing(id)));
+    // Every deletion is attempted, so one failure does not leave the rest of the selection untouched
+    const results = await Promise.allSettled(
+      thingsToDelete.map((id) => deleteThingOrPipeline(id, isPipelineToDelete(id, things)))
+    );
+    const failedIds = thingsToDelete.filter((_, index) => results[index].status === 'rejected');
+    const deletedCount = thingsToDelete.length - failedIds.length;
 
+    if (deletedCount > 0) {
       appEvents.publish({
         type: AppEvents.alertSuccess.name,
-        payload: ['Success', `${thingsToDelete.length} Thing(s) deleted successfully.`],
-      });
-
-      this.setState({
-        selectedThings: new Set(),
-        isSelectionMode: false,
-        isDeleteModalOpen: false,
-      });
-
-      this.fetchThings(currentPage, activeSearch, showConnections);
-
-    } catch (error) {
-      console.error(error);
-      appEvents.publish({
-        type: AppEvents.alertError.name,
-        payload: ['Delete Error', 'Failed to delete one or more Things.'],
+        payload: ['Success', `${deletedCount} item(s) deleted successfully.`],
       });
     }
+    if (failedIds.length > 0) {
+      const firstFailure = results.find((result): result is PromiseRejectedResult => result.status === 'rejected');
+      console.error(firstFailure?.reason);
+      appEvents.publish({
+        type: AppEvents.alertError.name,
+        payload: ['Delete Error', `Failed to delete ${failedIds.length} of ${thingsToDelete.length}: ${describeApiError(firstFailure?.reason, 'unknown error')}`],
+      });
+    }
+
+    // What failed stays selected, so the user can try again
+    this.setState({
+      selectedThings: new Set(failedIds),
+      isSelectionMode: failedIds.length > 0 ? this.state.isSelectionMode : false,
+      isDeleteModalOpen: false,
+      thingsToDelete: [],
+    });
+    this.fetchThings(currentPage, activeSearch, showConnections);
   };
 }

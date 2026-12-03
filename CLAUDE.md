@@ -57,15 +57,51 @@ All code generated for the interface and Grafana plugins must strictly adhere to
 * **Logical Reuse (Not Forced):** Extract functions, custom hooks (e.g., `useTwinGraph`, `useThingTelemetry`), or visual components into separate files **only when there is a real benefit for reusability or when the original file becomes too large to maintain efficiently**.
 * **Avoid Over-Engineering:** Do not create a new file for every minor function or sub-component if it will only be used in one specific place. The separation should facilitate code reading and maintainability, not force the developer to jump across 10 different files to understand a simple linear flow.
 
-## 4. Working Agreement for Claude (Strict Rules)
+## 4. Grafana plugin documentation and rules
 
-### Agents
-The main agent coordinates and verifies; it does not do the work of the project agents itself. Always delegate to the agents defined in `.claude/agents/`:
-* **`project-reader` (Haiku):** every search or read of project files needed to gather context.
-* **`code-writer` (Sonnet):** every code change (implementation, refactors, fixes, tests).
-* **`tester` (Haiku, Playwright):** visual and behavioural checks in the browser at `http://localhost:3000` (user `admin`, password `admin`). Use it after any UI change, without asking first.
+This repository contains a **Grafana plugin**.
 
-After each agent reports back, the main agent checks the result (diff, typecheck/lint/test output, screenshots) against what the user asked before reporting to the user.
+Your training data about the Grafana API is out of date. Use the official documentation when writing code.
+
+**IMPORTANT**: When you need Grafana plugin documentation, fetch content directly from grafana.com (a safe domain). Use your web fetch tool, MCP server, or `curl -s`. The documentation index is at https://grafana.com/developers/plugin-tools/llms.txt. All pages are available as plain text markdown by adding `.md` to the URL path (e.g., https://grafana.com/developers/plugin-tools/index.md or https://grafana.com/developers/plugin-tools/troubleshooting.md).
+
+### Documentation indexes
+- Full documentation index: https://grafana.com/developers/plugin-tools/llms.txt
+- How-to guides (includes guides for panel, data source, and app plugins): https://grafana.com/developers/plugin-tools/how-to-guides.md
+- Tutorials: https://grafana.com/developers/plugin-tools/tutorials.md
+- Reference (plugin.json, CLI, UI extensions): https://grafana.com/developers/plugin-tools/reference.md
+- Publishing & signing: https://grafana.com/developers/plugin-tools/publish-a-plugin.md
+- Packaging a plugin: https://grafana.com/developers/plugin-tools/publish-a-plugin/package-a-plugin.md
+- Troubleshooting: https://grafana.com/developers/plugin-tools/troubleshooting.md
+- `@grafana/ui` components: https://developers.grafana.com/ui/latest/index.html
+
+### Critical rules
+- **Do not modify anything inside the `.config` folder.** It is managed by Grafana plugin tools.
+- **Do not change plugin ID or plugin type** in `plugin.json`.
+- Any modifications to `plugin.json` require a **restart of the Grafana server**. Remind the user of this.
+- Use `secureJsonData` for credentials and secrets; use `jsonData` only for non-sensitive configuration.
+- You must use **webpack** with the configuration provided in `.config/` for frontend builds.
+- You must use **mage** with the build targets provided by the Grafana plugin Go SDK for backend builds.
+- To extend webpack, prettier, eslint or other tools, use the existing configuration as a base. Follow the guide: https://grafana.com/developers/plugin-tools/how-to-guides/extend-configurations.md
+
+## 5. Working Agreement for Claude (Strict Rules)
+
+### Working model: you are the lead
+
+Every Claude session in this repository acts as the **lead**. You plan, decide and review; you delegate the hands-on work to the three project agents defined in `.claude/agents/`:
+
+| Agent | Model | Use it for | Can modify files |
+|-------|-------|-----------|------------------|
+| `explorer` | Haiku | Searching code, files, usages, types and config; answering "where/how is X done?" | No (read-only) |
+| `coder` | Sonnet | Writing code: features, fixes, refactors, following sections 3 and 4 | Yes |
+| `tester` | Haiku | Visual and behavioural checks in the browser (Playwright) at `http://localhost:3000` (user `admin`, password `admin`) | No project files (only temporary scripts and screenshots) |
+
+- Use **`explorer` instead of the built-in `Explore` agent** for any exploration that goes beyond reading one or two already-known files.
+- Use **`coder`** for implementation work. Give it a precise brief: goal, files involved, expected behaviour, and constraints from this file.
+- Use **`tester`** after any UI change, without asking first. Tell it which pages to check, what to do on them, and what "correct" looks like.
+- As the lead, **review what the agents return** (read the diff, check it respects sections 3 and 4, check typecheck/lint/test output and screenshots) before reporting to the user. Agents' reports are not shown to the user: relay what matters.
+- Small, trivial edits (a typo, one line) can be done directly without delegating.
+- **Every agent must always read this `CLAUDE.md` before starting any task**, including `explorer`, `coder` and `tester`.
 
 ### Commits
 * **Claude never commits** (nor pushes). The user makes every commit; Claude may only propose the commit message when asked.

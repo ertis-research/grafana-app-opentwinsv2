@@ -8,13 +8,35 @@ import { fromEvent, lastValueFrom, takeUntil } from 'rxjs';
 /** Whether a BackendSrv / fetch error is an HTTP 404. */
 export const isNotFound = (err: unknown): boolean => (err as { status?: number } | undefined)?.status === 404;
 
+/**
+ * Readable lines of a FastAPI 422 `detail`, which is a list of `{ loc, msg }`: "properties.cron_expression.const:
+ * Field required". The leading "body" of `loc` only says where the body went, so it is dropped.
+ */
+function describeValidationDetail(detail: unknown[]): string | undefined {
+    const lines = detail
+        .map((item) => {
+            if (typeof item === 'string') {
+                return item;
+            }
+            const { loc, msg } = (item ?? {}) as { loc?: unknown; msg?: unknown };
+            if (typeof msg !== 'string') {
+                return undefined;
+            }
+            const path = (Array.isArray(loc) ? loc : []).filter((part, index) => !(index === 0 && part === 'body')).join('.');
+            return path ? `${path}: ${msg}` : msg;
+        })
+        .filter((line): line is string => Boolean(line));
+    return lines.length > 0 ? lines.join('\n') : undefined;
+}
+
 /** Extracts the most useful message from a BackendSrv / fetch error. */
 export function describeApiError(error: any, fallback: string): string {
     if (typeof error?.data === 'string' && error.data.trim()) {
         return error.data;
     }
-    // FastAPI services (e.g. inference pipelines) report the reason as a string `detail`
-    const fastApiDetail = typeof error?.data?.detail === 'string' ? error.data.detail : undefined;
+    // FastAPI services (e.g. inference pipelines) report the reason as a string `detail`, or as a list for a 422
+    const detail = error?.data?.detail;
+    const fastApiDetail = typeof detail === 'string' ? detail : Array.isArray(detail) ? describeValidationDetail(detail) : undefined;
     return error?.data?.message || fastApiDetail || error?.data?.title || error?.message || fallback;
 }
 

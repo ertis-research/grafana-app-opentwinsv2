@@ -1,4 +1,5 @@
-import { BaseApiClient } from "./baseClient";
+import type { WoTThing } from 'types/wot.types';
+import { BaseApiClient } from './baseClient';
 
 /** One Thing property fed into the model, under the input name the model expects (`mapping_key`). */
 export interface PropertyMapping {
@@ -12,32 +13,13 @@ export interface TargetEvent {
   event_type: string;
 }
 
+/**
+ * Fixed model input, sent on every run with its JSON type (`"1"` stays text, `1` stays a number).
+ * The API also rejects `null`, NaN, Infinity, lists and objects.
+ */
+export type StaticValue = string | number | boolean;
+
 export type InferencePipelineStatus = 'active' | 'paused';
-
-export interface AutomationCreate {
-  name: string;
-  cron_expression: string;
-  /** Thing id → properties read from that Thing on every run. */
-  source_things: Record<string, PropertyMapping[]>;
-  ml_model: string;
-  target_events: TargetEvent[];
-}
-
-/** Pipeline as returned by the backend (`AutomationResponse`). */
-export interface InferencePipeline {
-  id: number;
-  name: string;
-  status: InferencePipelineStatus;
-  /**
-   * The backend declares the schedule as `cron_expression` with the alias `cron`, and FastAPI serializes
-   * responses by alias, so it normally arrives as `cron`. Read it with `getPipelineCron` (pipelineThing.ts).
-   */
-  cron?: string;
-  cron_expression?: string;
-  source_things: Record<string, PropertyMapping[]>;
-  ml_model: string;
-  target_events: TargetEvent[];
-}
 
 export type PipelineExecutionStatus = 'succeeded' | 'failed' | 'running';
 
@@ -54,8 +36,8 @@ export interface PipelineTriggerResponse {
   job_name: string;
 }
 
-/** Pagination block of `GET /api/v1/automations/` (same shape as kMLOps). `total_items` counts only matches of `search`. */
-export interface AutomationPagination {
+/** Pagination block of `GET /api/v1/pipelines` (same shape as kMLOps). `total_items` counts only matches of `search`. */
+export interface PipelinePagination {
   total_items: number;
   total_pages: number;
   current_page: number;
@@ -64,15 +46,15 @@ export interface AutomationPagination {
   has_prev: boolean;
 }
 
-/** Raw body of `GET /api/v1/automations/`. */
-export interface AutomationListResponse {
-  results: InferencePipeline[];
-  pagination: AutomationPagination;
+/** Raw body of `GET /api/v1/pipelines`: Thing Descriptions built from the database rows (no links or rules). */
+export interface PipelineListResponse {
+  results: WoTThing[];
+  pagination: PipelinePagination;
 }
 
-/** One page of pipelines with the pagination in camelCase. `totalPages` is 0 when nothing matches. */
+/** One page of pipeline Thing Descriptions with the pagination in camelCase. `totalPages` is 0 when nothing matches. */
 export interface PaginatedPipelines {
-  items: InferencePipeline[];
+  items: WoTThing[];
   totalCount: number;
   currentPage: number;
   pageSize: number;
@@ -84,30 +66,43 @@ export interface PaginatedPipelines {
 /**
  * Client of the inference pipelines service (opentwinsv2-inference-pipelines), which runs ML models
  * on Thing properties on a schedule and publishes their predictions to Kafka.
- * The backend still names pipelines "automations" (`/api/v1/automations`) and is reached through the
- * `inference-pipelines-api` plugin route. Things are not listed here: use `thingService` (OpenTwins API).
+ * Every pipeline is a Thing: the API receives and answers Thing Descriptions whose configuration lives in
+ * `properties.*.const`. It is reached through the `inference-pipelines-api` plugin route.
+ *
+ * The id of the paths is the Thing id (`urn:inference-pipelines:<name>`), percent-encoded here.
+ * Failures are never shown as a Grafana alert: the callers report them in their page.
  */
 class InferencePipelinesService extends BaseApiClient {
   constructor() {
     super('inference-pipelines-api');
   }
 
-  API_V1 = '/api/v1/automations';
+  /** Base path; the API has no trailing slash. */
+  API_V1 = '/api/v1/pipelines';
 
-  createAutomation(payload: AutomationCreate) {
-    return this.post<InferencePipeline>(`${this.API_V1}/`, payload);
+  private pipelinePath(thingId: string): string {
+    return `${this.API_V1}/${encodeURIComponent(thingId)}`;
+  }
+
+  /** Creates a pipeline from its Thing Description; answers with the saved one. */
+  createPipeline(thing: WoTThing, signal?: AbortSignal) {
+    return this.request<WoTThing>('POST', this.API_V1, thing, undefined, undefined, signal, false);
+  }
+
+  /** Creates the pipeline, or replaces its configuration if it exists. The id of the body must be `thingId`. */
+  putPipeline(thingId: string, thing: WoTThing, signal?: AbortSignal) {
+    return this.request<WoTThing>('PUT', this.pipelinePath(thingId), thing, undefined, undefined, signal, false);
   }
 
   /**
    * One page of pipelines (`page` is 1-based; `pageSize` 10 by default, 100 at most) with the totals of the
    * matches of `search`.
-   * Failures are not shown as a Grafana alert: callers report them.
    */
-  async listAutomations(
+  async listPipelines(
     params?: { page?: number; pageSize?: number; search?: string },
     signal?: AbortSignal
   ): Promise<PaginatedPipelines> {
-    const response = await this.get<AutomationListResponse>(`${this.API_V1}/`, params, undefined, signal, false);
+    const response = await this.get<PipelineListResponse>(this.API_V1, params, undefined, signal, false);
     const items = response.results ?? [];
     const pagination = response.pagination;
     return {
@@ -121,24 +116,32 @@ class InferencePipelinesService extends BaseApiClient {
     };
   }
 
-  getAutomation(id: number, signal?: AbortSignal) {
-    return this.get<InferencePipeline>(`${this.API_V1}/${id}`, undefined, undefined, signal, false);
+  /** The stored Thing Description, links and rules included. 404 when the id is not a pipeline. */
+  getPipeline(thingId: string, signal?: AbortSignal) {
+    return this.get<WoTThing>(this.pipelinePath(thingId), undefined, undefined, signal, false);
   }
 
-  deleteAutomation(id: number) {
-    return this.delete(`${this.API_V1}/${id}`);
+  /** Deletes the CronJob, the pipeline Thing and the row (204, no body). */
+  deletePipeline(thingId: string) {
+    return this.request<void>('DELETE', this.pipelinePath(thingId), undefined, undefined, undefined, undefined, false);
   }
 
-  updateStatus(id: number, status: InferencePipelineStatus) {
-    return this.request<{ status: InferencePipelineStatus }>('PATCH', `${this.API_V1}/${id}/status`, { status });
+  /**
+   * Pauses or resumes the pipeline. It takes about 11 seconds, because the Things service is slow to update an
+   * existing Thing. Answers with the updated Thing Description.
+   */
+  updateStatus(thingId: string, status: InferencePipelineStatus) {
+    return this.request<WoTThing>('PATCH', this.pipelinePath(thingId), { status }, undefined, undefined, undefined, false);
   }
 
-  triggerAutomation(id: number) {
-    return this.post<PipelineTriggerResponse>(`${this.API_V1}/${id}/trigger`);
+  /** Runs the pipeline once now, whether it is active or paused. */
+  startRun(thingId: string) {
+    return this.request<PipelineTriggerResponse>('POST', `${this.pipelinePath(thingId)}/runs`, undefined, undefined, undefined, undefined, false);
   }
 
-  getExecutions(id: number, signal?: AbortSignal) {
-    return this.get<PipelineExecution[]>(`${this.API_V1}/${id}/executions`, undefined, undefined, signal, false);
+  /** Recent Jobs of the pipeline, newest first. */
+  getRuns(thingId: string, signal?: AbortSignal) {
+    return this.get<PipelineExecution[]>(`${this.pipelinePath(thingId)}/runs`, undefined, undefined, signal, false);
   }
 }
 

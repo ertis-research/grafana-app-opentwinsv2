@@ -156,7 +156,7 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
         {/* Inference Pipelines API Url */}
         <Field
           label="Inference Pipelines API Url"
-          description="Root URL of the service, without a path: the plugin adds /api/v1/automations itself."
+          description="Root URL of the service, without a path: the plugin adds /api/v1/pipelines itself."
           className={s.marginTop}
         >
           <Input

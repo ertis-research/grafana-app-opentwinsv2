@@ -22,6 +22,7 @@ import { connectionNewPage } from 'pages/connections/form/connectionNewFormPage'
 import { sparqlPage } from 'pages/sparql/SPARQLPage';
 import { pipelinesListPage } from 'pages/machineLearning/pipelines/list/pipelinesListPage';
 import { pipelineNewFormPage } from 'pages/machineLearning/pipelines/form/pipelineNewFormPage';
+import { pipelineEditFormPage } from 'pages/machineLearning/pipelines/form/pipelineEditFormPage';
 import { pipelineDetailsPage } from 'pages/machineLearning/pipelines/details/pipelineDetailsPage';
 import { modelsPage } from 'pages/machineLearning/models/modelsPage';
 import { trainingNewFormPage } from 'pages/machineLearning/models/form/trainingNewFormPage';
@@ -86,9 +87,19 @@ const getStyles = (theme: GrafanaTheme2) => ({
   `,
 });
 
-/** Whether the current page is one of BROWSER_SCROLL_ROUTES (Grafana may be served under a sub path). */
-const isBrowserScrollPage = (pathname: string, basePath: string) =>
-  BROWSER_SCROLL_ROUTES.some((route) => pathname.replace(/\/$/, '').endsWith(`${basePath}/${route}`));
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Whether the current page is one of BROWSER_SCROLL_ROUTES (Grafana may be served under a sub path).
+ * A `:param` segment of a route matches any single segment (e.g. the id of the pipeline being edited).
+ */
+const isBrowserScrollPage = (pathname: string, basePath: string) => {
+  const path = pathname.replace(/\/$/, '');
+  return BROWSER_SCROLL_ROUTES.some((route) => {
+    const routePattern = route.split('/').map((part) => (part.startsWith(':') ? '[^/]+' : escapeRegExp(part))).join('/');
+    return new RegExp(`${escapeRegExp(basePath)}/${routePattern}$`).test(path);
+  });
+};
 
 function getSceneApp() {
   return new SceneApp({
@@ -110,6 +121,7 @@ function getSceneApp() {
 
       pipelinesListPage,
       pipelineNewFormPage,
+      pipelineEditFormPage,
       pipelineDetailsPage,
       trainingNewFormPage,
       modelsPage,

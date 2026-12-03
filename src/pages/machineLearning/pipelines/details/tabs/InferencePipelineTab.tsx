@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
-import { css } from '@emotion/css';
+import { css, cx } from '@emotion/css';
 import { dateTime, GrafanaTheme2 } from '@grafana/data';
 import { locationService } from '@grafana/runtime';
 import { Alert, Button, ConfirmModal, Stack, useStyles2, useTheme2 } from '@grafana/ui';
 import { getConnectionDetailsStyles, getStatusStyle } from 'pages/connections/details/connectionDetails.styles';
-import { InferencePipeline, PipelineExecution } from 'services/inferencePipelinesService';
-import { getPipelineCron } from '../../pipelineThing';
+import { PipelineExecution } from 'services/inferencePipelinesService';
+import { mlUrls, PipelineConfig, pipelineFromThing } from '../../pipelineThing';
 import { ROUTES } from 'app-constants';
 import { prefixRoute } from 'utils/utils.routing';
 import type { PipelineDetailsScene } from '../PipelineDetailsScene';
@@ -16,16 +16,18 @@ import type { PipelineDetailsScene } from '../PipelineDetailsScene';
  */
 export const InferencePipelineTab = ({ scene }: { scene: PipelineDetailsScene }) => {
   const styles = useStyles2(getConnectionDetailsStyles);
-  const { pipeline, executions, executionsError, isActionRunning, actionMessage } = scene.useState();
+  const layoutStyles = useStyles2(getLayoutStyles);
+  const { thing, executions, executionsError, runningAction, actionMessage } = scene.useState();
   const [isReloading, setIsReloading] = useState(false);
 
-  if (!pipeline) {
+  if (!thing) {
     return <div>No pipeline data available.</div>;
   }
+  const pipeline = pipelineFromThing(thing);
 
   const handleReload = async () => {
     setIsReloading(true);
-    await scene.refreshPipeline();
+    await scene.reloadPipeline();
     setIsReloading(false);
   };
 
@@ -42,14 +44,23 @@ export const InferencePipelineTab = ({ scene }: { scene: PipelineDetailsScene })
           <span className={isReloading ? styles.spinner : ''} style={{ marginLeft: '5px' }}>↻</span>
         </button>
       </div>
-      {actionMessage && (
-        <Alert severity={actionMessage.severity} title={actionMessage.text} onRemove={scene.clearActionMessage} />
-      )}
+      <div className={layoutStyles.notices}>
+        {(runningAction === 'pause' || runningAction === 'resume') && (
+          // The Things service takes about 11 s to update an existing Thing, which would look like a hang
+          <Alert severity="info" title={runningAction === 'pause' ? 'Pausing the pipeline…' : 'Resuming the pipeline…'}>
+            This takes about 10 seconds, because the Things service is slow to update the pipeline Thing.
+          </Alert>
+        )}
+        {actionMessage && (
+          <Alert severity={actionMessage.severity} title={actionMessage.text} onRemove={scene.clearActionMessage} />
+        )}
+      </div>
       <div className={styles.innerScroll}>
-        <div>
-          <PipelineInfoCard scene={scene} pipeline={pipeline} isActionRunning={isActionRunning} />
+        <div className={layoutStyles.cards}>
+          <PipelineInfoCard scene={scene} pipeline={pipeline} isActionRunning={runningAction !== undefined} />
           <OutputEventsCard pipeline={pipeline} />
           <DataMappingCard pipeline={pipeline} />
+          <StaticInputsCard pipeline={pipeline} />
         </div>
         <div>
           <ExecutionsCard executions={executions} executionsError={executionsError} />
@@ -59,7 +70,7 @@ export const InferencePipelineTab = ({ scene }: { scene: PipelineDetailsScene })
   );
 };
 
-const PipelineInfoCard = ({ scene, pipeline, isActionRunning }: { scene: PipelineDetailsScene; pipeline: InferencePipeline; isActionRunning: boolean }) => {
+const PipelineInfoCard = ({ scene, pipeline, isActionRunning }: { scene: PipelineDetailsScene; pipeline: PipelineConfig; isActionRunning: boolean }) => {
   const styles = useStyles2(getConnectionDetailsStyles);
   const theme = useTheme2();
   const [isDeleteModalOpen, setDeleteModalOpen] = useState(false);
@@ -73,8 +84,8 @@ const PipelineInfoCard = ({ scene, pipeline, isActionRunning }: { scene: Pipelin
       </div>
       <div className={`${styles.detailsList} ${styles.scrollLess}`}>
         <DetailRow label="Pipeline id">{pipeline.id}</DetailRow>
-        <DetailRow label="Schedule (cron)"><span className={styles.monoValue}>{getPipelineCron(pipeline) || '—'}</span></DetailRow>
-        <DetailRow label="Model" last>{pipeline.ml_model}</DetailRow>
+        <DetailRow label="Schedule (cron)"><span className={styles.monoValue}>{pipeline.cron || '—'}</span></DetailRow>
+        <DetailRow label="Model" last>{pipeline.mlModel || '—'}</DetailRow>
       </div>
       <div className={styles.containersSection}>
         <Stack direction="row" gap={1} wrap="wrap">
@@ -83,6 +94,12 @@ const PipelineInfoCard = ({ scene, pipeline, isActionRunning }: { scene: Pipelin
           </Button>
           <Button variant="secondary" icon={isActive ? 'pause' : 'play'} onClick={scene.togglePause} disabled={isActionRunning}>
             {isActive ? 'Pause' : 'Resume'}
+          </Button>
+          <Button variant="secondary" icon="pen" onClick={() => locationService.push(mlUrls.editPipeline(pipeline.id))} disabled={isActionRunning}>
+            Edit
+          </Button>
+          <Button variant="secondary" icon="copy" onClick={() => locationService.push(mlUrls.duplicatePipeline(pipeline.id))} disabled={isActionRunning}>
+            Duplicate
           </Button>
           <Button variant="destructive" fill="outline" icon="trash-alt" onClick={() => setDeleteModalOpen(true)} disabled={isActionRunning}>
             Delete
@@ -101,9 +118,9 @@ const PipelineInfoCard = ({ scene, pipeline, isActionRunning }: { scene: Pipelin
   );
 };
 
-const DataMappingCard = ({ pipeline }: { pipeline: InferencePipeline }) => {
+const DataMappingCard = ({ pipeline }: { pipeline: PipelineConfig }) => {
   const styles = useStyles2(getConnectionDetailsStyles);
-  const sourceThings = Object.entries(pipeline.source_things);
+  const sourceThings = Object.entries(pipeline.sourceThings);
 
   return (
     <div className={styles.card}>
@@ -134,7 +151,28 @@ const DataMappingCard = ({ pipeline }: { pipeline: InferencePipeline }) => {
   );
 };
 
-const OutputEventsCard = ({ pipeline }: { pipeline: InferencePipeline }) => {
+/** Fixed model inputs: the same value on every run, shown with its type (text in quotes, as it is sent). */
+const StaticInputsCard = ({ pipeline }: { pipeline: PipelineConfig }) => {
+  const styles = useStyles2(getConnectionDetailsStyles);
+  const staticInputs = Object.entries(pipeline.staticInputs);
+  return (
+    <div className={styles.card}>
+      <div className={styles.header}>
+        <h4 className={styles.title}>Fixed values</h4>
+      </div>
+      <div className={`${styles.detailsList} ${styles.scrollLess}`}>
+        {staticInputs.length === 0 && <span className={styles.detailLabel}>No fixed values.</span>}
+        {staticInputs.map(([name, value], index) => (
+          <DetailRow key={name} label={name} last={index === staticInputs.length - 1}>
+            <span className={styles.monoValue}>{JSON.stringify(value)}</span>
+          </DetailRow>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+const OutputEventsCard = ({ pipeline }: { pipeline: PipelineConfig }) => {
   const styles = useStyles2(getConnectionDetailsStyles);
   return (
     <div className={styles.card}>
@@ -142,9 +180,9 @@ const OutputEventsCard = ({ pipeline }: { pipeline: InferencePipeline }) => {
         <h4 className={styles.title}>Output events</h4>
       </div>
       <div className={`${styles.detailsList} ${styles.scrollLess}`}>
-        {pipeline.target_events.length === 0 && <span className={styles.detailLabel}>No output events.</span>}
-        {pipeline.target_events.map((targetEvent, index) => (
-          <DetailRow key={`${targetEvent.topic}-${targetEvent.event_type}`} label={targetEvent.event_type} last={index === pipeline.target_events.length - 1}>
+        {pipeline.targetEvents.length === 0 && <span className={styles.detailLabel}>No output events.</span>}
+        {pipeline.targetEvents.map((targetEvent, index) => (
+          <DetailRow key={`${targetEvent.topic}-${targetEvent.event_type}`} label={targetEvent.event_type} last={index === pipeline.targetEvents.length - 1}>
             Kafka topic <span className={styles.monoValue}>{targetEvent.topic}</span>
           </DetailRow>
         ))}
@@ -175,7 +213,7 @@ const ExecutionsCard = ({ executions, executionsError }: { executions: PipelineE
             <div className={executionStyles.time}>
               {execution.start_time ? dateTime(execution.start_time).format('YYYY-MM-DD HH:mm:ss') : 'Not started'}
             </div>
-            <div className={getStatusStyle(execution.status, theme)}>{execution.status}</div>
+            <div className={cx(executionStyles.status, getStatusStyle(execution.status, theme))}>{execution.status}</div>
             <div className={styles.contentArea}>
               <div className={styles.message}>{execution.name}</div>
               <div className={styles.metaWrapper}>
@@ -214,23 +252,49 @@ const formatDuration = (execution: PipelineExecution): string => {
   return seconds < 60 ? `took ${seconds}s` : `took ${Math.floor(seconds / 60)}m ${seconds % 60}s`;
 };
 
+const getLayoutStyles = () => ({
+  // The details page stretches its direct children; the notices must only take the height they need
+  notices: css`
+    flex: none !important;
+    &:empty {
+      display: none;
+    }
+    & > div:last-child {
+      margin-bottom: 0;
+    }
+  `,
+  // The column scrolls instead of shrinking its cards, which would overlap the buttons
+  cards: css`
+    && > div {
+      flex: none;
+    }
+  `,
+});
+
 const getExecutionStyles = (theme: GrafanaTheme2) => ({
   row: css`
     display: grid;
-    grid-template-columns: auto 150px 100px 1fr;
+    /* The job name has its own line: the column is too narrow for it on small screens */
+    grid-template-columns: auto minmax(0, 1fr) 100px;
+    grid-template-areas: 'index time status' '. content content';
     align-items: center;
-    gap: ${theme.spacing(2)};
+    gap: ${theme.spacing(0.5, 2)};
     padding: ${theme.spacing(1)};
     border-bottom: 1px solid ${theme.colors.border.weak};
     &:hover {
       background-color: ${theme.colors.action.hover};
     }
     ${theme.breakpoints.down('sm')} {
-      grid-template-columns: 35px 1fr;
+      grid-template-columns: 35px minmax(0, 1fr);
+      grid-template-areas: 'index time' '. status' '. content';
     }
   `,
   time: css`
+    grid-area: time;
     color: ${theme.colors.text.secondary};
+  `,
+  status: css`
+    grid-area: status;
   `,
   hint: css`
     padding: ${theme.spacing(1, 2, 0)};

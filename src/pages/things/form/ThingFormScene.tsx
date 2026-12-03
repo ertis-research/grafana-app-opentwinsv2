@@ -45,7 +45,7 @@ export function thingSubmitIssue(state: ThingFormSceneState): string | null {
  * extensions (otv2), or the whole TD written as JSON. It is also the base of the connection and
  * inference pipeline forms, which define their own fields and submission.
  */
-export class ThingFormScene extends SceneObjectBase<ThingFormSceneState> {
+export class ThingFormScene<TState extends ThingFormSceneState = ThingFormSceneState> extends SceneObjectBase<TState> {
   public static Component = createFormPage<ThingFormScene>({
     entityName: 'Thing',
     subtitle: 'Describe a Thing with its W3C WoT Thing Description and the OpenTwins extensions that drive its behaviour.',
@@ -65,35 +65,38 @@ export class ThingFormScene extends SceneObjectBase<ThingFormSceneState> {
       jsonForm: {},
       error: null,
       isLoading: mode === SceneMode.Edit,
-    });
+    } as TState);
 
     this.addActivationHandler(() => {
       this.loadInitialData();
     });
   }
 
-  /** In edit mode, loads the current Thing Description into the JSON editor. */
-  private loadInitialData = () => {
+  /**
+   * In edit mode, loads the current Thing Description into the JSON editor. Runs on every activation, and the
+   * forms of other kinds of Things (e.g. inference pipelines) replace it with their own loading.
+   */
+  protected loadInitialData = () => {
     const { mode, thingId } = this.state;
     if (mode !== SceneMode.Edit || !thingId) {
       return;
     }
-    this.setState({ isLoading: true });
+    this.setState({ isLoading: true } as Partial<TState>);
     thingService
       .getThingById(thingId)
       .then((data) => {
         if (this.isActive && data) {
-          this.setState({ jsonString: JSON.stringify(data, null, 2) });
+          this.setState({ jsonString: JSON.stringify(data, null, 2) } as Partial<TState>);
         }
       })
       .catch((error) => {
         if (this.isActive) {
-          this.setState({ error: describeApiError(error, 'Could not load the Thing.') });
+          this.setState({ error: describeApiError(error, 'Could not load the Thing.') } as Partial<TState>);
         }
       })
       .finally(() => {
         if (this.isActive) {
-          this.setState({ isLoading: false });
+          this.setState({ isLoading: false } as Partial<TState>);
         }
       });
   };
@@ -103,18 +106,18 @@ export class ThingFormScene extends SceneObjectBase<ThingFormSceneState> {
   };
 
   public setJsonString = (value: string) => {
-    this.setState({ jsonString: value });
+    this.setState({ jsonString: value } as Partial<TState>);
   };
 
   /** Replaces the values of the guided form (each form keeps its own shape here). */
   public restartFormState = (formFields: Record<string, any>) => {
-    this.setState({ jsonForm: formFields });
+    this.setState({ jsonForm: formFields } as Partial<TState>);
   };
 
   public handleSaveClick = async () => {
     const issue = thingSubmitIssue(this.state);
     if (issue) {
-      this.setState({ error: issue });
+      this.setState({ error: issue } as Partial<TState>);
       return;
     }
     if (this.state.isSubmitting) {
@@ -123,14 +126,14 @@ export class ThingFormScene extends SceneObjectBase<ThingFormSceneState> {
     const draft = this.state.jsonForm as ThingFormDraft;
     const thing: WoTThing = draft.inputMode === 'json' ? JSON.parse(this.state.jsonString) : buildThingDescription(draft.fields);
 
-    this.setState({ isSubmitting: true, error: null });
+    this.setState({ isSubmitting: true, error: null } as Partial<TState>);
     try {
       await thingService.postThing(thing);
       this.handleBackToList();
     } catch (error) {
-      this.setState({ error: describeApiError(error, 'Could not create the Thing.') });
+      this.setState({ error: describeApiError(error, 'Could not create the Thing.') } as Partial<TState>);
     } finally {
-      this.setState({ isSubmitting: false });
+      this.setState({ isSubmitting: false } as Partial<TState>);
     }
   };
 }
