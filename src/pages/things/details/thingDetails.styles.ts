@@ -22,18 +22,57 @@ export function getThingDetailsStyles(theme: GrafanaTheme2) {
       min-height: 0; /* Link 1: Forces container to respect parent bounds */
       height: 100%;  /* Good fallback for Grafana's Scene system */
     `,
+    // Single compact row: back button + title/id on the left, icon-only actions on the right
     headerBar: css`
+      flex: none;
       display: flex;
       justify-content: space-between;
       align-items: center;
-      flex-wrap: wrap;
-      gap: 16px;
+      gap: ${theme.spacing(2)};
       min-width: 0;
-      graphHeader: css;
       background: ${surface};
-      padding: 12px 16px;
+      /* Same height (58px) and side padding as the bar of the Things/Connections lists, so both bars line up */
+      box-sizing: border-box;
+      min-height: 58px;
+      padding: 0 16px;
       border: 1px solid ${border};
       border-radius: ${theme.shape.radius.default};
+    `,
+    headerMain: css`
+      display: flex;
+      align-items: center;
+      gap: ${theme.spacing(1.5)};
+      min-width: 0;
+      flex: 1 1 auto;
+    `,
+    headerText: css`
+      display: flex;
+      flex-direction: column;
+      gap: ${theme.spacing(0.5)};
+      min-width: 0;
+    `,
+    headerTitle: css`
+      margin: 0;
+      font-size: ${theme.typography.h4.fontSize};
+      line-height: 1.25;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    `,
+    headerId: css`
+      color: ${textSecondary};
+      font-family: ${theme.typography.fontFamilyMonospace};
+      font-size: ${theme.typography.bodySmall.fontSize};
+      line-height: 1.3;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    `,
+    headerActions: css`
+      display: flex;
+      align-items: center;
+      gap: ${theme.spacing(1)};
+      flex: none;
     `,
 
     // === DETAILS VIEW (VERTICAL MENU LAYOUT) ===

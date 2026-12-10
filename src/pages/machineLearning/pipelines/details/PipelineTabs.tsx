@@ -4,7 +4,7 @@ import { TabComponent, TabElement, TabManager } from 'pages/TabManager';
 import { ThingTabComponents, ThingTabConditions, ThingTabLabels } from 'pages/things/details/ThingTabs';
 import { WoTThing } from 'types/wot.types';
 import type { PipelineDetailsScene } from './PipelineDetailsScene';
-import { InferencePipelineTab } from './tabs/InferencePipelineTab';
+import { PipelineTab } from './tabs/PipelineTab';
 
 type PipelineTabKey = TabKey & (typeof ML_PIPELINE_TAB_KEYS)[number];
 
@@ -13,7 +13,7 @@ type PipelineTabKey = TabKey & (typeof ML_PIPELINE_TAB_KEYS)[number];
 const PipelineTabComponents: Record<PipelineTabKey, TabComponent> = {
   ...ThingTabComponents,
   // Only rendered by PipelineDetailsScene, which passes itself as the scene
-  pipeline: (thing, thingState, extendedState, scene) => <InferencePipelineTab scene={scene as unknown as PipelineDetailsScene} />,
+  pipeline: (thing, thingState, extendedState, scene) => <PipelineTab scene={scene as unknown as PipelineDetailsScene} />,
 };
 
 const PipelineTabConditions: Record<PipelineTabKey, (thing: WoTThing) => boolean> = {
@@ -23,7 +23,7 @@ const PipelineTabConditions: Record<PipelineTabKey, (thing: WoTThing) => boolean
 
 const PipelineTabLabels: Record<PipelineTabKey, string> = {
   ...ThingTabLabels,
-  pipeline: 'Inference Pipeline',
+  pipeline: 'Pipeline',
 };
 
 export class PipelineTabsManager extends TabManager {

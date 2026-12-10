@@ -102,7 +102,7 @@ export const CONNECTION_TAB_KEYS = [
 ];
 
 export const ML_PIPELINE_TAB_KEYS = [
-  'pipeline', ...THING_TAB_KEYS
+  'overview', 'pipeline', ...THING_TAB_KEYS.filter((tabKey) => tabKey !== 'overview')
 ];
 
 export type TabKey = string | number | symbol;

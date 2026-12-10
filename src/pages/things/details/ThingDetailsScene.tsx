@@ -3,8 +3,12 @@ import { describeApiError } from 'services/baseClient';
 import { applyGraphEdits, GraphEdit, withGraphEdit } from './tabs/overview/graphEdits';
 import { WoTThing } from 'types/wot.types';
 import { SceneComponentProps, SceneObjectBase, SceneObjectState } from '@grafana/scenes';
-import { ThingDetailsSceneRenderer } from './ThingDetailsRenderer';
-import { TabKey } from '../../../app-constants';
+import { locationService } from '@grafana/runtime';
+import { ThingDetailsSceneRenderer, ThingDeleteAction } from './ThingDetailsRenderer';
+import { ROUTES, TabKey } from '../../../app-constants';
+import { prefixRoute } from 'utils/utils.routing';
+import { isPipelineThing } from 'pages/machineLearning/pipelines/pipelineThing';
+import { deleteThingOrPipeline } from 'pages/things/list/deleteThings';
 import { ThingTabsManager } from './ThingTabs';
 import React from 'react';
 
@@ -19,6 +23,8 @@ export interface ThingDetailsSceneState extends SceneObjectState {
   graphEdits: GraphEdit[];
   isSavingGraphEdits: boolean;
   graphEditsError?: string;
+  isDeleting?: boolean;
+  deleteError?: string;
 }
 
 
@@ -26,7 +32,7 @@ export class ThingDetailsScene<TState extends ThingDetailsSceneState = ThingDeta
   static tabManager = new ThingTabsManager();
   static tabs = this.tabManager.getTabs();
   static Component = ({ model }: SceneComponentProps<ThingDetailsScene>) => 
-    <ThingDetailsSceneRenderer model={model} tabs={this.tabs}/>;
+    <ThingDetailsSceneRenderer model={model} tabs={this.tabs} headerActions={<ThingDeleteAction model={model} entityLabel="thing"/>}/>;
   protected _abortController: AbortController | null = null;
 
   public constructor(thingId: string, childState: Partial<TState> = {}) {
@@ -118,6 +124,35 @@ export class ThingDetailsScene<TState extends ThingDetailsSceneState = ThingDeta
       reloadError = describeApiError(error, 'The changes were saved, but the Thing could not be reloaded. Refresh the page to see them.');
     }
     this.setState({ graphEdits: [] as GraphEdit[], isSavingGraphEdits: false, graphEditsError: reloadError } as TState);
+  };
+
+  /** Removes this entity from its service; connections override it, as they live in another API. */
+  protected removeEntity(thingId: string): Promise<void> {
+    const { thing } = this.state;
+    return deleteThingOrPipeline(thingId, thing !== null && isPipelineThing(thing));
+  }
+
+  /** Page the user lands on once the entity is gone. */
+  protected listRoute(): string {
+    return prefixRoute(ROUTES.Things);
+  }
+
+  /** Deletes the entity and goes back to its list; on failure the page stays so the user can retry. */
+  public deleteThing = async (): Promise<void> => {
+    this.setState({ isDeleting: true, deleteError: undefined } as Partial<TState> as TState);
+    try {
+      await this.removeEntity(this.state.thingId);
+    } catch (error) {
+      if (this.isActive) {
+        this.setState({ isDeleting: false, deleteError: describeApiError(error, 'Could not delete it.') } as Partial<TState> as TState);
+      }
+      return;
+    }
+    locationService.push(this.listRoute());
+  };
+
+  public clearDeleteError = (): void => {
+    this.setState({ deleteError: undefined } as Partial<TState> as TState);
   };
 
   public handleBackToList = (): void => {

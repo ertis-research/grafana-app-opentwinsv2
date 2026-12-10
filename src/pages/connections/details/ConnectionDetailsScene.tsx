@@ -7,6 +7,8 @@ import { connectionService } from "services/connectionService";
 import { thingService } from "services/thingService";
 import { ConfigMap, Log, Pod } from "types/k8s.types"
 import { getAppEvents } from "@grafana/runtime";
+import { ROUTES } from "app-constants";
+import { prefixRoute } from "utils/utils.routing";
 import { BusEventWithPayload } from "@grafana/data";
 
 export interface ConnectionDetailsSceneState extends ThingDetailsSceneState{
@@ -32,6 +34,14 @@ export class ConnectionDetailsScene extends ThingDetailsScene<ConnectionDetailsS
 
     protected override fetchThingDescription(thingId: string) {
         return connectionService.getConnection(thingId);
+    }
+
+    protected override async removeEntity(thingId: string): Promise<void> {
+        await connectionService.deleteConnection(thingId);
+    }
+
+    protected override listRoute(): string {
+        return prefixRoute(ROUTES.Connections);
     }
 
     public override async _fetchThingData(): Promise<void> {

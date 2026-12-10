@@ -1,6 +1,8 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { rangeUtil } from '@grafana/data';
 import { SceneComponentProps } from '@grafana/scenes';
 import { locationService } from '@grafana/runtime';
+import { Alert, Badge, Button, ConfirmModal } from '@grafana/ui';
 import { ThingDetailsScene, ThingDetailsSceneState } from 'pages/things/details/ThingDetailsScene';
 import { ThingDetailsSceneRenderer } from 'pages/things/details/ThingDetailsRenderer';
 import { WoTThing } from 'types/wot.types';
@@ -10,10 +12,15 @@ import { StateWrapper, thingService } from 'services/thingService';
 import { buildPipelineThingState, isPipelineThingId, mlUrls, pipelineFromThing, pipelineIdFromRoute } from '../pipelineThing';
 import { PipelineTabsManager } from './PipelineTabs';
 
-/** Outcome of the last control action (run, pause, resume, delete), shown inside the pipeline tab. */
+/**
+ * Outcome of the last control action. Run, pause, resume and reload are reported inside the pipeline tab, where
+ * their buttons are; a failed delete is reported under the page header, as its button is in the header.
+ */
 export interface PipelineActionMessage {
   severity: 'success' | 'error';
   text: string;
+  /** Action the message belongs to; undefined for a failed reload. */
+  action?: PipelineAction;
 }
 
 /** Control action in flight; pausing and resuming take about 11 seconds, so the tab says so while they run. */
@@ -25,7 +32,75 @@ export interface PipelineDetailsSceneState extends ThingDetailsSceneState {
   executionsError?: string;
   runningAction?: PipelineAction;
   actionMessage?: PipelineActionMessage;
+  /** How often the pipeline reloads by itself, as a Grafana interval such as '10s'. '' means off. */
+  autoRefreshInterval: string;
+  /** True while a reload (manual or automatic) is in flight. */
+  isRefreshing: boolean;
 }
+
+/**
+ * Controls of the details header, visible on every tab: status, edit, duplicate and delete.
+ * Run, pause and reload live in the pipeline tab. All actions are disabled while one is running,
+ * as the API handles one change at a time.
+ */
+const PipelineHeaderActions = ({ model }: { model: PipelineDetailsScene }) => {
+  const { thing, runningAction } = model.useState();
+  const [isDeleteModalOpen, setDeleteModalOpen] = useState(false);
+  const pipeline = pipelineFromThing(thing);
+  const isActionRunning = runningAction !== undefined;
+  const isActive = pipeline.status === 'active';
+
+  return (
+    <>
+      <Badge text={pipeline.status} color={isActive ? 'green' : 'orange'} />
+      <Button
+        variant="secondary"
+        icon="pen"
+        tooltip="Edit pipeline"
+        aria-label="Edit pipeline"
+        onClick={() => locationService.push(mlUrls.editPipeline(pipeline.id))}
+        disabled={isActionRunning}
+      />
+      <Button
+        variant="secondary"
+        icon="copy"
+        tooltip="Duplicate pipeline"
+        aria-label="Duplicate pipeline"
+        onClick={() => locationService.push(mlUrls.duplicatePipeline(pipeline.id))}
+        disabled={isActionRunning}
+      />
+      <Button
+        variant="destructive"
+        fill="outline"
+        icon={runningAction === 'delete' ? 'spinner' : 'trash-alt'}
+        tooltip="Delete pipeline"
+        aria-label="Delete pipeline"
+        onClick={() => setDeleteModalOpen(true)}
+        disabled={isActionRunning}
+      />
+      <ConfirmModal
+        isOpen={isDeleteModalOpen}
+        title="Delete pipeline"
+        body={`Delete the pipeline "${pipeline.name}"? Its Kubernetes CronJob is removed and it will not run again.`}
+        confirmText="Delete"
+        onConfirm={() => {
+          setDeleteModalOpen(false);
+          void model.deletePipeline();
+        }}
+        onDismiss={() => setDeleteModalOpen(false)}
+      />
+    </>
+  );
+};
+
+/** Failed delete, under the header so it shows on every tab; the other outcomes are shown in the pipeline tab. */
+const PipelineHeaderNotices = ({ model }: { model: PipelineDetailsScene }) => {
+  const { actionMessage } = model.useState();
+  if (actionMessage?.action !== 'delete') {
+    return null;
+  }
+  return <Alert severity={actionMessage.severity} title={actionMessage.text} onRemove={model.clearActionMessage} />;
+};
 
 /**
  * Details of an inference pipeline: the Thing tabs plus its schedule, inputs and runs. The `thing` of the state
@@ -36,15 +111,65 @@ export class PipelineDetailsScene extends ThingDetailsScene<PipelineDetailsScene
   static override tabs = this.tabManager.getTabs();
   // `any` as in connections: the renderer is typed with the base scene, whose Component type differs
   static override Component = ({ model }: SceneComponentProps<any>) => (
-    <ThingDetailsSceneRenderer model={model} tabs={this.tabs} />
+    <ThingDetailsSceneRenderer
+      model={model}
+      tabs={this.tabs}
+      headerActions={<PipelineHeaderActions model={model} />}
+      notices={<PipelineHeaderNotices model={model} />}
+    />
   );
 
   /** @param pipelineIdParam Thing id of the pipeline, as it appears in the page URL (encoded or not). */
   public constructor(pipelineIdParam: string) {
     super(pipelineIdFromRoute(pipelineIdParam), {
       executions: [],
-      activeTab: 'pipeline',
+      activeTab: 'overview',
+      autoRefreshInterval: '10s',
+      isRefreshing: false,
     });
+    this.addActivationHandler(() => {
+      let stopTimer = this.startAutoRefresh();
+      const subscription = this.subscribeToState((next, previous) => {
+        if (next.autoRefreshInterval !== previous.autoRefreshInterval) {
+          stopTimer();
+          stopTimer = this.startAutoRefresh();
+        }
+      });
+      return () => {
+        subscription.unsubscribe();
+        stopTimer();
+      };
+    });
+  }
+
+  public setAutoRefreshInterval = (interval: string): void => this.setState({ autoRefreshInterval: interval });
+
+  /** Starts the timer for the current interval and returns the function that stops it. */
+  private startAutoRefresh(): () => void {
+    const { autoRefreshInterval } = this.state;
+    if (!autoRefreshInterval) {
+      return () => {};
+    }
+    const timer = setInterval(() => {
+      // Overlapping reloads would pile up on a slow server, and an action reloads by itself when it ends
+      if (this.state.isLoading || this.state.isRefreshing || this.state.runningAction) {
+        return;
+      }
+      void this.refreshSilently();
+    }, rangeUtil.intervalToMs(autoRefreshInterval));
+    return () => clearInterval(timer);
+  }
+
+  /** Automatic reload: a failure is not reported, since the next tick tries again. */
+  private async refreshSilently(): Promise<void> {
+    this.setState({ isRefreshing: true });
+    try {
+      await this.refreshPipeline();
+    } finally {
+      if (this.isActive) {
+        this.setState({ isRefreshing: false });
+      }
+    }
   }
 
   public override async _fetchThingData(): Promise<void> {
@@ -126,9 +251,13 @@ export class PipelineDetailsScene extends ThingDetailsScene<PipelineDetailsScene
 
   /** The Reload button: reloads and reports a failure in the tab. */
   public reloadPipeline = async (): Promise<void> => {
+    this.setState({ isRefreshing: true });
     const reloadError = await this.refreshPipeline();
+    if (this.isActive) {
+      this.setState({ isRefreshing: false });
+    }
     if (reloadError) {
-      this.setActionMessage('error', reloadError);
+      this.setActionMessage('error', reloadError, undefined);
     }
   };
 
@@ -173,10 +302,10 @@ export class PipelineDetailsScene extends ThingDetailsScene<PipelineDetailsScene
     let failed = false;
     try {
       const successMessage = await perform(this.state.thingId);
-      this.setActionMessage('success', successMessage);
+      this.setActionMessage('success', successMessage, action);
     } catch (error) {
       failed = true;
-      this.setActionMessage('error', describeApiError(error, failureMessage));
+      this.setActionMessage('error', describeApiError(error, failureMessage), action);
     }
     if (failed && this.isActive) {
       await this.refreshPipeline();
@@ -186,9 +315,9 @@ export class PipelineDetailsScene extends ThingDetailsScene<PipelineDetailsScene
     }
   }
 
-  private setActionMessage(severity: PipelineActionMessage['severity'], text: string) {
+  private setActionMessage(severity: PipelineActionMessage['severity'], text: string, action: PipelineAction | undefined) {
     if (this.isActive) {
-      this.setState({ actionMessage: { severity, text } });
+      this.setState({ actionMessage: { severity, text, action } });
     }
   }
 
