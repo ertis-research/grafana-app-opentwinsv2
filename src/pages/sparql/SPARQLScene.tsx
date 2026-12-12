@@ -2,14 +2,26 @@ import { SceneComponentProps } from "@grafana/scenes";
 import { SPARQLRenderer } from "./SPARQLRenderer";
 import { ListSplitScene, ListSplitSceneState } from "pages/listsplitview/ListSplitScene";
 import React from "react";
-import { twinsService } from "services/twinsService";
+import { twinsService, SparqlQueryResultRow } from "services/twinsService";
 import { ontologyService } from "services/ontologyService";
+import { describeApiError } from "services/baseClient";
+
+/**
+ * Makes the backend's dotNetRDF parse error readable: the first line repeats the whole query (which can be long), and
+ * the "[Token at Line 1 Column 8 to Line 1 Column 13]" position is turned into a trailing "(line 1, column 8)".
+ * Messages that do not match these patterns pass through unchanged.
+ */
+function describeSparqlSyntaxError(message: string): string {
+    return message
+        .replace(/^The format of the SparQL query "[\s\S]*" is wrong:/, 'The SPARQL query has a syntax error:')
+        .replace(/^\[\w+ at Line (\d+) Column (\d+)[^\]]*\]\s*(.*)$/gm, '$3 (line $1, column $2)');
+}
 
 export interface SPARQLSceneState extends ListSplitSceneState{
     loadingQuery: boolean;
     isClearModalOpen: boolean;
     // showQueryResult: boolean;
-    queryResult: Array<Record<string, string>> | undefined;
+    queryResult: SparqlQueryResultRow[] | undefined;
     showQueryMessage: boolean;
     selectedStructure?: typeof queryEntities[number] | undefined;
 }
@@ -30,22 +42,37 @@ export class SPARQLScene extends ListSplitScene{
            await this.fetch(true);
     }
 
+    /** Controller of the query in flight, so a newer run can cancel the previous one. */
+    private queryAbortController: AbortController | undefined;
+
     public runQuery = async (query: string) => {
-        const typedModel = this as SPARQLScene;
-        typedModel.setState({showingView: true, loadingView: true})
-        const typedState = this.state as SPARQLSceneState;
-        try{
-            const result = typedState.selectedStructure === 
-                'twin' ? (await twinsService.postQueryTwin(typedState.selected!, query) ?? []) : typedState.selectedStructure === 
-                'ontology' ?  (await ontologyService.postQueryOntology(typedState.selected!, query) ?? []) 
-                : []
-            typedModel.setState({loadingView: false, queryResult: result} as unknown as SPARQLSceneState)
-        }catch(err: any){
-            typedModel.setState({loadingView: false, error: String(err)} as unknown as SPARQLSceneState)
+        const { selectedStructure, selected } = this.state as SPARQLSceneState;
+        if (query.trim() === '' || !selectedStructure || !selected) {
+            return;
         }
-        
-        //TODO: ERROR MESSAGE
-        
+
+        this.queryAbortController?.abort();
+        const abortController = new AbortController();
+        this.queryAbortController = abortController;
+
+        this.setState({ showingView: true, loadingView: true, error: null, queryResult: undefined } as Partial<SPARQLSceneState>);
+        try {
+            const rows =
+                selectedStructure === 'twin'
+                    ? await twinsService.postQueryTwin(selected, query, abortController.signal)
+                    : await ontologyService.postQueryOntology(selected, query, abortController.signal);
+            // A newer run owns the view now: its spinner and result must not be overwritten
+            if (abortController.signal.aborted) {
+                return;
+            }
+            this.setState({ loadingView: false, queryResult: rows ?? [] } as Partial<SPARQLSceneState>);
+        } catch (err: unknown) {
+            if (abortController.signal.aborted) {
+                return;
+            }
+            const message = describeSparqlSyntaxError(describeApiError(err, 'The query could not be run'));
+            this.setState({ loadingView: false, error: message } as Partial<SPARQLSceneState>);
+        }
     }
 
     override fetchItems = async (params?: { page?: number; pageSize?: number; search?: string; }) => {

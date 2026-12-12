@@ -3,6 +3,9 @@ import { ListItem, PaginatedList } from "pages/listsplitview/ListSplitScene";
 import { BaseApiClient } from "./baseClient";
 import { JsonLdGraph } from "types/jsonLd.types";
 
+/** One row of a SPARQL SELECT answer: variable name to bound value (usually a string, but not guaranteed). */
+export type SparqlQueryResultRow = Record<string, unknown>;
+
 export interface ItemTwin extends ListItem{
   countThings: number;
   thingsOfTwin: string[];
@@ -92,10 +95,17 @@ class TwinsService extends BaseApiClient {
     return this.delete(`${SERVICE_ID}/twins/${encodeURIComponent(id)}`);
   }
 
-  postQueryTwin(id: string, query: string) {
+  postQueryTwin(id: string, query: string, signal?: AbortSignal) {
     const formData = new FormData();
     formData.append('stringQuery', query);
-    return this.requestWithNativeFetch("POST", `${SERVICE_ID}/twins/${encodeURIComponent(id)}/query`, formData)
+    return this.requestWithNativeFetch<SparqlQueryResultRow[] | undefined>(
+      'POST',
+      `${SERVICE_ID}/twins/${encodeURIComponent(id)}/query`,
+      formData,
+      undefined,
+      undefined,
+      signal
+    )
   }
 }
 

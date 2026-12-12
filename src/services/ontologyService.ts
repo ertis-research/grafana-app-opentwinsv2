@@ -2,6 +2,7 @@
 import { ListItem, PaginatedList } from "pages/listsplitview/ListSplitScene";
 import { BaseApiClient } from "./baseClient";
 import { JsonLdGraph } from "types/jsonLd.types";
+import type { SparqlQueryResultRow } from "./twinsService";
 
 export interface ItemOntology extends ListItem{
   countThings: number;
@@ -70,10 +71,17 @@ class OntologyService extends BaseApiClient {
     return this.delete(`${SERVICE_ID}/ontologies/${encodeURIComponent(id)}`);
   }
 
-  postQueryOntology(id: string, query: string) {
+  postQueryOntology(id: string, query: string, signal?: AbortSignal) {
     const formData = new FormData();
     formData.append('stringQuery', query);
-    return this.requestWithNativeFetch<any[] | undefined>('POST', `${SERVICE_ID}/ontologies/${encodeURIComponent(id)}/query`, formData)
+    return this.requestWithNativeFetch<SparqlQueryResultRow[] | undefined>(
+      'POST',
+      `${SERVICE_ID}/ontologies/${encodeURIComponent(id)}/query`,
+      formData,
+      undefined,
+      undefined,
+      signal
+    )
   }
 }
 

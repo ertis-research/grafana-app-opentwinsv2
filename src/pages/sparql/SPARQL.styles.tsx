@@ -269,6 +269,7 @@ export function getSPARQLStyles(theme: GrafanaTheme2){
         errorMessage: css`
             color: ${theme.colors.error.text};
             text-align: left !important;
+            white-space: pre-line;
             border: 1px solid ${theme.colors.error.border};
             border-radius: 6px;
             padding: 20px;

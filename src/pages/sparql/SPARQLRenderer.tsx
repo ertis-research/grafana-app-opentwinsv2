@@ -8,6 +8,17 @@ import { SPARQLBuilderRef, SPARQLQueryBuilder } from "./SPARQLQueryBuilder";
 
 
 
+/** Renders a SPARQL binding safely: React cannot render objects, and the backend does not guarantee strings. */
+function formatResultValue(value: unknown): string {
+    if (typeof value === 'string') {
+        return value;
+    }
+    if (value === null || value === undefined) {
+        return '';
+    }
+    return typeof value === 'object' ? JSON.stringify(value) : String(value);
+}
+
 export const SPARQLRenderer = ({model}: SceneComponentProps<any>) => {
     const styles = useStyles2(getSPARQLStyles);
     const typedModel = model as unknown as SPARQLScene;
@@ -16,7 +27,7 @@ export const SPARQLRenderer = ({model}: SceneComponentProps<any>) => {
 
     const [useForm, setUseForm] = useState(true);
     const [formQuery, setFormQuery] = useState('');
-    const [stringQuery, setStringQuery] = useState(' ');
+    const [stringQuery, setStringQuery] = useState('');
     const [collapsed, setCollapsed] = useState(false);
     const [prevQueryResult, setPrevQueryResult] = useState(state.queryResult);
     const [prevError, setPrevError] = useState(state.error)
@@ -34,15 +45,23 @@ export const SPARQLRenderer = ({model}: SceneComponentProps<any>) => {
         />
     </div>
 
+    const currentQuery = useForm ? formQuery : stringQuery;
+    const isQueryEmpty = currentQuery.trim() === '';
+    // Single source of truth: the form's onSubmit (e.g. Enter key) bypasses the button's disabled state
+    const canRunQuery = Boolean(state.selectedStructure && state.selected) && !isQueryEmpty;
+
     const handleSubmit = async () => {
-        await typedModel.runQuery(useForm ? formQuery : stringQuery);
+        if (!canRunQuery) {
+            return;
+        }
+        await typedModel.runQuery(currentQuery);
     }
 
     const handleClear = () => {
         if(useForm){
             queryRef.current?.triggerClear();
         }else{
-            setStringQuery(" ");
+            setStringQuery('');
         }
         typedModel.closeClearModal();
     }
@@ -86,7 +105,7 @@ export const SPARQLRenderer = ({model}: SceneComponentProps<any>) => {
                             {Object.entries(resultEntry).map(([key, value]) =>
                                 <div key={key} className={styles.resultEntryWrapper}>
                                     <span className={styles.queryKey}>{key}</span>
-                                    <span className={styles.queryValue}>{value as any}</span>
+                                    <span className={styles.queryValue}>{formatResultValue(value)}</span>
                                 </div>)}
                         </div>)}
                     </div>
@@ -107,7 +126,8 @@ export const SPARQLRenderer = ({model}: SceneComponentProps<any>) => {
         }}>
             <div className={styles.queryPreview}>
                 <span style={{ flexShrink: '1' }}>Query:</span>
-                <pre  style={{ flexGrow: '1', margin: '0' }}>{useForm ? formQuery : stringQuery}</pre>
+                {/* A non-breaking space keeps the preview box at its normal height while the query is empty */}
+                <pre  style={{ flexGrow: '1', margin: '0' }}>{currentQuery || ' '}</pre>
             </div>
             
             <div className={`${styles.expanded} ${collapsed ? styles.expandedHide : ''} ${state.showQueryMessage || state.queryResult ? styles.queryLimited : ''}`}>
@@ -127,6 +147,7 @@ export const SPARQLRenderer = ({model}: SceneComponentProps<any>) => {
                             {useForm && <SPARQLQueryBuilder ref={queryRef} updateQuery={setFormQuery} />}
                             {!useForm && <TextArea
                                 value={stringQuery}
+                                placeholder="SELECT ?s ?p ?o WHERE { ?s ?p ?o }"
                                 onChange={(e) => setStringQuery(e.currentTarget.value)}
                                 style={{ maxHeight: '100%', minHeight: '100%', height: '100%' }}
                             />}
@@ -141,8 +162,8 @@ export const SPARQLRenderer = ({model}: SceneComponentProps<any>) => {
                         </div>
                         <div style={{ display: 'flex', gap: '15px', marginTop: '15px', flexShrink: 0 }}>
                             <Button 
-                                disabled={!(state.selectedStructure && state.selected)}
-                                onClick={(e) => { e.preventDefault(); if(state.selectedStructure && state.selected) {handleSubmit();} }} 
+                                disabled={!canRunQuery}
+                                onClick={(e) => { e.preventDefault(); handleSubmit(); }}
                                 variant="primary" 
                                 type='submit'>Run query</Button>
                             <Button onClick={(e) => { e.preventDefault(); model.openClearModal() }} variant="secondary" fill="outline">Clear</Button>

@@ -29,15 +29,46 @@ function describeValidationDetail(detail: unknown[]): string | undefined {
     return lines.length > 0 ? lines.join('\n') : undefined;
 }
 
+/**
+ * Removes .NET stack traces from a server message so the UI shows the reason, not the internals: drops the first
+ * "   at Namespace.Type.Method(...)" frame line and everything after it, and the leading
+ * "Namespace.XxxException: " prefix of each remaining line. Returns the original text when nothing readable is left.
+ */
+export function stripStackTrace(message: string): string {
+    const lines = message.split('\n');
+    const firstFrameIndex = lines.findIndex((line) => /^\s*at\s/.test(line));
+    const readableLines = (firstFrameIndex === -1 ? lines : lines.slice(0, firstFrameIndex)).map((line) =>
+        line.replace(/^[\w.]+Exception:\s*/, '')
+    );
+    const cleaned = readableLines.join('\n').trim();
+    return cleaned || message;
+}
+
 /** Extracts the most useful message from a BackendSrv / fetch error. */
 export function describeApiError(error: any, fallback: string): string {
     if (typeof error?.data === 'string' && error.data.trim()) {
-        return error.data;
+        return stripStackTrace(error.data);
     }
     // FastAPI services (e.g. inference pipelines) report the reason as a string `detail`, or as a list for a 422
     const detail = error?.data?.detail;
     const fastApiDetail = typeof detail === 'string' ? detail : Array.isArray(detail) ? describeValidationDetail(detail) : undefined;
-    return error?.data?.message || fastApiDetail || error?.data?.title || error?.message || fallback;
+    const message: unknown =
+        error?.data?.message || fastApiDetail || describeProblemDetailsErrors(error?.data?.errors) || error?.data?.title || error?.message;
+    return typeof message === 'string' && message ? stripStackTrace(message) : fallback;
+}
+
+/**
+ * Readable lines of an ASP.NET ProblemDetails `errors` map (`{ field: [messages] }`), e.g.
+ * "The stringQuery field is required." Preferred over the generic `title` ("One or more validation errors occurred.").
+ */
+function describeProblemDetailsErrors(errors: unknown): string | undefined {
+    if (!errors || typeof errors !== 'object' || Array.isArray(errors)) {
+        return undefined;
+    }
+    const lines = Object.values(errors as Record<string, unknown>)
+        .flatMap((messages) => (Array.isArray(messages) ? messages : [messages]))
+        .filter((line): line is string => typeof line === 'string' && line.trim() !== '');
+    return lines.length > 0 ? lines.join('\n') : undefined;
 }
 
 function isAbortError(error: any): boolean {
@@ -241,19 +272,28 @@ export class BaseApiClient {
                 }
                 throw Object.assign(new Error(`Error ${response.status}: ${errorText}`), { status: response.status, data: errorData });
             }
-            const result = await response.json();
-            return result;
-
-        } catch (error: any) {
-            const is204 = error.status === 204;
-            const isJsonParseError = error.message && error.message.includes('Unexpected end of JSON input');
-            const isTypeError = error.name === 'SyntaxError';
-            
-            if (is204 || isJsonParseError || isTypeError) {
-                return undefined as unknown as T;
+            // Some endpoints (e.g. a SPARQL query without results, imports) answer 204 or an empty 200 body:
+            // that is a valid "nothing to return", while a malformed body must still surface as an error.
+            if (response.status === 204) {
+                return undefined as T;
             }
+            const bodyText = await response.text();
+            if (bodyText.trim() === '') {
+                return undefined as T;
+            }
+            try {
+                return JSON.parse(bodyText) as T;
+            } catch (parseError) {
+                // The browser's parse message ("Unexpected token 'o'...") means nothing to the user; keep it as the cause.
+                // No `data`: describeApiError would show the unreadable body instead of this message.
+                throw Object.assign(
+                    new Error('The server returned a response that could not be read. Check that the OpenTwins API is working correctly.', { cause: parseError }),
+                    { status: response.status }
+                );
+            }
+        } catch (error: any) {
             if (error?.name !== 'AbortError') {
-                console.error('[Upload Error]', error);
+                console.error('[Native fetch error]', error);
             }
             throw error;
         }
