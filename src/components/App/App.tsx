@@ -27,6 +27,11 @@ import { pipelineDetailsPage } from 'pages/machineLearning/pipelines/details/pip
 import { modelsPage } from 'pages/machineLearning/models/modelsPage';
 import { trainingNewFormPage } from 'pages/machineLearning/models/form/trainingNewFormPage';
 import { validationPage } from 'pages/validation/validationPage';
+import { trackPluginHistory } from 'utils/utils.navigation';
+
+// Back buttons need to know which earlier history entries are pages of the plugin
+trackPluginHistory();
+
 // --- Layout Styles ---
 const getStyles = (theme: GrafanaTheme2) => ({
   appLayout: css`

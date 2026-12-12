@@ -1,5 +1,9 @@
 import React from 'react';
+import { locationService } from '@grafana/runtime';
 import { SceneObjectBase, SceneObjectState } from '@grafana/scenes';
+import { ROUTES } from 'app-constants';
+import { prefixRoute } from 'utils/utils.routing';
+import { navigateBack } from 'utils/utils.navigation';
 import { createFormPage, FormInputMode } from 'components/forms';
 import { thingService } from 'services/thingService';
 import { describeApiError } from 'services/baseClient';
@@ -101,9 +105,39 @@ export class ThingFormScene<TState extends ThingFormSceneState = ThingFormSceneS
       });
   };
 
+  /*
+   * The form may have been opened from a link, a reload or a new tab, where a plain step back in the history leaves
+   * the plugin (Grafana home or login). Saving goes to an explicit route, and going back falls back to one. The forms
+   * of other kinds of Things override these routes, as their pages live elsewhere.
+   */
+
+  /** List of this kind of entity. */
+  protected listRoute(): string {
+    return prefixRoute(ROUTES.Things);
+  }
+
+  /** Details page of one entity; also where the form goes once the entity is created. */
+  protected detailsRoute(thingId: string): string {
+    return prefixRoute(`${ROUTES.Things}/${encodeURIComponent(thingId)}`);
+  }
+
+  /** Where the back button leads when there is no previous page of the plugin: the entity being edited, or the list. */
+  protected backRoute(): string {
+    const { mode, thingId } = this.state;
+    return mode === SceneMode.Edit && thingId ? this.detailsRoute(thingId) : this.listRoute();
+  }
+
   public handleBackToList = () => {
-    window.history.back();
+    navigateBack(this.backRoute());
   };
+
+  /**
+   * Shows the saved entity in place of the form, so going back from its details skips the form (already used) and
+   * returns to where the user was before opening it.
+   */
+  protected showSavedEntity(thingId: string): void {
+    locationService.replace(this.detailsRoute(thingId));
+  }
 
   public setJsonString = (value: string) => {
     this.setState({ jsonString: value } as Partial<TState>);
@@ -129,7 +163,7 @@ export class ThingFormScene<TState extends ThingFormSceneState = ThingFormSceneS
     this.setState({ isSubmitting: true, error: null } as Partial<TState>);
     try {
       await thingService.postThing(thing);
-      this.handleBackToList();
+      this.showSavedEntity(thing.id);
     } catch (error) {
       this.setState({ error: describeApiError(error, 'Could not create the Thing.') } as Partial<TState>);
     } finally {

@@ -1,4 +1,6 @@
 import React from 'react';
+import { ROUTES } from 'app-constants';
+import { prefixRoute } from 'utils/utils.routing';
 import { createFormPage, FormInputMode } from 'components/forms';
 import { SceneMode, ThingFormScene, ThingFormSceneState } from 'pages/things/form/ThingFormScene';
 import { connectionService } from 'services/connectionService';
@@ -42,6 +44,14 @@ export class ConnectionFormScene extends ThingFormScene {
     super(mode, thingId);
   }
 
+  protected override listRoute(): string {
+    return prefixRoute(ROUTES.Connections);
+  }
+
+  protected override detailsRoute(thingId: string): string {
+    return prefixRoute(`${ROUTES.Connections}/${encodeURIComponent(thingId)}`);
+  }
+
   public override handleSaveClick = async () => {
     const issue = connectionSubmitIssue(this.state);
     if (issue) {
@@ -57,7 +67,7 @@ export class ConnectionFormScene extends ThingFormScene {
     this.setState({ isSubmitting: true, error: null });
     try {
       await connectionService.postConnection(thing);
-      this.handleBackToList();
+      this.showSavedEntity(thing.id);
     } catch (error) {
       this.setState({ error: describeApiError(error, 'Could not create the connection.') });
     } finally {

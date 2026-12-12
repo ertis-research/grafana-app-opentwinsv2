@@ -280,10 +280,15 @@ export class PipelineDetailsScene extends ThingDetailsScene<PipelineDetailsScene
     }, 'Could not change the pipeline status.');
   };
 
+  protected override listRoute(): string {
+    return mlUrls.pipelinesList();
+  }
+
   public deletePipeline = () =>
     this.runAction('delete', async (thingId) => {
       await inferencePipelinesService.deletePipeline(thingId);
-      locationService.push(mlUrls.pipelinesList());
+      // In place of the deleted pipeline's page, so going back does not lead to a page that no longer exists
+      locationService.replace(this.listRoute());
       return 'Pipeline deleted.';
     }, 'Could not delete the pipeline.');
 

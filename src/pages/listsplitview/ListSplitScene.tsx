@@ -139,7 +139,8 @@ export class ListSplitScene extends SceneObjectBase<ListSplitSceneState> {
     async delete(){
         await this.deleteSelected();
         if (this.routeBasePath && !this.state.selected) {
-            locationService.push(this.routeBasePath);
+            // In place of the deleted entity's URL, so going back does not lead to a page that no longer exists
+            locationService.replace(this.routeBasePath);
         }
     }
 

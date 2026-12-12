@@ -143,6 +143,14 @@ export class PipelineFormScene extends ThingFormScene<PipelineFormSceneState> {
       });
   };
 
+  protected override listRoute(): string {
+    return mlUrls.pipelinesList();
+  }
+
+  protected override detailsRoute(thingId: string): string {
+    return mlUrls.pipelineDetails(thingId);
+  }
+
   public override handleSaveClick = async () => {
     if (this.state.isSubmitting) {
       return;
@@ -162,7 +170,7 @@ export class PipelineFormScene extends ThingFormScene<PipelineFormSceneState> {
         context.mode === 'edit'
           ? await inferencePipelinesService.putPipeline(context.loaded.id, thing)
           : await inferencePipelinesService.createPipeline(thing);
-      locationService.push(mlUrls.pipelineDetails(saved?.id ?? thing.id));
+      this.showSavedEntity(saved?.id ?? thing.id);
     } catch (error) {
       this.setState({
         error: describeApiError(error, context.mode === 'edit' ? 'Could not save the pipeline.' : 'Could not create the pipeline.'),

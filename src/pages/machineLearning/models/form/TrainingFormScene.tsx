@@ -103,6 +103,12 @@ export class TrainingFormScene extends ThingFormScene {
     }
   }
 
+  /** Back to the model a version is being added to, or to the list of models when training a new one. */
+  protected override backRoute(): string {
+    const { versionOf } = this.state as TrainingFormSceneState;
+    return versionOf ? prefixRoute(`${ROUTES.Models}/${encodeURIComponent(versionOf)}`) : prefixRoute(ROUTES.Models);
+  }
+
   /** Records the answer about the name written in the form; see {@link modelNameIssue}. */
   public setNameCheck = (nameCheck: ModelNameCheck | undefined) => {
     this.setState({ nameCheck } as Partial<ThingFormSceneState>);
@@ -138,7 +144,8 @@ export class TrainingFormScene extends ThingFormScene {
         type: AppEvents.alertSuccess.name,
         payload: ['Training started', `${experimentName} is training. Its progress is shown in Models.`],
       });
-      locationService.push(prefixRoute(`${ROUTES.Models}/${encodeURIComponent(experimentName)}`));
+      // In place of the form, so going back from the model skips the form already used
+      locationService.replace(prefixRoute(`${ROUTES.Models}/${encodeURIComponent(experimentName)}`));
     } catch (error) {
       // The form keeps its state: the user fixes the problem (or waits) and submits again
       const failure = classifyTrainingError(error, 'Could not start the training.');

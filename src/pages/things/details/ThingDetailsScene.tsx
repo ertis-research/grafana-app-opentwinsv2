@@ -7,6 +7,7 @@ import { locationService } from '@grafana/runtime';
 import { ThingDetailsSceneRenderer, ThingDeleteAction } from './ThingDetailsRenderer';
 import { ROUTES, TabKey } from '../../../app-constants';
 import { prefixRoute } from 'utils/utils.routing';
+import { navigateBack } from 'utils/utils.navigation';
 import { isPipelineThing } from 'pages/machineLearning/pipelines/pipelineThing';
 import { deleteThingOrPipeline } from 'pages/things/list/deleteThings';
 import { ThingTabsManager } from './ThingTabs';
@@ -132,7 +133,7 @@ export class ThingDetailsScene<TState extends ThingDetailsSceneState = ThingDeta
     return deleteThingOrPipeline(thingId, thing !== null && isPipelineThing(thing));
   }
 
-  /** Page the user lands on once the entity is gone. */
+  /** List of this kind of entity: where the back button leads and where the user lands once the entity is gone. */
   protected listRoute(): string {
     return prefixRoute(ROUTES.Things);
   }
@@ -148,16 +149,18 @@ export class ThingDetailsScene<TState extends ThingDetailsSceneState = ThingDeta
       }
       return;
     }
-    locationService.push(this.listRoute());
+    // In place of the deleted entity's page, so going back does not lead to a page that no longer exists
+    locationService.replace(this.listRoute());
   };
 
   public clearDeleteError = (): void => {
     this.setState({ deleteError: undefined } as Partial<TState> as TState);
   };
 
+  /** Back to the previous page of the plugin, or to the list when the page was opened from a link, a reload or a new tab. */
   public handleBackToList = (): void => {
-    window.history.back();
-  }
+    navigateBack(this.listRoute());
+  };
 
   public setActiveTab = (tab: TabKey): void => {
     this.setState({ activeTab: tab } as TState);

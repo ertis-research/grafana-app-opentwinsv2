@@ -371,7 +371,8 @@ export class MachineLearningListScene extends ListSplitScene {
             if (result.experimentDeleted) {
                 this.setModelState({ selected: null, experiment: undefined });
                 if (this.routeBasePath) {
-                    locationService.push(this.routeBasePath);
+                    // In place of the deleted model's URL, so going back does not lead to a page that no longer exists
+                    locationService.replace(this.routeBasePath);
                 }
                 this.fetch(true);
             } else {
