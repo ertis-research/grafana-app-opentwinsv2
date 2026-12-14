@@ -9,7 +9,7 @@ import { describeApiError } from 'services/baseClient';
 import { mlUrls, pipelineListCard } from '../pipelineThing';
 
 const PipelinesListRenderer = ThingListSceneRenderer('Pipeline', false, {
-  showConnectionsFilter: false,
+  showResourceThingsFilter: false,
   extraHeaderActions: () => (
     <Button variant="secondary" icon="brain" onClick={() => locationService.push(mlUrls.models())}>
       Manage models
@@ -68,7 +68,7 @@ export class PipelinesListScene extends ThingListScene {
   };
 
   // The connections filter and bulk selection do not apply to pipelines
-  public override setShowConnectionInput = (_input: boolean) => {};
+  public override setShowResourceThings = (_input: boolean) => {};
   public override toggleSelectAll = () => {};
   public override openBulkDeleteModal = () => {};
 

@@ -11,6 +11,22 @@ import { isPipelineThing, mlUrls } from 'pages/machineLearning/pipelines/pipelin
 import { ThingListSceneRenderer } from './ThingsListRenderer';
 import { deleteThingOrPipeline, isPipelineToDelete } from './deleteThings';
 
+const CONNECTION_THING_TYPE = 'Connection';
+const CONNECTION_ID_PREFIX = 'urn:connections:';
+
+/** Whether a Thing is a Connection: it has the Connection type or lives under the connections id prefix. */
+const isConnectionThing = (thing: Pick<WoTThing, 'id' | '@type'>): boolean => {
+  const type = thing['@type'];
+  const hasConnectionType = Array.isArray(type) ? type.includes(CONNECTION_THING_TYPE) : type === CONNECTION_THING_TYPE;
+  return hasConnectionType || (typeof thing.id === 'string' && thing.id.startsWith(CONNECTION_ID_PREFIX));
+};
+
+/**
+ * Whether a Thing is a Resource Thing (a Connection or an Inference Pipeline). Each resource kind is checked
+ * on its own; the list hides them client-side because the backend type filter is not used for now.
+ */
+const isResourceThing = (thing: WoTThing): boolean => isConnectionThing(thing) || isPipelineThing(thing);
+
 /** Approximate number of cards per page; the real page size is rounded up to whole grid rows. */
 const TARGET_PAGE_SIZE = 48;
 const REPAGINATE_DEBOUNCE_MS = 250;
@@ -18,7 +34,7 @@ const REPAGINATE_DEBOUNCE_MS = 250;
 export interface ThingListSceneState extends SceneObjectState {
   things: WoTThing[];
   searchInput: string;
-  showConnections: boolean;
+  showResourceThings: boolean;
   activeSearch: string;
   /** Columns currently rendered by the cards grid; null until the grid has been measured. */
   gridColumns: number | null;
@@ -45,7 +61,7 @@ export class ThingListScene extends SceneObjectBase<ThingListSceneState> {
     super({
       things: [],
       searchInput: '',
-      showConnections: false,
+      showResourceThings: false,
       activeSearch: '',
       gridColumns: null,
       pageSize: TARGET_PAGE_SIZE,
@@ -62,7 +78,7 @@ export class ThingListScene extends SceneObjectBase<ThingListSceneState> {
     this.addActivationHandler(() => {
       // On first activation the page size is unknown until the grid is measured, so setGridColumns does the first fetch
       if (this.state.gridColumns !== null) {
-        this.fetchThings(this.state.currentPage, this.state.activeSearch, this.state.showConnections);
+        this.fetchThings(this.state.currentPage, this.state.activeSearch, this.state.showResourceThings);
       }
       return () => {
         if (this._searchTimeoutId) {
@@ -80,7 +96,7 @@ export class ThingListScene extends SceneObjectBase<ThingListSceneState> {
    * Called by the renderer whenever the grid is resized.
    */
   public setGridColumns = (columns: number) => {
-    const { gridColumns, pageSize, currentPage, activeSearch, showConnections } = this.state;
+    const { gridColumns, pageSize, currentPage, activeSearch, showResourceThings } = this.state;
     if (columns === gridColumns) { return; }
 
     const isFirstMeasurement = gridColumns === null;
@@ -99,17 +115,17 @@ export class ThingListScene extends SceneObjectBase<ThingListSceneState> {
       clearTimeout(this._repaginateTimeoutId);
     }
     if (isFirstMeasurement) {
-      this.fetchThings(newPage, activeSearch, showConnections);
+      this.fetchThings(newPage, activeSearch, showResourceThings);
       return;
     }
     // Debounced so dragging the window edge does not fire a request per column change
     this._repaginateTimeoutId = setTimeout(() => {
-      this.fetchThings(this.state.currentPage, this.state.activeSearch, this.state.showConnections);
+      this.fetchThings(this.state.currentPage, this.state.activeSearch, this.state.showResourceThings);
     }, REPAGINATE_DEBOUNCE_MS);
   };
 
   // --- DATA FETCHING ---
-  public fetchThings = (pageToFetch: number, searchQuery: string, showConnections: boolean) => {
+  public fetchThings = (pageToFetch: number, searchQuery: string, showResourceThings: boolean) => {
     const appEvents = getAppEvents();
 
     if (this._abortController) {
@@ -118,11 +134,16 @@ export class ThingListScene extends SceneObjectBase<ThingListSceneState> {
 
     this._abortController = new AbortController();
 
-    thingService.getThings({ page: pageToFetch, pageSize: this.state.pageSize, search: searchQuery, showConnections: showConnections }, this._abortController.signal)
+    // The backend type filter is deliberately not used (showConnections: true means no filtering): it only knows
+    // about Connections and will be fixed in the backend later. Resource Things are hidden client-side instead.
+    thingService.getThings({ page: pageToFetch, pageSize: this.state.pageSize, search: searchQuery, showConnections: true }, this._abortController.signal)
       .then((data) => {
         if (!this.isActive) { return; }
+        // Filtering happens after pagination, so a page may show fewer items than pageSize (and the counts
+        // still include the hidden ones) when Resource Things are hidden.
+        const items = data.items || [];
         this.setState({
-          things: data.items || [],
+          things: showResourceThings ? items : items.filter((thing) => !isResourceThing(thing)),
           totalPages: data.totalPages || 1,
           totalCount: data.totalCount || 0,
         });
@@ -141,7 +162,7 @@ export class ThingListScene extends SceneObjectBase<ThingListSceneState> {
       });
   }
 
-  public setSearchInput = (input: string) => {
+  public setSearchInput =(input: string) => {
     this.setState({ searchInput: input });
 
     if (this._searchTimeoutId) {
@@ -157,16 +178,16 @@ export class ThingListScene extends SceneObjectBase<ThingListSceneState> {
           lastSelectedIndex: null,
           isSelectionMode: false,
         });
-        this.fetchThings(1, input, this.state.showConnections);
+        this.fetchThings(1, input, this.state.showResourceThings);
       }
     }, 400);
   };
 
-  public setShowConnectionInput = (input: boolean) => {
-     const { currentPage, activeSearch, showConnections } = this.state;
-     if(showConnections === input)
+  public setShowResourceThings = (input: boolean) => {
+     const { currentPage, activeSearch, showResourceThings } = this.state;
+     if(showResourceThings === input)
         {return;}
-    this.setState({showConnections : input });
+    this.setState({showResourceThings : input });
     this.fetchThings(currentPage, activeSearch, input)
   }
 
@@ -184,20 +205,20 @@ export class ThingListScene extends SceneObjectBase<ThingListSceneState> {
   };
 
   public handleNextPage = () => {
-    const { currentPage, totalPages, activeSearch, showConnections } = this.state;
+    const { currentPage, totalPages, activeSearch, showResourceThings } = this.state;
     if (currentPage < totalPages) {
       const next = currentPage + 1;
       this.setState({ currentPage: next });
-      this.fetchThings(next, activeSearch, showConnections);
+      this.fetchThings(next, activeSearch, showResourceThings);
     }
   };
 
   public handlePrevPage = () => {
-    const { currentPage, activeSearch, showConnections } = this.state;
+    const { currentPage, activeSearch, showResourceThings } = this.state;
     if (currentPage > 1) {
       const prev = currentPage - 1;
       this.setState({ currentPage: prev });
-      this.fetchThings(prev, activeSearch, showConnections);
+      this.fetchThings(prev, activeSearch, showResourceThings);
     }
   };
 
@@ -275,7 +296,7 @@ export class ThingListScene extends SceneObjectBase<ThingListSceneState> {
   };
 
   public confirmDelete = async () => {
-    const { thingsToDelete, things, currentPage, activeSearch, showConnections } = this.state;
+    const { thingsToDelete, things, currentPage, activeSearch, showResourceThings } = this.state;
     const appEvents = getAppEvents();
 
     // Every deletion is attempted, so one failure does not leave the rest of the selection untouched
@@ -307,6 +328,6 @@ export class ThingListScene extends SceneObjectBase<ThingListSceneState> {
       isDeleteModalOpen: false,
       thingsToDelete: [],
     });
-    this.fetchThings(currentPage, activeSearch, showConnections);
+    this.fetchThings(currentPage, activeSearch, showResourceThings);
   };
 }

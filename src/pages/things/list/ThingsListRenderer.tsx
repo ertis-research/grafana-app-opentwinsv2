@@ -6,14 +6,14 @@ import { getThingListStyles } from './thingsList.styles';
 
 /** Variations of the list for the concrete kinds of Things (connections, inference pipelines...). */
 export interface ThingListRendererOptions {
-  /** Shows the "Show connections" filter; only meaningful for the generic Things list. Defaults to true. */
-  showConnectionsFilter?: boolean;
+  /** Shows the "Show resource things" filter; only meaningful for the generic Things list. Defaults to true. */
+  showResourceThingsFilter?: boolean;
   /** Extra buttons placed in the header, before the "Add" button. */
   extraHeaderActions?: () => ReactNode;
 }
 
 export const ThingListSceneRenderer = (entityName = "Thing", selectionAllowed = false, options: ThingListRendererOptions = {}) => {
-const { showConnectionsFilter = true, extraHeaderActions } = options;
+const { showResourceThingsFilter = true, extraHeaderActions } = options;
 const ThingListRenderer = ({ model }: SceneComponentProps<ThingListScene>) => {
   const styles = useStyles2(getThingListStyles);
 
@@ -21,7 +21,7 @@ const ThingListRenderer = ({ model }: SceneComponentProps<ThingListScene>) => {
   const {
     things,
     searchInput,
-    showConnections,
+    showResourceThings,
     currentPage,
     totalPages,
     totalCount,
@@ -58,10 +58,10 @@ const ThingListRenderer = ({ model }: SceneComponentProps<ThingListScene>) => {
             onChange={(e) => model.setSearchInput(e.currentTarget.value)}
             prefix={<Icon name="search" />}
           />
-          {showConnectionsFilter && (<Checkbox
-            label='Show connections'
-            value={showConnections} // Note: Grafana's Checkbox specifically uses 'value' for the boolean!
-            onChange={(e) => model.setShowConnectionInput(e.currentTarget.checked)}
+          {showResourceThingsFilter && (<Checkbox
+            label='Show resource things'
+            value={showResourceThings} // Note: Grafana's Checkbox specifically uses 'value' for the boolean!
+            onChange={(e) => model.setShowResourceThings(e.currentTarget.checked)}
             className={styles.checkboxWrapper} 
           />)}
         </div>

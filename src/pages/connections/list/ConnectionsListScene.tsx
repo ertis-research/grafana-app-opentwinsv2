@@ -42,7 +42,7 @@ export class ConnectionsListScene extends ThingListScene {
     };
 
     //unutilize the show connections functionaility
-    public override setShowConnectionInput = (input: boolean) => {};
+    public override setShowResourceThings = (input: boolean) => {};
 
     public override handleCreate = () => locationService.push(prefixRoute(`${ROUTES.Connections}/new`));
     public override handleView = (id: string) => locationService.push(prefixRoute(`${ROUTES.Connections}/${encodeURIComponent(id)}`));
