@@ -11,6 +11,7 @@ const data = (overrides: Partial<OverviewData> = {}): OverviewData => ({
   ontologyClasses: {},
   twinGraphs: {},
   knownTwinIds: {},
+  thingStates: {},
   ...overrides,
 });
 

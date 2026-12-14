@@ -1,6 +1,6 @@
 import { SceneComponentProps, SceneObjectBase, SceneObjectState } from '@grafana/scenes';
 import { getAppEvents } from '@grafana/runtime';
-import { AppEvents } from '@grafana/data';
+import { AppEvents, rangeUtil } from '@grafana/data';
 import { Edge, Node, NodeChange, XYPosition, applyNodeChanges } from 'reactflow';
 import React from 'react';
 import { ItemTwin, twinsService } from 'services/twinsService';
@@ -45,6 +45,25 @@ export interface OverviewSceneState extends SceneObjectState {
   layoutVersion: number;
   /** Node the view should move to; `version` changes on every request, even for the same node. */
   centerRequest: { nodeId: string; version: number } | null;
+  /** How often the state of the visible Things reloads by itself (Grafana interval such as '5s'; empty means off). */
+  autoRefreshInterval: string;
+  isRefreshingStates: boolean;
+}
+
+/**
+ * The state of a Thing wraps each property (`{ value, ...metadata }`): the cards only show the value.
+ * Properties that come unwrapped are kept as they are.
+ */
+function propertyValuesOf(stateData: Record<string, any> | undefined): Record<string, any> | undefined {
+  if (!stateData) {
+    return undefined;
+  }
+  return Object.fromEntries(
+    Object.entries(stateData).map(([name, entry]) => [
+      name,
+      entry !== null && typeof entry === 'object' && 'value' in entry ? entry.value : entry,
+    ])
+  );
 }
 
 /** Ontology class ids may come as plain ids or as nodes, depending on the serializer. */
@@ -100,18 +119,89 @@ export class OverviewScene extends SceneObjectBase<OverviewSceneState> {
       errors: {},
       layoutVersion: 0,
       centerRequest: null,
+      autoRefreshInterval: '5s',
+      isRefreshingStates: false,
       ...initialState,
     });
 
     this.addActivationHandler(() => {
       this.abortController = new AbortController();
       this.loadKnownTwinIds();
+      let stopTimer = this.startAutoRefresh();
+      const subscription = this.subscribeToState((next, previous) => {
+        if (next.autoRefreshInterval !== previous.autoRefreshInterval) {
+          stopTimer();
+          stopTimer = this.startAutoRefresh();
+        }
+      });
       return () => {
+        subscription.unsubscribe();
+        stopTimer();
         this.abortController.abort();
         clearTimeout(this.relayoutTimeout);
       };
     });
   }
+
+  public setAutoRefreshInterval = (interval: string): void => this.setState({ autoRefreshInterval: interval });
+
+  /** Starts the timer for the current interval and returns the function that stops it. */
+  private startAutoRefresh(): () => void {
+    const { autoRefreshInterval } = this.state;
+    if (!autoRefreshInterval) {
+      return () => {};
+    }
+    const timer = setInterval(() => {
+      // Overlapping reloads would pile up on a slow server
+      if (!this.state.isRefreshingStates) {
+        void this.refreshVisibleThingStates();
+      }
+    }, rangeUtil.intervalToMs(autoRefreshInterval));
+    return () => clearInterval(timer);
+  }
+
+  /**
+   * Reloads the live state (`/things/{id}/state`) of the Things currently on the canvas, and nothing else.
+   * Twin graphs are never rebuilt here: doing it every few seconds would be far too costly, and TDs are
+   * assumed not to change until the page is reloaded. A failed request keeps the previous value; the
+   * next reload tries again.
+   */
+  public refreshVisibleThingStates = async (): Promise<void> => {
+    const { signal } = this.abortController;
+    const { data, errors } = this.state;
+    const ids = [...new Set(
+      this.state.nodes.filter((n) => n.data.kind === 'thing' || n.data.kind === 'connection').map((n) => n.data.entityNodeId)
+    )].filter((id) => !errors[id] && !data.contextualIds[id] && !this.twinsWithoutThing.has(id));
+    if (!ids.length) {
+      return;
+    }
+
+    this.setState({ isRefreshingStates: true });
+    try {
+      const results = await Promise.allSettled(ids.map((id) => thingService.getThingStateById(id, false, signal)));
+      if (signal.aborted) {
+        return;
+      }
+      const current = this.state.data.thingStates;
+      const merged = { ...current };
+      let changed = false;
+      results.forEach((result, i) => {
+        const values = result.status === 'fulfilled' ? propertyValuesOf(result.value?.data) : undefined;
+        if (values && JSON.stringify(values) !== JSON.stringify(current[ids[i]])) {
+          merged[ids[i]] = values;
+          changed = true;
+        }
+      });
+      if (changed) {
+        this.setData({ ...this.state.data, thingStates: merged });
+        this.enqueue(() => this.syncVisibleGraph());
+      }
+    } finally {
+      if (this.isActive) {
+        this.setState({ isRefreshingStates: false });
+      }
+    }
+  };
 
   /** Adds a twin. Its members are shown at once when there are few; otherwise they wait behind "+N". */
   addTwin = (twinId: string) => {

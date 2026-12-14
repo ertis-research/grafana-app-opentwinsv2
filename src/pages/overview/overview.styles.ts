@@ -46,6 +46,7 @@ export function getOverviewStyles(theme: GrafanaTheme2) {
       borderRadius: theme.shape.radius.default,
       flexShrink: 0,
     }),
+    headerActions: css({ display: 'flex', alignItems: 'center', gap: theme.spacing(1) }),
     graphTitle: css({ fontSize: 14, fontWeight: 'bold', color: theme.colors.text.primary }),
     graphSubtitle: css({ fontSize: 12, color: theme.colors.text.secondary }),
     legend: css({ display: 'flex', flexWrap: 'wrap', gap: 12, fontSize: 12, color: theme.colors.text.secondary }),

@@ -21,7 +21,7 @@ export const NodePropertyTable = ({ properties }: { properties?: Record<string, 
             <div style={styles.propertyColName}>
               <span style={styles.propertyName}>{key}</span>
             </div>
-            <div style={{ ...styles.propertyColValue, color: '#2b2b2b' }}>
+            <div style={{ ...styles.propertyColValue, color: '#2b2b2b' }} title={propValue !== undefined ? formatValue(propValue) : undefined}>
               {/* Si la propiedad trae valor por defecto o description, lo renderiza, si no, un guion */}
               {propValue !== undefined ? formatValue(propValue) : '-'}
             </div>

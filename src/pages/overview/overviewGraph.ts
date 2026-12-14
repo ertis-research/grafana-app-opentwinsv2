@@ -52,6 +52,8 @@ export interface OverviewData {
   twinGraphs: Record<string, TwinGraph>;
   /** Ids of every twin of the platform, to tell which members of a twin are twins themselves. */
   knownTwinIds: Record<string, true>;
+  /** Last values of the properties of the visible Things, from `/things/{id}/state`, refreshed periodically. */
+  thingStates: Record<string, Record<string, any>>;
 }
 
 export interface OverviewNodeData {
@@ -87,7 +89,7 @@ export const OVERVIEW_NODE = 'overviewNode';
 
 export const EMPTY_CANVAS: OverviewCanvas = { twins: [], things: [], ontologies: [] };
 export const EMPTY_DATA: OverviewData = {
-  thingDescriptions: {}, twinMembers: {}, memberNames: {}, contextualIds: {}, ontologyClasses: {}, twinGraphs: {}, knownTwinIds: {},
+  thingDescriptions: {}, twinMembers: {}, memberNames: {}, contextualIds: {}, ontologyClasses: {}, twinGraphs: {}, knownTwinIds: {}, thingStates: {},
 };
 
 /** Ontology ids are short names that could clash with Thing ids, so their nodes get a prefix. */
@@ -338,7 +340,11 @@ export function buildOverviewGraph(
         entityId: id,
         label: thing?.title || inTwin?.label || data.memberNames[id] || id,
         types: inTwin?.types.length ? inTwin.types : typesOfThing(thing),
-        properties: inTwin && Object.keys(inTwin.properties).length ? inTwin.properties : affordanceTypes(thing),
+        // The live values win over the ones of the twin export (stale) or the affordance types
+        properties: {
+          ...(inTwin && Object.keys(inTwin.properties).length ? inTwin.properties : affordanceTypes(thing)),
+          ...data.thingStates[id],
+        },
         memberOf: memberOf.get(id) ?? [],
         hiddenRelated: [...(hiddenRelated.get(id) ?? [])],
         removable: added.has(id),

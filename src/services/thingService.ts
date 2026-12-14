@@ -73,8 +73,8 @@ class ThingService extends BaseApiClient {
   }
   
   /** @param showErrorAlert `false` when the caller can do without the state and ignores its failure. */
-  getThingStateById(id: string, showErrorAlert?: boolean) {
-    return this.get<any>(`${SERVICE_ID}/things/${encodeURIComponent(id)}/state`, undefined, undefined, undefined, showErrorAlert);
+  getThingStateById(id: string, showErrorAlert?: boolean, signal?: AbortSignal) {
+    return this.get<any>(`${SERVICE_ID}/things/${encodeURIComponent(id)}/state`, undefined, undefined, signal, showErrorAlert);
   }
 
   postThing(thing: WoTThing) {

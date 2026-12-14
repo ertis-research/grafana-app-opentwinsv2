@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ControlButton, Edge, MarkerType, Node, useReactFlow, useStore } from 'reactflow';
-import { Button, Icon, IconButton, LinkButton, RadioButtonGroup, useStyles2, useTheme2 } from '@grafana/ui';
+import { Button, Icon, IconButton, LinkButton, RadioButtonGroup, RefreshPicker, useStyles2, useTheme2 } from '@grafana/ui';
 import { SceneComponentProps } from '@grafana/scenes';
 import { locationUtil } from '@grafana/data';
 import { CanvasHint } from 'components/EmptyState/CanvasHint';
@@ -25,6 +25,7 @@ import { KIND_APPEARANCE, OverviewNodeActionsContext, overviewNodeTypes, TwinBox
 import { OverviewNodeData, ontologyNodeId } from './overviewGraph';
 import { computeViewHighlight, OverviewViewNode, sameEntityEdges, TWIN_BOX, TWIN_BOX_CONTROLS } from './overviewView';
 import { getOverviewStyles } from './overview.styles';
+import { AUTO_REFRESH_INTERVALS } from 'pages/machineLearning/models/list/MachineLearningListScene';
 
 /**
  * Kinds the Things list can be narrowed to. Connections are just Things, and other resource Things
@@ -164,7 +165,7 @@ export const OverviewRenderer = ({ model }: SceneComponentProps<OverviewScene>) 
   const styles = useStyles2(getOverviewStyles);
   const graphStyles = useStyles2(getKnowledgeGraphStyles);
   const theme = useTheme2();
-  const { canvas, nodes, edges, selectedNodeId, layoutVersion, centerRequest } = model.useState();
+  const { canvas, nodes, edges, selectedNodeId, layoutVersion, centerRequest, autoRefreshInterval, isRefreshingStates } = model.useState();
   const [thingFilterKey, setThingFilterKey] = useState(THING_KIND_FILTERS[0].key);
   const thingFilter = THING_KIND_FILTERS.find((f) => f.key === thingFilterKey) ?? THING_KIND_FILTERS[0];
 
@@ -275,9 +276,20 @@ export const OverviewRenderer = ({ model }: SceneComponentProps<OverviewScene>) 
               ))}
             </div>
           </div>
-          <Button variant="secondary" fill="outline" size="sm" icon="trash-alt" onClick={model.clearCanvas} disabled={isEmpty}>
-            Clear canvas
-          </Button>
+          <div className={styles.headerActions}>
+            <RefreshPicker
+              text="Reload"
+              tooltip="Reload the state of the Things on the canvas now, or choose how often it reloads by itself"
+              intervals={AUTO_REFRESH_INTERVALS}
+              value={autoRefreshInterval}
+              isLoading={isRefreshingStates}
+              onRefresh={model.refreshVisibleThingStates}
+              onIntervalChanged={model.setAutoRefreshInterval}
+            />
+            <Button variant="secondary" icon="trash-alt" onClick={model.clearCanvas} disabled={isEmpty}>
+              Clear canvas
+            </Button>
+          </div>
         </div>
 
         <div className={styles.canvasContainer}>
