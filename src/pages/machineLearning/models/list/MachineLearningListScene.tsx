@@ -1,5 +1,5 @@
 import React from "react";
-import { SceneComponentProps } from "@grafana/scenes";
+import { SceneComponentProps, SceneObjectUrlSyncConfig, SceneObjectUrlValues } from "@grafana/scenes";
 import { AppEvents, rangeUtil } from "@grafana/data";
 import { getAppEvents, locationService } from "@grafana/runtime";
 import { ListSplitScene, ListSplitSceneState, PaginatedList } from "pages/listsplitview/ListSplitScene";
@@ -11,8 +11,13 @@ import { ROUTES } from "app-constants";
 import { MachineLearningListRenderer } from "./MachineLearningListRenderer";
 import { defaultModelTab, ownedByModel } from "./modelLifecycle";
 
+/** Tabs of the view of a model; also the values accepted in the `?tab=` URL parameter. */
+export const MODEL_VIEW_TABS = ['version', 'training', 'deployments', 'try'] as const;
+
 /** Tabs of the view of a model. */
-export type ModelViewTab = 'version' | 'training' | 'deployments' | 'try';
+export type ModelViewTab = (typeof MODEL_VIEW_TABS)[number];
+
+const isModelViewTab = (value: unknown): value is ModelViewTab => MODEL_VIEW_TABS.some((tab) => tab === value);
 
 /**
  * Last training logs received for an experiment. kMLOps deletes the training pod about a minute after it
@@ -91,6 +96,16 @@ export class MachineLearningListScene extends ListSplitScene {
 
     static Component = ({ model }: SceneComponentProps<any>) => <MachineLearningListRenderer model={model as MachineLearningListScene} />;
 
+    /** Keeps the active tab of the model in the URL (`?tab=`) so reloads and shared links open the same tab. */
+    protected _urlSync = new SceneObjectUrlSyncConfig(this, { keys: ['tab'] });
+
+    /**
+     * Tab requested by the URL before the model it belongs to has loaded. On a reload the URL is applied
+     * before the model arrives, and loading a different model resets the tab to its default; this keeps
+     * the requested one so that load can use it instead. Consumed (cleared) by the first load.
+     */
+    private tabRequestedByUrl: ModelViewTab | undefined;
+
     constructor(initialState: Partial<MachineLearningListSceneState> = {}, routeBasePath?: string) {
         super('', { ...DEFAULT_STATE, ...initialState }, routeBasePath);
         this.fetch(true);
@@ -110,6 +125,29 @@ export class MachineLearningListScene extends ListSplitScene {
                 stopTimer();
             };
         });
+    }
+
+    /** The tab only means something for a selected model, so the list view keeps a clean URL. */
+    public getUrlState(): SceneObjectUrlValues {
+        const { selected } = this.state;
+        return { tab: selected ? this.modelState.activeTab : undefined };
+    }
+
+    /**
+     * Applies `?tab=`. Without a valid tab the current one is kept: selecting another model pushes a URL
+     * without `?tab`, and that model must start on its default tab (chosen when it loads).
+     */
+    public updateFromUrl(values: SceneObjectUrlValues): void {
+        const requested = values.tab;
+        if (!isModelViewTab(requested)) {
+            this.tabRequestedByUrl = undefined;
+            return;
+        }
+        // Only a model that is not loaded yet needs the tab remembered; for a loaded one it applies at once
+        this.tabRequestedByUrl = this.modelState.experiment ? undefined : requested;
+        if (requested !== this.modelState.activeTab) {
+            this.setModelState({ activeTab: requested });
+        }
     }
 
     private get modelState() {
@@ -151,12 +189,15 @@ export class MachineLearningListScene extends ListSplitScene {
         const keptDeployment =
             isSameModel && modelDeployments.some((deployment) => deployment.id === previous.tryDeploymentId) ? previous.tryDeploymentId : undefined;
 
+        const tabFromUrl = this.tabRequestedByUrl;
+        this.tabRequestedByUrl = undefined;
+
         this.setModelState({
             experiment,
             runs,
             selectedRunId: keptRun,
             tryDeploymentId: keptDeployment,
-            ...(isSameModel ? {} : { activeTab: defaultModelTab(runs) as ModelViewTab, inferenceResult: undefined, inferenceError: undefined }),
+            ...(isSameModel ? {} : { activeTab: tabFromUrl ?? (defaultModelTab(runs) as ModelViewTab), inferenceResult: undefined, inferenceError: undefined }),
             ...deployments,
         });
         return experiment;

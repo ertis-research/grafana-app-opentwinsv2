@@ -70,6 +70,15 @@ export const LEGACY_ROUTE_REDIRECTS: ReadonlyArray<{ from: string; to: ROUTES }>
 ];
 
 /**
+ * Paths that have no page of their own and lead to the page that contains them. Only the exact path is
+ * redirected, not its prefix as {@link LEGACY_ROUTE_REDIRECTS} does: the sub-routes of
+ * `resources/inference/pipelines` (`/new`, `/:id`, `/:id/edit`) are real pages and must keep working.
+ */
+export const EXACT_ROUTE_REDIRECTS: ReadonlyArray<{ from: string; to: ROUTES }> = [
+  { from: ROUTES.InferencePipelines, to: ROUTES.Inference },
+];
+
+/**
  * Pages that grow with their content and scroll with the browser (forms). The rest of the app keeps a
  * fixed height with inner scroll, which the graph and split views need. A `:param` segment matches any id.
  */

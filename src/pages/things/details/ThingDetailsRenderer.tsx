@@ -8,10 +8,20 @@ import { getThingDetailsStyles } from './thingDetails.styles';
 import { ThingDetailsScene } from './ThingDetailsScene';
 import { TabElement } from '../../TabManager';
 import { TabKey } from "../../../app-constants";
+import { WoTThing } from 'types/wot.types';
 
-export const ThingsDetailsSideTab = ({ model, tabId, tabLabel }: SceneComponentProps<ThingDetailsScene> & {tabId: TabKey} & {tabLabel: string}) => {
+/**
+ * Tab to show: the requested one, or the overview when it does not apply to this Thing. The URL can ask
+ * for a tab whose condition fails (e.g. `?tab=kubernetes` on a connection without that `@type`), which
+ * would otherwise leave the content area empty and no menu entry highlighted.
+ */
+export const resolveEffectiveTab = (activeTab: TabKey, tabs: TabElement[], thing: WoTThing): TabKey => {
+  const requested = tabs.find((tabElement) => tabElement.tabId === activeTab);
+  return requested !== undefined && requested.condition(thing) ? activeTab : 'overview';
+};
+
+export const ThingsDetailsSideTab = ({ model, tabId, tabLabel, activeTab }: SceneComponentProps<ThingDetailsScene> & {tabId: TabKey} & {tabLabel: string} & {activeTab: TabKey}) => {
   const styles = useStyles2(getThingDetailsStyles);
-  const {activeTab} = model.useState();
   return (
     <button 
       className={`${styles.menuItem} ${activeTab === tabId ? styles.menuItemActive : ''}`}
@@ -24,12 +34,13 @@ export const ThingsDetailsSideTab = ({ model, tabId, tabLabel }: SceneComponentP
 
 export const ThingsDetailsSideMenu = ({ model, tabs }: SceneComponentProps<ThingDetailsScene> & {tabs: TabElement[]}) => {
   const styles = useStyles2(getThingDetailsStyles);
-  const {thing} = model.useState();
+  const {thing, activeTab} = model.useState();
+  const effectiveTab = thing !== null ? resolveEffectiveTab(activeTab, tabs, thing) : activeTab;
 
   return (
     <div className={styles.verticalMenu}>
-        {tabs.map((tabElement: TabElement) => (thing !== null && tabElement.condition(thing) && 
-        <ThingsDetailsSideTab key={tabElement.tabId.toString()} tabLabel={tabElement.label!} model ={model} tabId={tabElement.tabId}/>))}
+        {tabs.map((tabElement: TabElement) => (thing !== null && tabElement.condition(thing) &&
+        <ThingsDetailsSideTab key={tabElement.tabId.toString()} tabLabel={tabElement.label!} model ={model} tabId={tabElement.tabId} activeTab={effectiveTab}/>))}
     </div>)
 }
 
@@ -141,6 +152,7 @@ export const ThingDetailsSceneRenderer = ({
     }
   
     // --- MAIN VIEW WITH DATA ---
+    const effectiveTab = resolveEffectiveTab(activeTab, tabs, thing);
     return(
       <div className = {`${ styles.container } page-initial`} >
         <div className={styles.headerBar}>
@@ -169,7 +181,7 @@ export const ThingDetailsSceneRenderer = ({
         {/* Right Side: Content Area Routing */}
         <div className={styles.detailsContent}>
           {tabs.map((TabElement) => (
-            activeTab === TabElement.tabId && TabElement.component(thing, thingState, state, model)
+            effectiveTab === TabElement.tabId && TabElement.component(thing, thingState, state, model)
           ))}
         </div>
         </div>

@@ -11,7 +11,7 @@ import { overviewPage } from 'pages/overview/overviewPage';
 import { thingsListPage } from 'pages/things/list/thingsListPage';
 import { twinsListPage } from 'pages/twins/list/twinsListPage';
 import pluginJson from 'plugin.json';
-import { BROWSER_SCROLL_ROUTES, LEGACY_ROUTE_REDIRECTS, NAV_GROUPS, ROUTES } from 'app-constants';
+import { BROWSER_SCROLL_ROUTES, EXACT_ROUTE_REDIRECTS, LEGACY_ROUTE_REDIRECTS, NAV_GROUPS, ROUTES } from 'app-constants';
 import { prefixRoute } from 'utils/utils.routing';
 import { thingsDetailsPage } from 'pages/things/details/thingsDetailsPage';
 import { thingNewFormPage } from 'pages/things/form/thingNewFormPage';
@@ -155,7 +155,8 @@ const getPluginRoute = (pathname: string, basePath: string): string | undefined 
 
 /**
  * Where to send a path that the SceneApp cannot render, which would otherwise show a blank page: moved
- * sections go to their new place (keeping the rest of the path), section roots without a page of their
+ * sections go to their new place (keeping the rest of the path), exact paths without a page go to the page
+ * that contains them (e.g. the bare pipelines path), section roots without a page of their
  * own go to their first page, and the plugin root or unknown paths (e.g. an old bookmarked `/home`) go to
  * the Overview.
  */
@@ -165,6 +166,10 @@ const getRedirectRoute = (pluginRoute: string): string | undefined => {
   );
   if (legacyRedirect) {
     return legacyRedirect.to + pluginRoute.slice(legacyRedirect.from.length);
+  }
+  const exactRedirect = EXACT_ROUTE_REDIRECTS.find(({ from }) => pluginRoute === from);
+  if (exactRedirect) {
+    return exactRedirect.to;
   }
   const navGroup = NAV_GROUPS.find(({ route }) => route === pluginRoute);
   if (navGroup) {

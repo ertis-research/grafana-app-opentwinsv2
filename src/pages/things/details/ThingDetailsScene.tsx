@@ -2,7 +2,7 @@ import { StateWrapper, thingService } from 'services/thingService';
 import { describeApiError } from 'services/baseClient';
 import { applyGraphEdits, GraphEdit, withGraphEdit } from './tabs/overview/graphEdits';
 import { WoTThing } from 'types/wot.types';
-import { SceneComponentProps, SceneObjectBase, SceneObjectState } from '@grafana/scenes';
+import { SceneComponentProps, SceneObjectBase, SceneObjectState, SceneObjectUrlSyncConfig, SceneObjectUrlValues } from '@grafana/scenes';
 import { locationService } from '@grafana/runtime';
 import { ThingDetailsSceneRenderer, ThingDeleteAction } from './ThingDetailsRenderer';
 import { ROUTES, TabKey } from '../../../app-constants';
@@ -13,6 +13,9 @@ import { deleteThingOrPipeline } from 'pages/things/list/deleteThings';
 import { ThingTabsManager } from './ThingTabs';
 import React from 'react';
 
+
+/** Tab shown when the URL does not ask for another one. */
+const DEFAULT_TAB: TabKey = 'overview';
 
 export interface ThingDetailsSceneState extends SceneObjectState {
   thingId: string;
@@ -35,6 +38,8 @@ export class ThingDetailsScene<TState extends ThingDetailsSceneState = ThingDeta
   static Component = ({ model }: SceneComponentProps<ThingDetailsScene>) => 
     <ThingDetailsSceneRenderer model={model} tabs={this.tabs} headerActions={<ThingDeleteAction model={model} entityLabel="thing"/>}/>;
   protected _abortController: AbortController | null = null;
+  /** Keeps the active tab in the URL (`?tab=`) so reloads and shared links open the same tab. */
+  protected _urlSync = new SceneObjectUrlSyncConfig(this, { keys: ['tab'] });
 
   public constructor(thingId: string, childState: Partial<TState> = {}) {
     super({
@@ -42,7 +47,7 @@ export class ThingDetailsScene<TState extends ThingDetailsSceneState = ThingDeta
       thing: null,
       thingState: {},
       isLoading: true,
-      activeTab: 'overview',
+      activeTab: DEFAULT_TAB,
       graphEdits: [] as GraphEdit[],
       isSavingGraphEdits: false,
       ...childState,
@@ -164,5 +169,26 @@ export class ThingDetailsScene<TState extends ThingDetailsSceneState = ThingDeta
 
   public setActiveTab = (tab: TabKey): void => {
     this.setState({ activeTab: tab } as TState);
+  }
+
+  /** The default tab is left out of the URL so a plain details link stays clean. */
+  public getUrlState(): SceneObjectUrlValues {
+    const { activeTab } = this.state;
+    return { tab: activeTab === DEFAULT_TAB ? undefined : String(activeTab) };
+  }
+
+  /**
+   * Restores the tab from `?tab=`. It is validated against the tabs of the concrete class (Connections
+   * and Pipelines override the static `tabs`), so a stale or invented value falls back to the overview.
+   */
+  public updateFromUrl(values: SceneObjectUrlValues): void {
+    const requested = typeof values.tab === 'string' ? values.tab : undefined;
+    const knownTabs = (this.constructor as typeof ThingDetailsScene).tabs;
+    const tab: TabKey = requested !== undefined && knownTabs.some((tabElement) => String(tabElement.tabId) === requested)
+      ? requested
+      : DEFAULT_TAB;
+    if (tab !== this.state.activeTab) {
+      this.setState({ activeTab: tab } as TState);
+    }
   }
 }
