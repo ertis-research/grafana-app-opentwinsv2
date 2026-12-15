@@ -64,6 +64,7 @@ export class ListSplitScene extends SceneObjectBase<ListSplitSceneState> {
     readonly routeBasePath?: string;
 
     private loadAbortController: AbortController | null = null;
+    private listRequestVersion = 0;
 
     constructor(name: string, initialState: Partial<ListSplitSceneState> = {}, routeBasePath?: string) {
         super({
@@ -93,9 +94,12 @@ export class ListSplitScene extends SceneObjectBase<ListSplitSceneState> {
     }
 
     async fetch(reset = false) {
-        const { page, pageSize, searchQuery, list, loadingList, hasMore } = this.state;
-        if (loadingList || (!hasMore && !reset)) { return; }
+        const { page, pageSize, searchQuery, loadingList, hasMore } = this.state;
+        // A reset (import, new search) must never be dropped; only "load more" is skipped while busy or exhausted
+        if (!reset && (loadingList || !hasMore)) { return; }
 
+        // A newer request supersedes older ones, so a slow stale response cannot overwrite fresher state
+        const requestVersion = ++this.listRequestVersion;
         const currentPage = reset ? 1 : page;
         this.setState({ loadingList: true, error: null });
 
@@ -108,17 +112,19 @@ export class ListSplitScene extends SceneObjectBase<ListSplitSceneState> {
                 search: searchQuery
             });
 
+            if (requestVersion !== this.listRequestVersion) { return; }
             const newItems = data.items || [];
             // Prefer the backend's has-next: a full last page would otherwise trigger an extra request
             const isLastPage = data.hasNext !== undefined ? !data.hasNext : newItems.length < pageSize;
 
             this.setState({
-                list: reset ? newItems : [...list, ...newItems],
+                list: reset ? newItems : [...this.state.list, ...newItems],
                 page: currentPage +1,
                 hasMore: !isLastPage,
                 loadingList: false
             });
         }catch(err){
+            if (requestVersion !== this.listRequestVersion) { return; }
             this.setState({ loadingList: false, error: String(err) });
             appEvents.publish({
             type: AppEvents.alertError.name,

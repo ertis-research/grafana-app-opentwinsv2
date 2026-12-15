@@ -178,9 +178,9 @@ export const ListSplitRenderer = ( {
             ))}
 
             {state.loadingList && (
-              <div className={styles.loadingText}><Spinner inline={true} /> Loading more...</div>
+              <div className={styles.loadingText}><Spinner inline={true} /> {state.list.length === 0 ? 'Loading...' : 'Loading more...'}</div>
             )}
-            {!state.hasMore && state.list.length > 0 && (
+            {!state.loadingList && !state.hasMore && state.list.length > 0 && (
               <div className={styles.loadingText}>No more items.</div>
             )}
             {!state.loadingList && state.list.length === 0 && (
