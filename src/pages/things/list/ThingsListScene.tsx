@@ -46,7 +46,10 @@ export interface ThingListSceneState extends SceneObjectState {
   selectedThings: Set<string>;
   lastSelectedIndex: number | null;
   isDeleteModalOpen: boolean;
-  thingsToDelete: string[];
+  /** Things pending deletion; the title is resolved when the modal opens so the confirmation can name them. */
+  thingsToDelete: Array<{ id: string; title: string }>;
+  /** True while a confirmed deletion is running; blocks double submission. */
+  isDeleting: boolean;
 }
 
 export class ThingListScene extends SceneObjectBase<ThingListSceneState> {
@@ -73,6 +76,7 @@ export class ThingListScene extends SceneObjectBase<ThingListSceneState> {
       lastSelectedIndex: null,
       isDeleteModalOpen: false,
       thingsToDelete: [],
+      isDeleting: false,
     });
 
     this.addActivationHandler(() => {
@@ -276,34 +280,42 @@ export class ThingListScene extends SceneObjectBase<ThingListSceneState> {
   };
 
   // --- DELETION LOGIC ---
+  /** Pairs each id with its title (falling back to the id) so the confirmation can name what is deleted. */
+  private resolveDeletionTargets = (ids: string[]): Array<{ id: string; title: string }> =>
+    ids.map((id) => ({ id, title: this.state.things.find((thing) => thing.id === id)?.title || id }));
+
   public openSingleDeleteModal = (e: React.MouseEvent, id: string) => {
     e.stopPropagation(); // Prevents card click
     this.setState({
-      thingsToDelete: [id],
+      thingsToDelete: this.resolveDeletionTargets([id]),
       isDeleteModalOpen: true,
     });
   };
 
   public openBulkDeleteModal = () => {
     this.setState({
-      thingsToDelete: Array.from(this.state.selectedThings),
+      thingsToDelete: this.resolveDeletionTargets(Array.from(this.state.selectedThings)),
       isDeleteModalOpen: true,
     });
   };
 
   public closeDeleteModal = () => {
+    // The modal stays open while deleting so the outcome is not lost
+    if (this.state.isDeleting) { return; }
     this.setState({ isDeleteModalOpen: false });
   };
 
   public confirmDelete = async () => {
-    const { thingsToDelete, things, currentPage, activeSearch, showResourceThings } = this.state;
+    const { thingsToDelete, things, currentPage, activeSearch, showResourceThings, isDeleting } = this.state;
+    if (isDeleting) { return; }
+    this.setState({ isDeleting: true });
     const appEvents = getAppEvents();
 
     // Every deletion is attempted, so one failure does not leave the rest of the selection untouched
     const results = await Promise.allSettled(
-      thingsToDelete.map((id) => deleteThingOrPipeline(id, isPipelineToDelete(id, things)))
+      thingsToDelete.map(({ id }) => deleteThingOrPipeline(id, isPipelineToDelete(id, things)))
     );
-    const failedIds = thingsToDelete.filter((_, index) => results[index].status === 'rejected');
+    const failedIds = thingsToDelete.filter((_, index) => results[index].status === 'rejected').map(({ id }) => id);
     const deletedCount = thingsToDelete.length - failedIds.length;
 
     if (deletedCount > 0) {
@@ -327,6 +339,7 @@ export class ThingListScene extends SceneObjectBase<ThingListSceneState> {
       isSelectionMode: failedIds.length > 0 ? this.state.isSelectionMode : false,
       isDeleteModalOpen: false,
       thingsToDelete: [],
+      isDeleting: false,
     });
     this.fetchThings(currentPage, activeSearch, showResourceThings);
   };

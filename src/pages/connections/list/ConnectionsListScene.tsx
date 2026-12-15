@@ -52,26 +52,32 @@ export class ConnectionsListScene extends ThingListScene {
     public override openBulkDeleteModal= () => {};
 
     public override confirmDelete= async () => {
-        const { thingsToDelete, currentPage, activeSearch} = this.state;
+        const { thingsToDelete, currentPage, activeSearch, isDeleting } = this.state;
         const appEvents = getAppEvents();
 
-        if(thingsToDelete.length > 1){
+        if (isDeleting) { return; }
+        if(thingsToDelete.length !== 1){
             //TODO: mensaje de error?
             return;
         }
 
+        const connectionToDelete = thingsToDelete[0];
+        this.setState({ isDeleting: true });
+
         try{
-            await connectionService.deleteConnection(thingsToDelete[0])
+            await connectionService.deleteConnection(connectionToDelete.id)
 
             appEvents.publish({
                 type: AppEvents.alertSuccess.name,
-                payload: ['Success', `${thingsToDelete[0]} Connection deleted successfully.`],
+                payload: ['Success', `Connection "${connectionToDelete.title}" deleted successfully.`],
             });
 
             this.setState({
                 selectedThings: new Set(),
                 isSelectionMode: false,
                 isDeleteModalOpen: false,
+                thingsToDelete: [],
+                isDeleting: false,
             });
 
             this.fetchThings(currentPage, activeSearch);
@@ -79,8 +85,9 @@ export class ConnectionsListScene extends ThingListScene {
             console.error(error);
             appEvents.publish({
                 type: AppEvents.alertError.name,
-                payload: ['Delete Error', 'Failed to delete one or more Things.'],
+                payload: ['Delete Error', `Failed to delete connection "${connectionToDelete.title}".`],
             });
+            this.setState({ isDeleteModalOpen: false, thingsToDelete: [], isDeleting: false });
         }
     } ;
 

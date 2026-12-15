@@ -1,7 +1,7 @@
 import React, { useRef, useState } from "react";
 import { queryEntities, SPARQLScene, SPARQLSceneState } from "./SPARQLScene"
 import { SceneComponentProps } from '@grafana/scenes';
-import { Combobox, useStyles2, TextArea, Button, Modal, Icon} from "@grafana/ui";
+import { Combobox, useStyles2, TextArea, Button, ConfirmModal, Icon} from "@grafana/ui";
 import { getSPARQLStyles } from "./SPARQL.styles";
 import { ListSplitRenderer } from "pages/listsplitview/ListSplitRenderer";
 import { SPARQLBuilderRef, SPARQLQueryBuilder } from "./SPARQLQueryBuilder";
@@ -152,13 +152,16 @@ export const SPARQLRenderer = ({model}: SceneComponentProps<any>) => {
                                 style={{ maxHeight: '100%', minHeight: '100%', height: '100%' }}
                             />}
                             {/* CLEAR CONFIRMATION MODAL */}
-                            <Modal title="Clear confirmation" isOpen={isClearModalOpen} onDismiss={model.closeClearModal}>
-                                <p>Are you sure you want to clear the {useForm ? "form" : "string"} query{useForm ? "and its custom fields" : ""}? This action cannot be undone.</p>
-                                <Modal.ButtonRow>
-                                    <Button variant="secondary" fill="outline" onClick={model.closeClearModal}>Cancel</Button>
-                                    <Button variant="destructive" onClick={handleClear}>Clear {useForm ? "form" : "query"}</Button>
-                                </Modal.ButtonRow>
-                            </Modal>
+                            <ConfirmModal
+                                isOpen={isClearModalOpen}
+                                title={useForm ? "Clear form" : "Clear query"}
+                                body={useForm
+                                    ? "Clear the form query and its custom fields? This cannot be undone."
+                                    : "Clear the query text? This cannot be undone."}
+                                confirmText={useForm ? "Clear form" : "Clear query"}
+                                onConfirm={handleClear}
+                                onDismiss={model.closeClearModal}
+                            />
                         </div>
                         <div style={{ display: 'flex', gap: '15px', marginTop: '15px', flexShrink: 0 }}>
                             <Button 

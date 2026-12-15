@@ -1,5 +1,5 @@
 import React, { ReactNode, useEffect, useRef } from 'react';
-import { useStyles2, Button, Input, Modal, Icon, Checkbox } from '@grafana/ui';
+import { useStyles2, Button, Input, ConfirmModal, Icon, Checkbox } from '@grafana/ui';
 import { SceneComponentProps } from '@grafana/scenes';
 import { ThingListScene } from './ThingsListScene';
 import { getThingListStyles } from './thingsList.styles';
@@ -11,6 +11,18 @@ export interface ThingListRendererOptions {
   /** Extra buttons placed in the header, before the "Add" button. */
   extraHeaderActions?: () => ReactNode;
 }
+
+const MAX_LISTED_DELETIONS = 5;
+
+/** Builds the confirmation text naming what is about to be deleted (all of it for one, a short list for several). */
+const describeDeletion = (targets: Array<{ id: string; title: string }>, entity: string): string => {
+  if (targets.length === 1) {
+    return `Delete the ${entity} "${targets[0].title}"? This cannot be undone.`;
+  }
+  const listed = targets.slice(0, MAX_LISTED_DELETIONS).map(({ title }) => `"${title}"`).join(', ');
+  const remaining = targets.length - MAX_LISTED_DELETIONS;
+  return `Delete ${listed}${remaining > 0 ? ` and ${remaining} more` : ''}? This cannot be undone.`;
+};
 
 export const ThingListSceneRenderer = (entityName = "Thing", selectionAllowed = false, options: ThingListRendererOptions = {}) => {
 const { showResourceThingsFilter = true, extraHeaderActions } = options;
@@ -29,7 +41,9 @@ const ThingListRenderer = ({ model }: SceneComponentProps<ThingListScene>) => {
     selectedThings,
     isDeleteModalOpen,
     thingsToDelete,
+    isDeleting,
   } = model.useState();
+  const entity = entityName.toLowerCase();
 
   const isAllSelected = things.length > 0 && selectedThings.size === things.length;
 
@@ -186,24 +200,15 @@ const ThingListRenderer = ({ model }: SceneComponentProps<ThingListScene>) => {
       )}
 
       {/* DELETE CONFIRMATION MODAL */}
-      <Modal
-        title="Delete confirmation"
+      <ConfirmModal
         isOpen={isDeleteModalOpen}
+        title={thingsToDelete.length === 1 ? `Delete ${entity}` : `Delete ${thingsToDelete.length} ${entity}s`}
+        body={describeDeletion(thingsToDelete, entity)}
+        confirmText="Delete"
+        disabled={isDeleting}
+        onConfirm={model.confirmDelete}
         onDismiss={model.closeDeleteModal}
-      >
-        <p>
-          Are you sure you want to delete <strong>{thingsToDelete.length}</strong> selected {entityName.toLowerCase()}{(thingsToDelete.length === 1 ? "" : "s")}?
-          This action cannot be undone.
-        </p>
-        <Modal.ButtonRow>
-          <Button variant="secondary" fill="outline" onClick={model.closeDeleteModal}>
-            Cancel
-          </Button>
-          <Button variant="destructive" onClick={model.confirmDelete}>
-            Confirm Delete
-          </Button>
-        </Modal.ButtonRow>
-      </Modal>
+      />
     </div>
   );};
 return ThingListRenderer;

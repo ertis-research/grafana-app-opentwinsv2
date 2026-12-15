@@ -1,6 +1,6 @@
 import { SceneComponentProps } from "@grafana/scenes";
 import { ListItem, ListSplitScene } from "./ListSplitScene";
-import { Button, Icon, IconButton, IconName, Input, Spinner, useStyles2 } from "@grafana/ui";
+import { Button, ConfirmModal, Icon, IconButton, IconName, Input, Spinner, useStyles2 } from "@grafana/ui";
 import React, { useEffect, useRef, useState } from "react";
 import { getStyles } from "./listSplit.styles";
 import { EmptyStateIcon } from "components/EmptyState/EmptyStateIcon";
@@ -43,7 +43,8 @@ export const ListSplitRenderer = ( {
     const [showJsonLd, setShowJsonLd] = useState(false);
     const [jsonLdCopied, setJsonLdCopied] = useState(false);
     const [isScrollable, setIsScrollable] = useState(false);
-    
+    const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+
     const scrollRef = useRef<HTMLDivElement>(null);
 
     // The URL is the source of truth for the selected item (direct links, back/forward navigation)
@@ -114,11 +115,7 @@ export const ListSplitRenderer = ( {
             <Button
               variant="destructive"
               icon={state.deleting ? "spinner" : "trash-alt"}
-              onClick={() => {
-                if (window.confirm(`Are you sure you want to delete this ${entityName}?`)) {
-                  model.delete();
-                }
-              }}
+              onClick={() => setIsDeleteModalOpen(true)}
               disabled={!state.selected || state.deleting}
             >
               {state.deleting ? 'Deleting...' : `Delete ${entityName}`}
@@ -128,6 +125,17 @@ export const ListSplitRenderer = ( {
 
     return (
     <div className={styles.wrapper}>
+      <ConfirmModal
+        isOpen={isDeleteModalOpen}
+        title={`Delete ${entityName}`}
+        body={`Delete the ${entityName} "${state.selected}"? This cannot be undone.`}
+        confirmText="Delete"
+        onConfirm={() => {
+          setIsDeleteModalOpen(false);
+          model.delete();
+        }}
+        onDismiss={() => setIsDeleteModalOpen(false)}
+      />
 
       {/* ========================================= */}
       {/* COLUMN 1: SIDEBAR (UPLOAD & SEARCH)       */}
