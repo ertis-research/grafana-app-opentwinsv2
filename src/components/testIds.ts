@@ -1,8 +1,10 @@
 export const testIds = {
   appConfig: {
     container: 'data-testid ac-container',
-    apiKey: 'data-testid ac-api-key',
     apiUrl: 'data-testid ac-api-url',
+    mlApiUrl: 'data-testid ac-ml-api-url',
+    inferencePipelinesApiUrl: 'data-testid ac-inference-pipelines-api-url',
+    bentloyApiUrl: 'data-testid ac-bentloy-api-url',
     submit: 'data-testid ac-submit-form',
   },
   pageOne: {
