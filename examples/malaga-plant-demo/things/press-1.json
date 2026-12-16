@@ -1,0 +1,79 @@
+{
+  "@context": "https://www.w3.org/2022/wot/td/v1.1",
+  "id": "urn:demo:workshop:press-1",
+  "title": "Press 1",
+  "description": "Hydraulic press in the demo workshop",
+  "properties": {
+    "rpm": {
+      "observable": true,
+      "type": "number",
+      "default": 1500,
+      "forms": []
+    },
+    "pressure": {
+      "observable": true,
+      "type": "number",
+      "default": 101.3,
+      "forms": []
+    },
+    "vibration": {
+      "observable": true,
+      "type": "number",
+      "default": 0.3,
+      "forms": []
+    },
+    "temperature": {
+      "observable": true,
+      "type": "number",
+      "unit": "°C",
+      "default": 70,
+      "forms": []
+    }
+  },
+  "otv2:rules": {
+    "copyTelemetryToState": {
+      "otv2:if": {
+        "==": [
+          {
+            "var": "eventName"
+          },
+          "mqtt:telemetry"
+        ]
+      },
+      "otv2:then": {
+        "otv2:updateState": {
+          "rpm": {
+            "value": {
+              "var": "payload.rpm"
+            }
+          },
+          "pressure": {
+            "value": {
+              "var": "payload.pressure"
+            }
+          },
+          "vibration": {
+            "value": {
+              "var": "payload.vibration"
+            }
+          },
+          "temperature": {
+            "value": {
+              "var": "payload.temperature"
+            }
+          }
+        }
+      }
+    }
+  },
+  "otv2:subscribedEvents": [
+    {
+      "otv2:event": "mqtt:telemetry",
+      "otv2:type": "application/json",
+      "otv2:source": [
+        "urn:connections:mqtt:demo-workshop"
+      ],
+      "otv2:autoEmitState": false
+    }
+  ]
+}

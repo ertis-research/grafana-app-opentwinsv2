@@ -1,0 +1,117 @@
+{
+  "@context": "https://www.w3.org/2022/wot/td/v1.1",
+  "@type": "InferencePipeline",
+  "id": "urn:inference-pipelines:press-failure",
+  "title": "Press failure",
+  "description": "Runs the model press-failure on schedule * * * * *.",
+  "properties": {
+    "status": {
+      "observable": false,
+      "type": "string",
+      "readOnly": true,
+      "const": "active",
+      "forms": []
+    },
+    "ml_model": {
+      "observable": false,
+      "type": "string",
+      "readOnly": true,
+      "const": "press-failure",
+      "forms": []
+    },
+    "source_things": {
+      "observable": false,
+      "type": "object",
+      "readOnly": true,
+      "const": {
+        "urn:demo:workshop:press-1": [
+          {
+            "property": "rpm",
+            "mapping_key": "rpm"
+          },
+          {
+            "property": "temperature",
+            "mapping_key": "temperature"
+          },
+          {
+            "property": "vibration",
+            "mapping_key": "vibration"
+          },
+          {
+            "property": "pressure",
+            "mapping_key": "pressure"
+          }
+        ]
+      },
+      "forms": []
+    },
+    "static_inputs": {
+      "observable": false,
+      "type": "object",
+      "readOnly": true,
+      "const": {
+        "machine_type": "A"
+      },
+      "forms": []
+    },
+    "target_events": {
+      "observable": false,
+      "type": "array",
+      "readOnly": true,
+      "const": [
+        {
+          "topic": "opentwinsv2.events",
+          "event_type": "FAILURE_PREDICTION"
+        }
+      ],
+      "forms": []
+    },
+    "cron_expression": {
+      "observable": false,
+      "type": "string",
+      "readOnly": true,
+      "const": "* * * * *",
+      "forms": []
+    }
+  },
+  "actions": {
+    "pause": {
+      "safe": false,
+      "idempotent": false,
+      "synchronous": false,
+      "title": "Pause",
+      "description": "Stop scheduled runs, through the pipelines API.",
+      "forms": []
+    },
+    "resume": {
+      "safe": false,
+      "idempotent": false,
+      "synchronous": false,
+      "title": "Resume",
+      "description": "Restart scheduled runs, through the pipelines API.",
+      "forms": []
+    },
+    "trigger": {
+      "safe": false,
+      "idempotent": false,
+      "synchronous": false,
+      "title": "Trigger",
+      "description": "Run the pipeline once now, through the pipelines API.",
+      "forms": []
+    }
+  },
+  "events": {
+    "FAILURE_PREDICTION": {
+      "title": "FAILURE_PREDICTION",
+      "description": "Prediction published on Kafka topic opentwinsv2.events.",
+      "forms": []
+    }
+  },
+  "security": null,
+  "links": [
+    {
+      "rel": "readsFrom",
+      "href": "urn:demo:workshop:press-1"
+    }
+  ]
+}

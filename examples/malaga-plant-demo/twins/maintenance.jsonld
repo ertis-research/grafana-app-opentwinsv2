@@ -1,0 +1,180 @@
+{
+  "@graph": [
+    {
+      "@id": "urn:demo:workshop:press-1"
+    },
+    {
+      "@id": "urn:demo:workshop:press-2"
+    },
+    {
+      "@id": "urn:demo:workshop:robot-1"
+    },
+    {
+      "@id": "urn:demo:workshop:andon-1",
+      "notifies": [
+        {
+          "@id": "urn:demo:maintenance:team"
+        }
+      ]
+    },
+    {
+      "@id": "urn:inference-pipelines:press-failure",
+      "readsFrom": [
+        {
+          "@id": "urn:demo:workshop:press-1"
+        }
+      ],
+      "triggers": [
+        {
+          "@id": "urn:demo:workshop:andon-1"
+        }
+      ]
+    },
+    {
+      "@id": "urn:demo:maintenance:programme",
+      "title": "Predictive maintenance programme",
+      "owner": "Maintenance department",
+      "budgetEur": 45000,
+      "otv2:hasChild": [
+        {
+          "@id": "urn:demo:maintenance:plan-press-1"
+        },
+        {
+          "@id": "urn:demo:maintenance:plan-press-2"
+        },
+        {
+          "@id": "urn:demo:maintenance:plan-robot-1"
+        }
+      ],
+      "runBy": [
+        {
+          "@id": "urn:demo:maintenance:team"
+        }
+      ]
+    },
+    {
+      "@id": "urn:demo:maintenance:plan-press-1",
+      "title": "Maintenance plan Press 1",
+      "intervalHours": 500,
+      "lastServiceDate": "2026-11-20",
+      "strategy": "predictive",
+      "covers": [
+        {
+          "@id": "urn:demo:workshop:press-1"
+        }
+      ],
+      "usesPrediction": [
+        {
+          "@id": "urn:inference-pipelines:press-failure"
+        }
+      ]
+    },
+    {
+      "@id": "urn:demo:maintenance:plan-press-2",
+      "title": "Maintenance plan Press 2",
+      "intervalHours": 500,
+      "lastServiceDate": "2026-12-01",
+      "strategy": "preventive",
+      "covers": [
+        {
+          "@id": "urn:demo:workshop:press-2"
+        }
+      ]
+    },
+    {
+      "@id": "urn:demo:maintenance:plan-robot-1",
+      "title": "Maintenance plan Robot arm 1",
+      "intervalHours": 2000,
+      "strategy": "preventive",
+      "covers": [
+        {
+          "@id": "urn:demo:workshop:robot-1"
+        }
+      ]
+    },
+    {
+      "@id": "urn:demo:maintenance:team",
+      "title": "Maintenance team",
+      "members": 6,
+      "onCallPhone": "+34 600 000 000",
+      "otv2:hasPart": [
+        {
+          "@id": "urn:demo:maintenance:technician-ana"
+        },
+        {
+          "@id": "urn:demo:maintenance:technician-luis"
+        }
+      ]
+    },
+    {
+      "@id": "urn:demo:maintenance:technician-ana",
+      "title": "Technician Ana",
+      "speciality": "Hydraulics",
+      "shift": "Morning",
+      "assignedTo": [
+        {
+          "@id": "urn:demo:maintenance:wo-1042"
+        }
+      ]
+    },
+    {
+      "@id": "urn:demo:maintenance:technician-luis",
+      "title": "Technician Luis",
+      "speciality": "Robotics",
+      "shift": "Afternoon",
+      "assignedTo": [
+        {
+          "@id": "urn:demo:maintenance:wo-1043"
+        }
+      ]
+    },
+    {
+      "@id": "urn:demo:maintenance:wo-1042",
+      "title": "Work order WO-1042",
+      "task": "Replace hydraulic seals",
+      "status": "open",
+      "priority": "high",
+      "targets": [
+        {
+          "@id": "urn:demo:workshop:press-1"
+        }
+      ],
+      "requires": [
+        {
+          "@id": "urn:demo:maintenance:spare-seal-kit"
+        }
+      ]
+    },
+    {
+      "@id": "urn:demo:maintenance:wo-1043",
+      "title": "Work order WO-1043",
+      "task": "Recalibrate gripper",
+      "status": "scheduled",
+      "priority": "medium",
+      "targets": [
+        {
+          "@id": "urn:demo:workshop:robot-1"
+        }
+      ],
+      "requires": [
+        {
+          "@id": "urn:demo:maintenance:spare-gripper"
+        }
+      ]
+    },
+    {
+      "@id": "urn:demo:maintenance:spare-seal-kit",
+      "title": "Hydraulic seal kit",
+      "stock": 4,
+      "minStock": 2,
+      "unitPriceEur": 180
+    },
+    {
+      "@id": "urn:demo:maintenance:spare-gripper",
+      "title": "Gripper fingers set",
+      "stock": 1,
+      "minStock": 2,
+      "unitPriceEur": 320
+    }
+  ]
+}

@@ -1,0 +1,95 @@
+{
+  "@graph": [
+    {
+      "@id": "urn:demo:workshop:press-1",
+      "poweredBy": [
+        {
+          "@id": "urn:demo:energy:panel-ep1"
+        }
+      ]
+    },
+    {
+      "@id": "urn:demo:workshop:press-2",
+      "poweredBy": [
+        {
+          "@id": "urn:demo:energy:panel-ep1"
+        }
+      ]
+    },
+    {
+      "@id": "urn:demo:workshop:robot-1",
+      "poweredBy": [
+        {
+          "@id": "urn:demo:energy:panel-ep1"
+        }
+      ]
+    },
+    {
+      "@id": "urn:demo:workshop:conveyor-1",
+      "poweredBy": [
+        {
+          "@id": "urn:demo:energy:panel-ep1"
+        }
+      ]
+    },
+    {
+      "@id": "urn:demo:energy:contract",
+      "title": "Electricity contract 2026",
+      "supplier": "Green Power Iberia",
+      "contractedPowerKw": 450,
+      "otv2:hasChild": [
+        {
+          "@id": "urn:demo:energy:tariff-peak"
+        },
+        {
+          "@id": "urn:demo:energy:tariff-off-peak"
+        }
+      ],
+      "supplies": [
+        {
+          "@id": "urn:demo:energy:panel-ep1"
+        }
+      ],
+      "trackedBy": [
+        {
+          "@id": "urn:demo:energy:target-2026"
+        }
+      ]
+    },
+    {
+      "@id": "urn:demo:energy:tariff-peak",
+      "title": "Peak tariff",
+      "priceEurPerKwh": 0.21,
+      "hours": "10:00-14:00, 18:00-22:00"
+    },
+    {
+      "@id": "urn:demo:energy:tariff-off-peak",
+      "title": "Off-peak tariff",
+      "priceEurPerKwh": 0.09,
+      "hours": "00:00-08:00"
+    },
+    {
+      "@id": "urn:demo:energy:panel-ep1",
+      "title": "Electrical panel EP-1",
+      "ratedCurrentA": 630,
+      "location": "Stamping hall",
+      "otv2:hasChild": [
+        {
+          "@id": "urn:demo:energy:meter-m1"
+        }
+      ]
+    },
+    {
+      "@id": "urn:demo:energy:meter-m1",
+      "title": "Energy meter M-1",
+      "model": "Schneider PM5560",
+      "lastReadingKwh": 125430
+    },
+    {
+      "@id": "urn:demo:energy:target-2026",
+      "title": "Energy saving target 2026",
+      "reductionPercent": 8,
+      "baselineYear": 2025
+    }
+  ]
+}

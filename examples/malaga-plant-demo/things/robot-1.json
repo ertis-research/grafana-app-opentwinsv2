@@ -1,0 +1,27 @@
+{
+  "@context": "https://www.w3.org/2022/wot/td/v1.1",
+  "id": "urn:demo:workshop:robot-1",
+  "title": "Robot arm 1",
+  "description": "Six-axis robot that loads and unloads Press 1 (not connected to a data source yet).",
+  "properties": {
+    "status": {
+      "type": "string",
+      "default": "idle",
+      "observable": true,
+      "forms": []
+    },
+    "cycleTime": {
+      "type": "number",
+      "default": 12.5,
+      "observable": true,
+      "forms": [],
+      "unit": "s"
+    },
+    "cyclesToday": {
+      "type": "integer",
+      "default": 0,
+      "observable": true,
+      "forms": []
+    }
+  }
+}

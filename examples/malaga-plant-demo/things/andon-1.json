@@ -1,0 +1,68 @@
+{
+  "@context": "https://www.w3.org/2022/wot/td/v1.1",
+  "id": "urn:demo:workshop:andon-1",
+  "title": "Line 1 andon light",
+  "description": "Stack light on line 1. It turns red when the failure model predicts that Press 1 is going to fail.",
+  "properties": {
+    "alarm": {
+      "observable": true,
+      "type": "boolean",
+      "default": false,
+      "title": "Alarm",
+      "forms": []
+    },
+    "color": {
+      "observable": true,
+      "type": "string",
+      "default": "green",
+      "title": "Light colour",
+      "forms": []
+    }
+  },
+  "links": [
+    {
+      "href": "urn:inference-pipelines:press-failure",
+      "rel": "triggeredBy"
+    }
+  ],
+  "security": null,
+  "otv2:rules": {
+    "switchOnFailurePrediction": {
+      "otv2:if": {
+        "==": [
+          {
+            "var": "eventName"
+          },
+          "FAILURE_PREDICTION"
+        ]
+      },
+      "otv2:then": {
+        "otv2:updateState": {
+          "alarm": {
+            "value": {
+              "var": "payload.outputs.failure"
+            }
+          },
+          "color": {
+            "value": {
+              "if": [
+                {
+                  "var": "payload.outputs.failure"
+                },
+                "red",
+                "green"
+              ]
+            }
+          }
+        }
+      }
+    }
+  },
+  "otv2:subscribedEvents": [
+    {
+      "otv2:event": "FAILURE_PREDICTION",
+      "otv2:type": "application/json",
+      "otv2:autoEmitState": false
+    }
+  ]
+}

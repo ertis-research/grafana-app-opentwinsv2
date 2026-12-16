@@ -1,0 +1,76 @@
+{
+  "@graph": [
+    {
+      "@id": "urn:demo:workshop:press-1"
+    },
+    {
+      "@id": "urn:demo:quality:control-plan",
+      "title": "Control plan CP-B200",
+      "product": "Bracket B-200",
+      "revision": "C",
+      "approvedBy": "Quality manager",
+      "otv2:hasChild": [
+        {
+          "@id": "urn:demo:quality:check-dimensions"
+        },
+        {
+          "@id": "urn:demo:quality:check-burrs"
+        },
+        {
+          "@id": "urn:demo:quality:check-hardness"
+        }
+      ],
+      "appliesTo": [
+        {
+          "@id": "urn:demo:workshop:press-1"
+        }
+      ]
+    },
+    {
+      "@id": "urn:demo:quality:check-dimensions",
+      "title": "Dimensional check",
+      "frequency": "every 50 parts",
+      "toleranceMm": 0.1,
+      "uses": [
+        {
+          "@id": "urn:demo:quality:gauge-g12"
+        }
+      ]
+    },
+    {
+      "@id": "urn:demo:quality:check-burrs",
+      "title": "Visual burr inspection",
+      "frequency": "every part",
+      "method": "visual"
+    },
+    {
+      "@id": "urn:demo:quality:check-hardness",
+      "title": "Hardness test",
+      "frequency": "every batch",
+      "minHrc": 28
+    },
+    {
+      "@id": "urn:demo:quality:gauge-g12",
+      "title": "Calliper gauge G-12",
+      "calibratedOn": "2026-10-02",
+      "nextCalibration": "2027-04-02"
+    },
+    {
+      "@id": "urn:demo:quality:batch-2026-1213",
+      "title": "Batch 2026-12-13",
+      "parts": 4800,
+      "rejected": 96,
+      "status": "released",
+      "producedBy": [
+        {
+          "@id": "urn:demo:workshop:press-1"
+        }
+      ],
+      "inspectedWith": [
+        {
+          "@id": "urn:demo:quality:control-plan"
+        }
+      ]
+    }
+  ]
+}

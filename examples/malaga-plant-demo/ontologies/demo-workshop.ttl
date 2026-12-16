@@ -1,0 +1,25 @@
+@prefix rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+@prefix ws:   <http://example.org/ontology/workshop#> .
+
+ws: a owl:Ontology ;
+    rdfs:label "Demo workshop ontology" ;
+    rdfs:comment "Small demo ontology: a workshop with production lines, machines and sensors." .
+
+ws:Workshop a owl:Class ; rdfs:label "Workshop" .
+ws:ProductionLine a owl:Class ; rdfs:label "Production line" .
+ws:Machine a owl:Class ; rdfs:label "Machine" .
+ws:Press a owl:Class ; rdfs:subClassOf ws:Machine ; rdfs:label "Press" .
+ws:Sensor a owl:Class ; rdfs:label "Sensor" .
+
+ws:hasLine a owl:ObjectProperty ;
+    rdfs:label "has line" ; rdfs:domain ws:Workshop ; rdfs:range ws:ProductionLine .
+ws:hasMachine a owl:ObjectProperty ;
+    rdfs:label "has machine" ; rdfs:domain ws:ProductionLine ; rdfs:range ws:Machine .
+ws:monitoredBy a owl:ObjectProperty ;
+    rdfs:label "monitored by" ; rdfs:domain ws:Machine ; rdfs:range ws:Sensor .
+
+ws:serialNumber a owl:DatatypeProperty ;
+    rdfs:label "serial number" ; rdfs:domain ws:Machine ; rdfs:range xsd:string .

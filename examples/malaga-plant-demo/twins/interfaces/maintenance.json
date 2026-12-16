@@ -1,0 +1,9 @@
+{
+  "@context": "https://www.w3.org/2019/wot/td/v1",
+  "id": "urn:demo:maintenance:twin",
+  "title": "Maintenance twin",
+  "description": "Interface Thing of the twin urn:demo:maintenance:twin",
+  "properties": {},
+  "actions": {},
+  "events": {}
+}

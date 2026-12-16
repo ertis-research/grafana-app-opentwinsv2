@@ -1,0 +1,92 @@
+{
+  "@graph": [
+    {
+      "@id": "urn:demo:workshop:press-1"
+    },
+    {
+      "@id": "urn:demo:workshop:robot-1"
+    },
+    {
+      "@id": "urn:demo:safety:zone-a",
+      "title": "Safety zone A",
+      "riskLevel": "high",
+      "ppe": "Helmet, gloves, hearing protection",
+      "otv2:hasPart": [
+        {
+          "@id": "urn:demo:workshop:press-1"
+        },
+        {
+          "@id": "urn:demo:workshop:robot-1"
+        }
+      ],
+      "governedBy": [
+        {
+          "@id": "urn:demo:safety:emergency-procedure"
+        }
+      ],
+      "otv2:hasChild": [
+        {
+          "@id": "urn:demo:safety:emergency-stop-1"
+        }
+      ]
+    },
+    {
+      "@id": "urn:demo:safety:risk-assessment",
+      "title": "Risk assessment RA-07",
+      "reviewedOn": "2026-09-15",
+      "reviewer": "Health and safety officer",
+      "otv2:hasChild": [
+        {
+          "@id": "urn:demo:safety:hazard-crushing"
+        },
+        {
+          "@id": "urn:demo:safety:hazard-noise"
+        }
+      ],
+      "evaluates": [
+        {
+          "@id": "urn:demo:safety:zone-a"
+        }
+      ]
+    },
+    {
+      "@id": "urn:demo:safety:hazard-crushing",
+      "title": "Crushing hazard",
+      "severity": "critical",
+      "causedBy": [
+        {
+          "@id": "urn:demo:workshop:press-1"
+        },
+        {
+          "@id": "urn:demo:workshop:robot-1"
+        }
+      ]
+    },
+    {
+      "@id": "urn:demo:safety:hazard-noise",
+      "title": "Noise exposure",
+      "severity": "medium",
+      "levelDb": 88
+    },
+    {
+      "@id": "urn:demo:safety:emergency-procedure",
+      "title": "Emergency stop procedure",
+      "version": "3.1",
+      "drillEveryMonths": 6
+    },
+    {
+      "@id": "urn:demo:safety:emergency-stop-1",
+      "title": "Emergency stop button ES-1",
+      "buttonType": "mushroom button",
+      "lastTestDate": "2026-11-30",
+      "stops": [
+        {
+          "@id": "urn:demo:workshop:press-1"
+        },
+        {
+          "@id": "urn:demo:workshop:robot-1"
+        }
+      ]
+    }
+  ]
+}

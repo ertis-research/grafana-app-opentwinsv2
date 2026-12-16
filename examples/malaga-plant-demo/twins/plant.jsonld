@@ -1,0 +1,404 @@
+{
+  "@graph": [
+    {
+      "@id": "urn:demo:workshop:press-1"
+    },
+    {
+      "@id": "urn:demo:workshop:press-2"
+    },
+    {
+      "@id": "urn:demo:workshop:robot-1",
+      "loads": [
+        {
+          "@id": "urn:demo:workshop:press-1"
+        }
+      ]
+    },
+    {
+      "@id": "urn:demo:workshop:conveyor-1",
+      "feeds": [
+        {
+          "@id": "urn:demo:plant:line-final-assembly"
+        }
+      ]
+    },
+    {
+      "@id": "urn:demo:workshop:andon-1",
+      "alerts": [
+        {
+          "@id": "urn:demo:plant:team-maintenance"
+        }
+      ]
+    },
+    {
+      "@id": "urn:inference-pipelines:press-failure",
+      "readsFrom": [
+        {
+          "@id": "urn:demo:workshop:press-1"
+        }
+      ],
+      "triggers": [
+        {
+          "@id": "urn:demo:workshop:andon-1"
+        }
+      ]
+    },
+    {
+      "@id": "urn:demo:plant:class-site",
+      "title": "Site"
+    },
+    {
+      "@id": "urn:demo:plant:class-building",
+      "title": "Building"
+    },
+    {
+      "@id": "urn:demo:plant:class-area",
+      "title": "Area"
+    },
+    {
+      "@id": "urn:demo:plant:class-line",
+      "title": "Production line"
+    },
+    {
+      "@id": "urn:demo:plant:class-cell",
+      "title": "Work cell"
+    },
+    {
+      "@id": "urn:demo:plant:class-team",
+      "title": "Team"
+    },
+    {
+      "@id": "urn:demo:plant:class-shift",
+      "title": "Shift"
+    },
+    {
+      "@id": "urn:demo:plant:class-product",
+      "title": "Product"
+    },
+    {
+      "@id": "urn:demo:plant:class-kpi",
+      "title": "KPI"
+    },
+    {
+      "@id": "urn:demo:plant:class-work-order",
+      "title": "Work order"
+    },
+    {
+      "@id": "urn:demo:plant:company",
+      "title": "ACME Metal Parts S.L.",
+      "sector": "Automotive components",
+      "employees": 320,
+      "otv2:hasChild": [
+        {
+          "@id": "urn:demo:plant:site-malaga"
+        }
+      ]
+    },
+    {
+      "@id": "urn:demo:plant:site-malaga",
+      "title": "Malaga plant",
+      "@type": "urn:demo:plant:class-site",
+      "city": "Malaga",
+      "country": "Spain",
+      "areaM2": 18000,
+      "openedYear": 2009,
+      "otv2:hasChild": [
+        {
+          "@id": "urn:demo:plant:building-a"
+        },
+        {
+          "@id": "urn:demo:plant:building-b"
+        },
+        {
+          "@id": "urn:demo:plant:warehouse"
+        }
+      ],
+      "otv2:hasPart": [
+        {
+          "@id": "urn:demo:plant:shift-morning"
+        },
+        {
+          "@id": "urn:demo:plant:shift-afternoon"
+        },
+        {
+          "@id": "urn:demo:plant:shift-night"
+        },
+        {
+          "@id": "urn:demo:plant:team-production"
+        },
+        {
+          "@id": "urn:demo:plant:team-maintenance"
+        },
+        {
+          "@id": "urn:demo:plant:team-quality"
+        }
+      ]
+    },
+    {
+      "@id": "urn:demo:plant:building-a",
+      "title": "Building A",
+      "@type": "urn:demo:plant:class-building",
+      "floors": 1,
+      "use": "Production",
+      "otv2:hasChild": [
+        {
+          "@id": "urn:demo:plant:stamping-hall"
+        }
+      ]
+    },
+    {
+      "@id": "urn:demo:plant:building-b",
+      "title": "Building B",
+      "@type": "urn:demo:plant:class-building",
+      "floors": 2,
+      "use": "Assembly and offices",
+      "otv2:hasChild": [
+        {
+          "@id": "urn:demo:plant:assembly-hall"
+        },
+        {
+          "@id": "urn:demo:plant:quality-lab"
+        }
+      ]
+    },
+    {
+      "@id": "urn:demo:plant:warehouse",
+      "title": "Warehouse",
+      "@type": "urn:demo:plant:class-building",
+      "capacityPallets": 1200
+    },
+    {
+      "@id": "urn:demo:plant:stamping-hall",
+      "title": "Stamping hall",
+      "@type": "urn:demo:plant:class-area",
+      "temperatureLimit": 35,
+      "hazardous": true,
+      "otv2:hasChild": [
+        {
+          "@id": "urn:demo:plant:line-1"
+        },
+        {
+          "@id": "urn:demo:plant:line-2"
+        }
+      ]
+    },
+    {
+      "@id": "urn:demo:plant:assembly-hall",
+      "title": "Assembly hall",
+      "@type": "urn:demo:plant:class-area",
+      "hazardous": false,
+      "otv2:hasChild": [
+        {
+          "@id": "urn:demo:plant:line-final-assembly"
+        }
+      ]
+    },
+    {
+      "@id": "urn:demo:plant:quality-lab",
+      "title": "Quality lab",
+      "@type": "urn:demo:plant:class-area",
+      "certified": "ISO 9001"
+    },
+    {
+      "@id": "urn:demo:plant:line-1",
+      "title": "Line 1",
+      "@type": "urn:demo:plant:class-line",
+      "nominalRatePerHour": 240,
+      "status": "running",
+      "otv2:hasChild": [
+        {
+          "@id": "urn:demo:plant:press-cell-1"
+        },
+        {
+          "@id": "urn:demo:workshop:conveyor-1"
+        },
+        {
+          "@id": "urn:demo:workshop:andon-1"
+        }
+      ],
+      "produces": [
+        {
+          "@id": "urn:demo:plant:product-bracket"
+        }
+      ],
+      "measuredBy": [
+        {
+          "@id": "urn:demo:plant:kpi-oee-line-1"
+        },
+        {
+          "@id": "urn:demo:plant:kpi-scrap-line-1"
+        }
+      ]
+    },
+    {
+      "@id": "urn:demo:plant:line-2",
+      "title": "Line 2",
+      "@type": "urn:demo:plant:class-line",
+      "nominalRatePerHour": 180,
+      "status": "maintenance",
+      "otv2:hasChild": [
+        {
+          "@id": "urn:demo:plant:press-cell-2"
+        }
+      ],
+      "produces": [
+        {
+          "@id": "urn:demo:plant:product-panel"
+        }
+      ]
+    },
+    {
+      "@id": "urn:demo:plant:line-final-assembly",
+      "title": "Final assembly line",
+      "@type": "urn:demo:plant:class-line",
+      "nominalRatePerHour": 90
+    },
+    {
+      "@id": "urn:demo:plant:press-cell-1",
+      "title": "Press cell 1",
+      "@type": "urn:demo:plant:class-cell",
+      "operatorsRequired": 1,
+      "otv2:hasChild": [
+        {
+          "@id": "urn:demo:workshop:press-1"
+        },
+        {
+          "@id": "urn:demo:workshop:robot-1"
+        }
+      ]
+    },
+    {
+      "@id": "urn:demo:plant:press-cell-2",
+      "title": "Press cell 2",
+      "@type": "urn:demo:plant:class-cell",
+      "operatorsRequired": 1,
+      "otv2:hasChild": [
+        {
+          "@id": "urn:demo:workshop:press-2"
+        }
+      ]
+    },
+    {
+      "@id": "urn:demo:plant:shift-morning",
+      "title": "Morning shift",
+      "@type": "urn:demo:plant:class-shift",
+      "start": "06:00",
+      "end": "14:00"
+    },
+    {
+      "@id": "urn:demo:plant:shift-afternoon",
+      "title": "Afternoon shift",
+      "@type": "urn:demo:plant:class-shift",
+      "start": "14:00",
+      "end": "22:00"
+    },
+    {
+      "@id": "urn:demo:plant:shift-night",
+      "title": "Night shift",
+      "@type": "urn:demo:plant:class-shift",
+      "start": "22:00",
+      "end": "06:00"
+    },
+    {
+      "@id": "urn:demo:plant:team-production",
+      "title": "Production team",
+      "@type": "urn:demo:plant:class-team",
+      "members": 24,
+      "operates": [
+        {
+          "@id": "urn:demo:plant:line-1"
+        },
+        {
+          "@id": "urn:demo:plant:line-2"
+        }
+      ]
+    },
+    {
+      "@id": "urn:demo:plant:team-maintenance",
+      "title": "Maintenance team",
+      "@type": "urn:demo:plant:class-team",
+      "members": 6,
+      "maintains": [
+        {
+          "@id": "urn:demo:workshop:press-1"
+        },
+        {
+          "@id": "urn:demo:workshop:press-2"
+        },
+        {
+          "@id": "urn:demo:workshop:robot-1"
+        }
+      ],
+      "assignedTo": [
+        {
+          "@id": "urn:demo:plant:wo-1042"
+        }
+      ]
+    },
+    {
+      "@id": "urn:demo:plant:team-quality",
+      "title": "Quality team",
+      "@type": "urn:demo:plant:class-team",
+      "members": 4,
+      "worksIn": [
+        {
+          "@id": "urn:demo:plant:quality-lab"
+        }
+      ]
+    },
+    {
+      "@id": "urn:demo:plant:product-bracket",
+      "title": "Bracket B-200",
+      "@type": "urn:demo:plant:class-product",
+      "material": "Steel S355",
+      "weightKg": 0.42,
+      "madeFromMaterialOf": [
+        {
+          "@id": "urn:demo:plant:supplier-steel"
+        }
+      ]
+    },
+    {
+      "@id": "urn:demo:plant:product-panel",
+      "title": "Door panel P-10",
+      "@type": "urn:demo:plant:class-product",
+      "material": "Aluminium 5754",
+      "weightKg": 1.8
+    },
+    {
+      "@id": "urn:demo:plant:supplier-steel",
+      "title": "Iberian Steel Coils",
+      "country": "Spain",
+      "leadTimeDays": 10
+    },
+    {
+      "@id": "urn:demo:plant:kpi-oee-line-1",
+      "title": "OEE line 1",
+      "@type": "urn:demo:plant:class-kpi",
+      "target": 0.85,
+      "current": 0.78,
+      "unit": "ratio"
+    },
+    {
+      "@id": "urn:demo:plant:kpi-scrap-line-1",
+      "title": "Scrap rate line 1",
+      "@type": "urn:demo:plant:class-kpi",
+      "target": 0.02,
+      "current": 0.035,
+      "unit": "ratio"
+    },
+    {
+      "@id": "urn:demo:plant:wo-1042",
+      "title": "Work order WO-1042",
+      "@type": "urn:demo:plant:class-work-order",
+      "task": "Replace hydraulic seals",
+      "status": "open",
+      "priority": "high",
+      "targets": [
+        {
+          "@id": "urn:demo:workshop:press-1"
+        }
+      ]
+    }
+  ]
+}

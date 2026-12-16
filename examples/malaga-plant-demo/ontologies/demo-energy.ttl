@@ -1,0 +1,16 @@
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+@prefix en:   <http://example.org/ontology/energy#> .
+
+en: a owl:Ontology ;
+    rdfs:label "Demo energy ontology" ;
+    rdfs:comment "Small demo ontology: buildings with energy meters." .
+
+en:Building a owl:Class ; rdfs:label "Building" .
+en:EnergyMeter a owl:Class ; rdfs:label "Energy meter" .
+
+en:hasMeter a owl:ObjectProperty ;
+    rdfs:label "has meter" ; rdfs:domain en:Building ; rdfs:range en:EnergyMeter .
+en:ratedPower a owl:DatatypeProperty ;
+    rdfs:label "rated power (kW)" ; rdfs:domain en:EnergyMeter ; rdfs:range xsd:decimal .

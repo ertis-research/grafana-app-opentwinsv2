@@ -1,0 +1,27 @@
+{
+  "@context": "https://www.w3.org/2022/wot/td/v1.1",
+  "id": "urn:demo:workshop:press-2",
+  "title": "Press 2",
+  "description": "Second hydraulic press of line 1 (not connected to a data source yet).",
+  "properties": {
+    "rpm": {
+      "type": "number",
+      "default": 1200,
+      "observable": true,
+      "forms": []
+    },
+    "temperature": {
+      "type": "number",
+      "default": 65,
+      "observable": true,
+      "forms": [],
+      "unit": "°C"
+    },
+    "status": {
+      "type": "string",
+      "default": "maintenance",
+      "observable": true,
+      "forms": []
+    }
+  }
+}

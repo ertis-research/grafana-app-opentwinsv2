@@ -1,0 +1,9 @@
+{
+  "@context": "https://www.w3.org/2019/wot/td/v1",
+  "id": "urn:demo:safety:twin",
+  "title": "Safety twin",
+  "description": "Interface Thing of the twin urn:demo:safety:twin",
+  "properties": {},
+  "actions": {},
+  "events": {}
+}

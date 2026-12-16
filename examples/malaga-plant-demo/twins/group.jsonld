@@ -1,0 +1,76 @@
+{
+  "@graph": [
+    {
+      "@id": "urn:demo:plant:twin"
+    },
+    {
+      "@id": "urn:demo:quality:twin"
+    },
+    {
+      "@id": "urn:demo:maintenance:twin"
+    },
+    {
+      "@id": "urn:demo:group:acme",
+      "title": "ACME Group",
+      "founded": 1987,
+      "headquarters": "Madrid",
+      "revenueMEur": 120,
+      "otv2:hasChild": [
+        {
+          "@id": "urn:demo:group:hq"
+        },
+        {
+          "@id": "urn:demo:plant:twin"
+        },
+        {
+          "@id": "urn:demo:group:valencia"
+        }
+      ],
+      "otv2:hasPart": [
+        {
+          "@id": "urn:demo:group:dept-quality"
+        },
+        {
+          "@id": "urn:demo:group:dept-operations"
+        }
+      ]
+    },
+    {
+      "@id": "urn:demo:group:hq",
+      "title": "Madrid headquarters",
+      "employees": 60
+    },
+    {
+      "@id": "urn:demo:group:valencia",
+      "title": "Valencia plant",
+      "status": "planned",
+      "openingYear": 2028,
+      "areaM2": 12000
+    },
+    {
+      "@id": "urn:demo:group:dept-quality",
+      "title": "Quality department",
+      "head": "Quality manager",
+      "otv2:hasPart": [
+        {
+          "@id": "urn:demo:quality:twin"
+        }
+      ]
+    },
+    {
+      "@id": "urn:demo:group:dept-operations",
+      "title": "Operations department",
+      "head": "Operations director",
+      "otv2:hasPart": [
+        {
+          "@id": "urn:demo:maintenance:twin"
+        }
+      ],
+      "supervises": [
+        {
+          "@id": "urn:demo:plant:twin"
+        }
+      ]
+    }
+  ]
+}
