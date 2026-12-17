@@ -5,7 +5,6 @@ import {
   mlUrls,
   pipelineFromThing,
   pipelineIdFromRoute,
-  pipelineListCard,
   pipelineThingId,
 } from 'pages/machineLearning/pipelines/pipelineThing';
 import type { WoTThing } from 'types/wot.types';
@@ -125,16 +124,6 @@ describe('pipelineFromThing', () => {
       staticInputs: { ok: 1 },
       targetEvents: [{ topic: 't', event_type: 'e' }],
     });
-  });
-});
-
-describe('pipelineListCard', () => {
-  it('adds the status and model as tags to the card only, without touching the TD', () => {
-    const td = pipelineTd();
-    const card = pipelineListCard(td);
-    expect(card.tags).toEqual(['paused', 'forecaster']);
-    expect(td.tags).toBeUndefined();
-    expect(card.id).toBe(td.id);
   });
 });
 

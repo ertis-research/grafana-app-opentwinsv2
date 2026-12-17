@@ -57,7 +57,7 @@ export const TrainingPreview = ({
               ))}
         </FlowNode>
         <FlowArrow />
-        <FlowNode icon="brain" title="Ludwig model" highlighted={!issue}>
+        <FlowNode icon="layer-group" title="Ludwig model" highlighted={!issue}>
           Stops early after {fields.earlyStop || '…'} epochs without improving.
         </FlowNode>
         <FlowArrow />

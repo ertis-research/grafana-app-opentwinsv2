@@ -56,7 +56,7 @@ export const PipelinePreview = ({ fields, issue }: { fields: PipelineFormFields;
           </>
         )}
         <FlowArrow />
-        <FlowNode icon="brain" title={fields.model || 'No model selected'} muted={!fields.model} highlighted={Boolean(fields.model)} />
+        <FlowNode icon="layer-group" title={fields.model || 'No model selected'} muted={!fields.model} highlighted={Boolean(fields.model)} />
         <FlowArrow />
         {targetEvents.length === 0 ? (
           <FlowNode icon="rss" title="No output events" muted />

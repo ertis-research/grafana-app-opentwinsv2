@@ -121,6 +121,14 @@ export function getThingListStyles(theme: GrafanaTheme2) {
       }
     `,
 
+    // Over the top-right corner of the image; the selection checkmark takes the top-left one
+    cardBadge: css`
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      z-index: 1;
+    `,
+
     cardImage: css`
       width: 100%;
       height: 80px; 

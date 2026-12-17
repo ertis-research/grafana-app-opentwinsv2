@@ -1,4 +1,9 @@
-import type { InferencePipelineStatus, PropertyMapping, StaticValue, TargetEvent } from 'services/inferencePipelinesService';
+import type {
+  InferencePipelineStatus,
+  PropertyMapping,
+  StaticValue,
+  TargetEvent,
+} from 'services/inferencePipelinesService';
 import type { WoTThing } from 'types/wot.types';
 import {
   isPropertyMapping,
@@ -63,6 +68,23 @@ export function describeCron(cron: string): string {
   return CRON_PATTERN.test(cron.trim()) ? `Custom schedule: ${normalizeCron(cron)}` : 'Incomplete cron expression';
 }
 
+/**
+ * Pipeline description with its cron expression in words. The API writes descriptions such as
+ * "Runs the model m on schedule * * * * *."; a usual schedule reads "Runs the model m every minute." instead.
+ * Custom expressions and descriptions written by people are returned unchanged.
+ */
+export function humanizePipelineDescription(description: string, cron: string): string {
+  const preset = cron.trim() ? findCronPreset(cron) : undefined;
+  if (!preset) {
+    return description;
+  }
+  const rawSchedule = `on schedule ${cron.trim()}`;
+  const index = description.indexOf(rawSchedule);
+  return index === -1
+    ? description
+    : `${description.slice(0, index)}${preset.description}${description.slice(index + rawSchedule.length)}`;
+}
+
 export interface SourceThingFields {
   thingId: string;
   /** Title shown in the Thing selector, which loads its options on demand (not sent to the backend). */
@@ -123,7 +145,11 @@ export type PipelineFormContext =
   | { mode: 'duplicate'; source: WoTThing };
 
 /** Context of a form from what it loaded: the pipeline (null while creating from scratch) and how it was opened. */
-export function pipelineContextOf(loadedThing: WoTThing | null, isEdit: boolean, isDuplicate: boolean): PipelineFormContext {
+export function pipelineContextOf(
+  loadedThing: WoTThing | null,
+  isEdit: boolean,
+  isDuplicate: boolean
+): PipelineFormContext {
   if (loadedThing && isEdit) {
     return { mode: 'edit', loaded: loadedThing };
   }
@@ -172,10 +198,23 @@ const staticInputFromValue = (name: string, value: StaticValue): StaticInputFiel
 // --- Extra content ------------------------------------------------------------------------------------
 
 /** Keys of the TD that the API builds itself; the same keys in a body are ignored (but `@type` and `@context` add values). */
-const GENERATED_TOP_LEVEL_KEYS = new Set(['@context', '@type', 'id', 'title', 'description', 'properties', 'actions', 'events']);
-const OUR_VALUES: Record<'@type' | '@context', string> = { '@type': PIPELINE_THING_TYPE, '@context': PIPELINE_TD_CONTEXT };
+const GENERATED_TOP_LEVEL_KEYS = new Set([
+  '@context',
+  '@type',
+  'id',
+  'title',
+  'description',
+  'properties',
+  'actions',
+  'events',
+]);
+const OUR_VALUES: Record<'@type' | '@context', string> = {
+  '@type': PIPELINE_THING_TYPE,
+  '@context': PIPELINE_TD_CONTEXT,
+};
 
-const asList = (value: unknown): unknown[] => (value === null || value === undefined ? [] : Array.isArray(value) ? value : [value]);
+const asList = (value: unknown): unknown[] =>
+  value === null || value === undefined ? [] : Array.isArray(value) ? value : [value];
 /** Deep equality for JSON values; good enough for `@context` entries, whose key order is the author's. */
 const sameJson = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
@@ -198,7 +237,8 @@ export function extractExtraContent(thing: Record<string, unknown>): PipelineExt
   }
   const properties = isRecord(thing.properties) ? thing.properties : {};
   const extraProperties = Object.entries(properties).filter(
-    ([name, value]) => !(PIPELINE_CONFIG_PROPERTIES as readonly string[]).includes(name) && value !== null && value !== undefined
+    ([name, value]) =>
+      !(PIPELINE_CONFIG_PROPERTIES as readonly string[]).includes(name) && value !== null && value !== undefined
   );
   if (extraProperties.length > 0) {
     extras.properties = Object.fromEntries(extraProperties);
@@ -237,7 +277,12 @@ export function buildPipelineThing(fields: PipelineFormFields): WoTThing {
     .map((event) => ({ topic: event.topic.trim(), event_type: event.event_type.trim() }))
     .filter((event) => event.topic && event.event_type);
 
-  const { '@type': extraTypes, '@context': extraContexts, properties: extraProperties, ...extraTopLevel } = fields.extraContent;
+  const {
+    '@type': extraTypes,
+    '@context': extraContexts,
+    properties: extraProperties,
+    ...extraTopLevel
+  } = fields.extraContent;
   const withOurs = (ours: string, added: unknown) => (asList(added).length > 0 ? [ours, ...asList(added)] : ours);
 
   return {
@@ -260,7 +305,8 @@ export function buildPipelineThing(fields: PipelineFormFields): WoTThing {
 
 // --- TD → fields --------------------------------------------------------------------------------------
 
-const describeJsonType = (value: unknown): string => (value === null ? 'null' : Array.isArray(value) ? 'a list' : typeof value);
+const describeJsonType = (value: unknown): string =>
+  value === null ? 'null' : Array.isArray(value) ? 'a list' : typeof value;
 
 /**
  * Reads a TD into form values, or says why the form cannot show it. It checks what the API checks: the id must
@@ -276,7 +322,9 @@ export function readPipelineThing(td: unknown): { fields: PipelineFormFields } |
     return { problem: 'The "title" is the name of the pipeline: write it as text.' };
   }
   if (typeof id !== 'string' || id !== pipelineThingId(title)) {
-    return { problem: `The "id" must be ${pipelineThingId(title)} for the title "${title}" (its name in lowercase, with hyphens for spaces).` };
+    return {
+      problem: `The "id" must be ${pipelineThingId(title)} for the title "${title}" (its name in lowercase, with hyphens for spaces).`,
+    };
   }
   const nameIssue = pipelineNameIssue(title);
   if (nameIssue) {
@@ -329,9 +377,13 @@ export function readPipelineThing(td: unknown): { fields: PipelineFormFields } |
   if (
     values.sourceThings !== undefined &&
     (!isRecord(values.sourceThings) ||
-      !Object.values(values.sourceThings).every((mappings) => Array.isArray(mappings) && mappings.every(isPropertyMapping)))
+      !Object.values(values.sourceThings).every(
+        (mappings) => Array.isArray(mappings) && mappings.every(isPropertyMapping)
+      ))
   ) {
-    return { problem: '"source_things" must be an object of Thing ids with a list of { "property", "mapping_key" } each.' };
+    return {
+      problem: '"source_things" must be an object of Thing ids with a list of { "property", "mapping_key" } each.',
+    };
   }
   if (
     values.staticInputs !== undefined &&
@@ -348,7 +400,9 @@ export function readPipelineThing(td: unknown): { fields: PipelineFormFields } |
   if ('links' in extraContent && !Array.isArray(extraContent.links)) {
     return { problem: `"links" must be a list, not ${describeJsonType(extraContent.links)}.` };
   }
-  for (const [propertyName, property] of Object.entries(isRecord(extraContent.properties) ? extraContent.properties : {})) {
+  for (const [propertyName, property] of Object.entries(
+    isRecord(extraContent.properties) ? extraContent.properties : {}
+  )) {
     if (!isRecord(property)) {
       return { problem: `The property "${propertyName}" must be an object.` };
     }
@@ -365,10 +419,12 @@ export function readPipelineThing(td: unknown): { fields: PipelineFormFields } |
       name: title,
       cron: values.cron,
       model: values.mlModel,
-      sourceThings: Object.entries((values.sourceThings ?? {}) as Record<string, PropertyMapping[]>).map(([thingId, mappings]) => ({
-        thingId,
-        mappings: mappings.map(({ property, mapping_key }) => ({ property, mapping_key })),
-      })),
+      sourceThings: Object.entries((values.sourceThings ?? {}) as Record<string, PropertyMapping[]>).map(
+        ([thingId, mappings]) => ({
+          thingId,
+          mappings: mappings.map(({ property, mapping_key }) => ({ property, mapping_key })),
+        })
+      ),
       staticInputs: Object.entries((values.staticInputs ?? {}) as Record<string, StaticValue>).map(([name, value]) =>
         staticInputFromValue(name, value)
       ),
@@ -403,7 +459,10 @@ export function pipelineNameIssue(name: string): string | null {
  * First problem that keeps the form values from being submitted, in plain words; null when they are complete.
  * It also checks what only the context knows: an edit cannot change the id of the pipeline, and a copy needs its own.
  */
-export function pipelineFieldsIssue(fields: PipelineFormFields, context: PipelineFormContext = { mode: 'create' }): string | null {
+export function pipelineFieldsIssue(
+  fields: PipelineFormFields,
+  context: PipelineFormContext = { mode: 'create' }
+): string | null {
   const name = fields.name.trim();
   const nameIssue = pipelineNameIssue(name);
   if (nameIssue) {
@@ -435,7 +494,10 @@ export function pipelineFieldsIssue(fields: PipelineFormFields, context: Pipelin
       return `The Thing ${source.thingId} is added twice: put all its properties in the same input.`;
     }
     usedThings.add(source.thingId);
-    const mappings = source.mappings.map((mapping) => ({ property: mapping.property.trim(), mapping_key: mapping.mapping_key.trim() }));
+    const mappings = source.mappings.map((mapping) => ({
+      property: mapping.property.trim(),
+      mapping_key: mapping.mapping_key.trim(),
+    }));
     if (mappings.length === 0 || mappings.some((mapping) => !mapping.property || !mapping.mapping_key)) {
       return `Complete the properties of ${source.thingId}: each one needs the property and the model input it feeds.`;
     }
@@ -468,7 +530,10 @@ export function pipelineFieldsIssue(fields: PipelineFormFields, context: Pipelin
   }
 
   // At least one output is a product decision: the API would accept a pipeline that publishes nothing
-  if (fields.targetEvents.length === 0 || fields.targetEvents.some((event) => !event.topic.trim() || !event.event_type.trim())) {
+  if (
+    fields.targetEvents.length === 0 ||
+    fields.targetEvents.some((event) => !event.topic.trim() || !event.event_type.trim())
+  ) {
     return 'Add at least one output event, with its Kafka topic and event type.';
   }
   return context.mode === 'edit' ? removedContentIssue(context.loaded, fields.extraContent) : null;
@@ -483,12 +548,16 @@ function removedContentIssue(loaded: WoTThing, after: PipelineExtraContent): str
   const before = extractExtraContent(loaded);
   for (const [key, value] of Object.entries(before)) {
     if (key === 'properties') {
-      const missingProperty = Object.keys(value as Record<string, unknown>).find((name) => !(name in ((after.properties as object) ?? {})));
+      const missingProperty = Object.keys(value as Record<string, unknown>).find(
+        (name) => !(name in ((after.properties as object) ?? {}))
+      );
       if (missingProperty) {
         return `The property "${missingProperty}" cannot be removed from an existing pipeline: the API only adds or replaces properties.`;
       }
     } else if (key === '@type' || key === '@context') {
-      const missingValue = (value as unknown[]).find((added) => !asList(after[key]).some((current) => sameJson(current, added)));
+      const missingValue = (value as unknown[]).find(
+        (added) => !asList(after[key]).some((current) => sameJson(current, added))
+      );
       if (missingValue !== undefined) {
         return `The ${key} value ${JSON.stringify(missingValue)} cannot be removed from an existing pipeline: the API only adds ${key} values.`;
       }
@@ -500,7 +569,10 @@ function removedContentIssue(loaded: WoTThing, after: PipelineExtraContent): str
 }
 
 /** Problem of a Thing Description written by hand, checked as the API will; null when it can be sent. */
-export function pipelineJsonIssue(jsonString: string, context: PipelineFormContext = { mode: 'create' }): string | null {
+export function pipelineJsonIssue(
+  jsonString: string,
+  context: PipelineFormContext = { mode: 'create' }
+): string | null {
   let td: unknown;
   try {
     td = JSON.parse(jsonString);
@@ -524,7 +596,12 @@ export function pipelineJsonIssue(jsonString: string, context: PipelineFormConte
 export function prepareJsonUpdate(json: Record<string, unknown>, loaded: WoTThing): WoTThing {
   const body: Record<string, unknown> = { ...json };
   for (const [key, value] of Object.entries(extractExtraContent(loaded))) {
-    if (key !== 'properties' && key !== '@type' && key !== '@context' && (body[key] === undefined || body[key] === null)) {
+    if (
+      key !== 'properties' &&
+      key !== '@type' &&
+      key !== '@context' &&
+      (body[key] === undefined || body[key] === null)
+    ) {
       if (Array.isArray(value)) {
         body[key] = [];
       } else if (isRecord(value)) {
@@ -546,7 +623,10 @@ export interface PipelineDraft {
 }
 
 /** Thing Description to send: the JSON as written, or the form values; an edit goes through {@link prepareJsonUpdate}. */
-export function buildPipelineRequest({ inputMode, fields, jsonString }: PipelineDraft, context: PipelineFormContext): WoTThing {
+export function buildPipelineRequest(
+  { inputMode, fields, jsonString }: PipelineDraft,
+  context: PipelineFormContext
+): WoTThing {
   const thing = inputMode === 'json' ? (JSON.parse(jsonString) as WoTThing) : buildPipelineThing(fields);
   return context.mode === 'edit' ? prepareJsonUpdate(thing, context.loaded) : thing;
 }

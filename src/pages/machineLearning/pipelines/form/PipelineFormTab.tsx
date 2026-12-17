@@ -238,7 +238,7 @@ const PipelineFormEditor = ({ model, initialFields }: { model: PipelineFormScene
                 options={modelSelectOptions}
                 // Passed with its label so that a model missing from the options is still displayed
                 value={selectedModel ? { value: selectedModel, label: selectedModel } : null}
-                prefixIcon="brain"
+                prefixIcon="layer-group"
                 placeholder={modelOptions.length === 0 ? 'No deployed models' : 'Select a deployed model'}
                 onChange={(option: ComboboxOption<string> | null) => {
                   update({ model: option?.value ?? '' });

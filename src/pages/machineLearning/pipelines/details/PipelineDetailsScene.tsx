@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { SceneComponentProps } from '@grafana/scenes';
 import { locationService } from '@grafana/runtime';
-import { Alert, Badge, Button, ConfirmModal } from '@grafana/ui';
+import { Alert, Button, ConfirmModal } from '@grafana/ui';
 import { ThingDetailsScene, ThingDetailsSceneState } from 'pages/things/details/ThingDetailsScene';
 import { DetailsReloadAction, ThingDetailsSceneRenderer } from 'pages/things/details/ThingDetailsRenderer';
 import { WoTThing } from 'types/wot.types';
@@ -34,7 +34,7 @@ export interface PipelineDetailsSceneState extends ThingDetailsSceneState {
 }
 
 /**
- * Controls of the details header, visible on every tab: status, edit, duplicate, reload and delete.
+ * Controls of the details header, visible on every tab: edit, duplicate, reload and delete.
  * Run and pause live in the pipeline tab. All actions are disabled while one is running,
  * as the API handles one change at a time.
  */
@@ -43,11 +43,9 @@ const PipelineHeaderActions = ({ model }: { model: PipelineDetailsScene }) => {
   const [isDeleteModalOpen, setDeleteModalOpen] = useState(false);
   const pipeline = pipelineFromThing(thing);
   const isActionRunning = runningAction !== undefined;
-  const isActive = pipeline.status === 'active';
 
   return (
     <>
-      <Badge text={pipeline.status} color={isActive ? 'green' : 'orange'} />
       <Button
         variant="secondary"
         icon="pen"

@@ -107,7 +107,7 @@ export const THING_TAB_KEYS = [
 ];
 
 export const CONNECTION_TAB_KEYS = [
-  ...THING_TAB_KEYS, 'kubernetes'
+  'overview', 'connection', ...THING_TAB_KEYS.filter((tabKey) => tabKey !== 'overview')
 ];
 
 export const ML_PIPELINE_TAB_KEYS = [

@@ -5,6 +5,7 @@ import {
   emptyPipelineFields,
   extractExtraContent,
   findCronPreset,
+  humanizePipelineDescription,
   parseStaticInputValue,
   pipelineFieldsFromThing,
   pipelineFieldsIssue,
@@ -39,7 +40,11 @@ const storedTd = (): WoTThing => ({
     cron_expression: { type: 'string', readOnly: true, const: '*/5 * * * *', forms: [] },
     ml_model: { type: 'string', readOnly: true, const: 'forecaster', forms: [] },
     source_things: { type: 'object', const: { 'urn:sensor:a': [{ property: 'temp', mapping_key: 'v1' }] }, forms: [] },
-    static_inputs: { type: 'object', const: { region: 'north', limit: 80, ratio: 0.5, strict: true, count: '1' }, forms: [] },
+    static_inputs: {
+      type: 'object',
+      const: { region: 'north', limit: 80, ratio: 0.5, strict: true, count: '1' },
+      forms: [],
+    },
     target_events: { type: 'array', const: [{ topic: 'predictions.temp', event_type: 'HIGH_TEMP' }], forms: [] },
     status: { type: 'string', const: 'paused', forms: [] },
     notes: { type: 'string', const: 'extra property' },
@@ -85,8 +90,14 @@ describe('buildPipelineThing', () => {
   it('skips incomplete rows, so a half-filled form can still start the JSON editor', () => {
     const td = buildPipelineThing({
       ...emptyPipelineFields(),
-      sourceThings: [{ thingId: '', mappings: [] }, { thingId: 'urn:a', mappings: [{ property: '', mapping_key: 'k' }] }],
-      staticInputs: [{ name: 'limit', type: 'number', value: 'abc' }, { name: '', type: 'text', value: 'x' }],
+      sourceThings: [
+        { thingId: '', mappings: [] },
+        { thingId: 'urn:a', mappings: [{ property: '', mapping_key: 'k' }] },
+      ],
+      staticInputs: [
+        { name: 'limit', type: 'number', value: 'abc' },
+        { name: '', type: 'text', value: 'x' },
+      ],
     });
     expect(td.properties?.source_things.const).toEqual({});
     expect(td.properties?.static_inputs.const).toEqual({});
@@ -95,7 +106,8 @@ describe('buildPipelineThing', () => {
 });
 
 describe('static input values', () => {
-  const parse = (type: 'text' | 'number' | 'boolean', value: string) => parseStaticInputValue({ name: 'x', type, value });
+  const parse = (type: 'text' | 'number' | 'boolean', value: string) =>
+    parseStaticInputValue({ name: 'x', type, value });
 
   it('keeps each type as typed: "1" stays text, number text becomes a number', () => {
     expect(parse('text', '1')).toEqual({ value: '1' });
@@ -185,11 +197,15 @@ describe('pipelineFieldsIssue', () => {
 
     it('needs a name, which is trimmed and cannot be used twice', () => {
       expect(withStatic({ name: ' ', type: 'text', value: 'x' })).toMatch(/needs a model input name/);
-      expect(withStatic({ name: 'a', type: 'text', value: '1' }, { name: ' a ', type: 'number', value: '1' })).toMatch(/"a" is defined twice/);
+      expect(withStatic({ name: 'a', type: 'text', value: '1' }, { name: ' a ', type: 'number', value: '1' })).toMatch(
+        /"a" is defined twice/
+      );
     });
 
     it('cannot repeat the model input of a Thing property', () => {
-      expect(withStatic({ name: 'v1', type: 'text', value: 'x' })).toMatch(/"v1" already gets its value from a Thing property/);
+      expect(withStatic({ name: 'v1', type: 'text', value: 'x' })).toMatch(
+        /"v1" already gets its value from a Thing property/
+      );
       expect(withStatic({ name: ' v2 ', type: 'text', value: 'x' })).toMatch(/one place only/);
     });
 
@@ -261,7 +277,11 @@ describe('TD → fields → TD', () => {
   });
 
   it('keeps extra @type and @context values next to the pipeline ones', () => {
-    const td = { ...storedTd(), '@type': ['InferencePipeline', 'Custom'], '@context': ['https://www.w3.org/2022/wot/td/v1.1', { otv2: 'https://x/' }] };
+    const td = {
+      ...storedTd(),
+      '@type': ['InferencePipeline', 'Custom'],
+      '@context': ['https://www.w3.org/2022/wot/td/v1.1', { otv2: 'https://x/' }],
+    };
     const fields = pipelineFieldsFromThing(td)!;
     expect(fields.extraContent['@type']).toEqual(['Custom']);
     const rebuilt = buildPipelineThing(fields);
@@ -279,7 +299,12 @@ describe('TD → fields → TD', () => {
         target_events: { const: [] },
       },
     };
-    expect(pipelineFieldsFromThing(td)).toMatchObject({ sourceThings: [], staticInputs: [], status: undefined, extraContent: {} });
+    expect(pipelineFieldsFromThing(td)).toMatchObject({
+      sourceThings: [],
+      staticInputs: [],
+      status: undefined,
+      extraContent: {},
+    });
   });
 
   it('treats a duplicate as a copy that keeps the status and the extras', () => {
@@ -297,19 +322,103 @@ describe('TD → fields → TD', () => {
     ['an id of another kind', { ...storedTd(), id: 'urn:connections:x' }],
     ['a title that is not text', { ...storedTd(), title: 4 }],
     ['no properties', { ...storedTd(), properties: undefined }],
-    ['a missing required property', (() => { const td = storedTd(); delete td.properties?.cron_expression; return td; })()],
-    ['a property without const', (() => { const td = storedTd(); td.properties!.ml_model = {}; return td; })()],
-    ['an explicit null property', (() => { const td = storedTd(); td.properties!.source_things = null; return td; })()],
-    ['a null const', (() => { const td = storedTd(); td.properties!.static_inputs = { const: null }; return td; })()],
-    ['a cron that is not text', (() => { const td = storedTd(); td.properties!.cron_expression = { const: 5 }; return td; })()],
-    ['target events of the wrong shape', (() => { const td = storedTd(); td.properties!.target_events = { const: [{ topic: 't' }] }; return td; })()],
-    ['source things of the wrong shape', (() => { const td = storedTd(); td.properties!.source_things = { const: { a: 'x' } }; return td; })()],
-    ['a static value that is a list', (() => { const td = storedTd(); td.properties!.static_inputs = { const: { a: [1] } }; return td; })()],
-    ['a static value that is null', (() => { const td = storedTd(); td.properties!.static_inputs = { const: { a: null } }; return td; })()],
-    ['an empty static name', (() => { const td = storedTd(); td.properties!.static_inputs = { const: { '': 1 } }; return td; })()],
-    ['an unknown status', (() => { const td = storedTd(); td.properties!.status = { const: 'stopped' }; return td; })()],
+    [
+      'a missing required property',
+      (() => {
+        const td = storedTd();
+        delete td.properties?.cron_expression;
+        return td;
+      })(),
+    ],
+    [
+      'a property without const',
+      (() => {
+        const td = storedTd();
+        td.properties!.ml_model = {};
+        return td;
+      })(),
+    ],
+    [
+      'an explicit null property',
+      (() => {
+        const td = storedTd();
+        td.properties!.source_things = null;
+        return td;
+      })(),
+    ],
+    [
+      'a null const',
+      (() => {
+        const td = storedTd();
+        td.properties!.static_inputs = { const: null };
+        return td;
+      })(),
+    ],
+    [
+      'a cron that is not text',
+      (() => {
+        const td = storedTd();
+        td.properties!.cron_expression = { const: 5 };
+        return td;
+      })(),
+    ],
+    [
+      'target events of the wrong shape',
+      (() => {
+        const td = storedTd();
+        td.properties!.target_events = { const: [{ topic: 't' }] };
+        return td;
+      })(),
+    ],
+    [
+      'source things of the wrong shape',
+      (() => {
+        const td = storedTd();
+        td.properties!.source_things = { const: { a: 'x' } };
+        return td;
+      })(),
+    ],
+    [
+      'a static value that is a list',
+      (() => {
+        const td = storedTd();
+        td.properties!.static_inputs = { const: { a: [1] } };
+        return td;
+      })(),
+    ],
+    [
+      'a static value that is null',
+      (() => {
+        const td = storedTd();
+        td.properties!.static_inputs = { const: { a: null } };
+        return td;
+      })(),
+    ],
+    [
+      'an empty static name',
+      (() => {
+        const td = storedTd();
+        td.properties!.static_inputs = { const: { '': 1 } };
+        return td;
+      })(),
+    ],
+    [
+      'an unknown status',
+      (() => {
+        const td = storedTd();
+        td.properties!.status = { const: 'stopped' };
+        return td;
+      })(),
+    ],
     ['links that are not a list', { ...storedTd(), links: {} }],
-    ['an extra property that is not an object', (() => { const td = storedTd(); td.properties!.notes = 'x'; return td; })()],
+    [
+      'an extra property that is not an object',
+      (() => {
+        const td = storedTd();
+        td.properties!.notes = 'x';
+        return td;
+      })(),
+    ],
     ['an @type that is not text', { ...storedTd(), '@type': [1] }],
   ])('refuses %s, so the form never shows a TD it would change', (_name, td) => {
     expect(pipelineFieldsFromThing(td)).toBeNull();
@@ -330,7 +439,9 @@ describe('pipelineJsonIssue', () => {
   it('applies the same rules as the form', () => {
     const td = buildPipelineThing({ ...validFields(), targetEvents: [] });
     expect(pipelineJsonIssue(json(td))).toMatch(/output event/);
-    expect(pipelineJsonIssue(json({ ...buildPipelineThing(validFields()), id: 'urn:inference-pipelines:other' }))).toMatch(/"id" must be urn:inference-pipelines:temperature-forecast/);
+    expect(
+      pipelineJsonIssue(json({ ...buildPipelineThing(validFields()), id: 'urn:inference-pipelines:other' }))
+    ).toMatch(/"id" must be urn:inference-pipelines:temperature-forecast/);
     const repeated = buildPipelineThing({ ...validFields(), staticInputs: [{ name: 'v1', type: 'text', value: 'x' }] });
     expect(pipelineJsonIssue(json(repeated))).toMatch(/one place only/);
     const big = buildPipelineThing(validFields());
@@ -363,9 +474,14 @@ describe('pipelineJsonIssue', () => {
       delete noProperty.properties!.notes;
       expect(pipelineJsonIssue(json(noProperty), edit())).toMatch(/property "notes" cannot be removed/);
 
-      const loadedWithScalar: PipelineFormContext = { mode: 'edit', loaded: { ...storedTd(), version: 'v1', '@type': ['InferencePipeline', 'Custom'] } };
+      const loadedWithScalar: PipelineFormContext = {
+        mode: 'edit',
+        loaded: { ...storedTd(), version: 'v1', '@type': ['InferencePipeline', 'Custom'] },
+      };
       expect(pipelineJsonIssue(json(storedTd()), loadedWithScalar)).toMatch(/"version" cannot be removed/);
-      expect(pipelineJsonIssue(json({ ...storedTd(), version: 'v1' }), loadedWithScalar)).toMatch(/@type value "Custom" cannot be removed/);
+      expect(pipelineJsonIssue(json({ ...storedTd(), version: 'v1' }), loadedWithScalar)).toMatch(
+        /@type value "Custom" cannot be removed/
+      );
     });
 
     it('does not mind the null extras the Things service adds', () => {
@@ -377,7 +493,9 @@ describe('pipelineJsonIssue', () => {
       const properties = loaded.extraContent.properties;
       // Lists and objects can be removed: they are sent empty
       expect(pipelineFieldsIssue({ ...loaded, extraContent: { properties } }, edit())).toBeNull();
-      expect(pipelineFieldsIssue({ ...loaded, extraContent: { links: [], 'otv2:rules': {} } }, edit())).toMatch(/property "notes" cannot be removed/);
+      expect(pipelineFieldsIssue({ ...loaded, extraContent: { links: [], 'otv2:rules': {} } }, edit())).toMatch(
+        /property "notes" cannot be removed/
+      );
     });
   });
 });
@@ -394,21 +512,30 @@ describe('request body', () => {
     const fields = { ...pipelineFieldsFromThing(storedTd())!, name: 'Copy' };
     const body = buildPipelineRequest({ inputMode: 'form', fields, jsonString: '' }, duplicate());
     expect(body.properties?.status).toEqual({ const: 'paused' });
-    expect(buildPipelineRequest({ inputMode: 'form', fields: validFields(), jsonString: '' }, create).properties?.status).toBeUndefined();
+    expect(
+      buildPipelineRequest({ inputMode: 'form', fields: validFields(), jsonString: '' }, create).properties?.status
+    ).toBeUndefined();
   });
 
   describe('editing', () => {
     it('does not send a status that equals the loaded one, so a pause done meanwhile is not undone', () => {
       const fields = pipelineFieldsFromThing(storedTd())!;
-      expect(buildPipelineRequest({ inputMode: 'form', fields, jsonString: '' }, edit()).properties?.status).toBeUndefined();
+      expect(
+        buildPipelineRequest({ inputMode: 'form', fields, jsonString: '' }, edit()).properties?.status
+      ).toBeUndefined();
       const json = JSON.stringify(storedTd());
-      expect(buildPipelineRequest({ inputMode: 'json', fields, jsonString: json }, edit()).properties?.status).toBeUndefined();
+      expect(
+        buildPipelineRequest({ inputMode: 'json', fields, jsonString: json }, edit()).properties?.status
+      ).toBeUndefined();
     });
 
     it('sends the status when the JSON changes it', () => {
       const td = storedTd();
       td.properties!.status = { const: 'active' };
-      const body = buildPipelineRequest({ inputMode: 'json', fields: validFields(), jsonString: JSON.stringify(td) }, edit());
+      const body = buildPipelineRequest(
+        { inputMode: 'json', fields: validFields(), jsonString: JSON.stringify(td) },
+        edit()
+      );
       expect(body.properties?.status).toEqual({ const: 'active' });
     });
 
@@ -442,5 +569,20 @@ describe('cron schedule helpers', () => {
     expect(describeCron('0 12 * * 1')).toBe('Custom schedule: 0 12 * * 1');
     expect(describeCron('0 12')).toBe('Incomplete cron expression');
     expect(describeCron('')).toBe('No schedule yet');
+  });
+});
+
+describe('humanizePipelineDescription', () => {
+  it('writes a preset schedule of the generated description in words', () => {
+    expect(humanizePipelineDescription('Runs the model press_failure on schedule * * * * *.', '* * * * *')).toBe(
+      'Runs the model press_failure every minute.'
+    );
+  });
+
+  it('leaves custom schedules and descriptions written by people unchanged', () => {
+    expect(humanizePipelineDescription('Runs the model m on schedule 0 12 * * 1.', '0 12 * * 1')).toBe(
+      'Runs the model m on schedule 0 12 * * 1.'
+    );
+    expect(humanizePipelineDescription('Predicts press failures.', '* * * * *')).toBe('Predicts press failures.');
   });
 });

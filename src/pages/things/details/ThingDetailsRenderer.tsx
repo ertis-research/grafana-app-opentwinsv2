@@ -13,7 +13,7 @@ import { WoTThing } from 'types/wot.types';
 
 /**
  * Tab to show: the requested one, or the overview when it does not apply to this Thing. The URL can ask
- * for a tab whose condition fails (e.g. `?tab=kubernetes` on a connection without that `@type`), which
+ * for a tab whose condition fails (e.g. `?tab=connection` on a connection without that `@type`), which
  * would otherwise leave the content area empty and no menu entry highlighted.
  */
 export const resolveEffectiveTab = (activeTab: TabKey, tabs: TabElement[], thing: WoTThing): TabKey => {

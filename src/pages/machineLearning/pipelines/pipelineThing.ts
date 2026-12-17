@@ -146,15 +146,6 @@ export function pipelineFromThing(thing: WoTThing | null | undefined): PipelineC
 }
 
 /**
- * Pipeline Thing as a card of the list: its TD plus the status and model as tags. The tags exist only in
- * this list view; the TDs of the details are never given invented fields, since edits PUT the whole TD back.
- */
-export function pipelineListCard(thing: WoTThing): WoTThing {
-  const { status, mlModel } = pipelineFromThing(thing);
-  return { ...thing, tags: [status, mlModel].filter(Boolean) };
-}
-
-/**
  * Thing state of a pipeline: the six configuration properties are their `const` values, read at `fetchedAt`,
  * and any other property (added by people to the Thing) has the state `realState` reports for it.
  */

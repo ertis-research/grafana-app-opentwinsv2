@@ -10,6 +10,7 @@ import { SceneObjectBase, SceneObjectState } from '@grafana/scenes';
 import { isPipelineThing, mlUrls } from 'pages/machineLearning/pipelines/pipelineThing';
 import { ThingListSceneRenderer } from './ThingsListRenderer';
 import { deleteThingOrPipeline, isPipelineToDelete } from './deleteThings';
+import type { ConnectionRunStatus } from 'pages/connections/connectionStatus';
 
 const CONNECTION_THING_TYPE = 'Connection';
 const CONNECTION_ID_PREFIX = 'urn:connections:';
@@ -50,6 +51,11 @@ export interface ThingListSceneState extends SceneObjectState {
   thingsToDelete: Array<{ id: string; title: string }>;
   /** True while a confirmed deletion is running; blocks double submission. */
   isDeleting: boolean;
+  /**
+   * Run status of each card by Thing id, for lists whose API does not return it and that look it up per card
+   * (connections). Empty for the other lists; 'loading' while the answer is pending.
+   */
+  connectionStatuses: Record<string, ConnectionRunStatus | 'loading'>;
 }
 
 export class ThingListScene extends SceneObjectBase<ThingListSceneState> {
@@ -77,6 +83,7 @@ export class ThingListScene extends SceneObjectBase<ThingListSceneState> {
       isDeleteModalOpen: false,
       thingsToDelete: [],
       isDeleting: false,
+      connectionStatuses: {},
     });
 
     this.addActivationHandler(() => {

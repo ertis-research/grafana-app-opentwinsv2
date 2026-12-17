@@ -1,29 +1,27 @@
 import { ThingTabComponents, ThingTabConditions, ThingTabLabels } from "pages/things/details/ThingTabs";
 import { CONNECTION_TAB_KEYS } from "../../../app-constants";
 import { WoTThing } from "types/wot.types";
-import { KubernetesTab } from "./tabs/KubernetesTab";
+import { ConnectionTab } from "./tabs/ConnectionTab";
 import React from "react";
 import { TabElement, TabManager } from "pages/TabManager";
-import { ConnectionDetailsScene } from "./ConnectionDetailsScene";
 // import { pod, log, configMap } from "types/k8s.types";
 
 export type ConnectionTabKey = typeof CONNECTION_TAB_KEYS[number]
 
 const ConnectionTabComponents: Record<ConnectionTabKey, (thing: WoTThing, thingState: Record<string, any>, extendedState?: any) => React.JSX.Element> = {
     ...ThingTabComponents,
-    kubernetes: (thing: WoTThing, thingState: Record<string, any> ={}, extendedState?: any) => 
-        <KubernetesTab 
+    connection: (thing: WoTThing, thingState: Record<string, any> ={}, extendedState?: any) => 
+        <ConnectionTab 
             thing={thing} 
             podInfo={extendedState?.pod} 
             podlogs={extendedState?.logs} 
             configMapInfo={extendedState?.configMap}
-            reloadFunction={ConnectionDetailsScene.reloadPodInfo}
         />
 }
 
 const ConnectionTabConditions: Record<ConnectionTabKey, (thing: WoTThing) => boolean> = {
     ...ThingTabConditions,
-    kubernetes: (thing: WoTThing) => {
+    connection: (thing: WoTThing) => {
         const type = thing['@type'];
         return type !== undefined 
             && (Array.isArray(type) ? type.includes("Connection") : type === "Connection");
@@ -33,7 +31,7 @@ const ConnectionTabConditions: Record<ConnectionTabKey, (thing: WoTThing) => boo
 
 const ConnectionTabLabels: Record<ConnectionTabKey, string> = {
     ...ThingTabLabels,
-    kubernetes: "Kubernetes Pod"
+    connection: "Connection"
 }
 
 export class ConnectionTabsManager extends TabManager{

@@ -6,12 +6,17 @@ import { ThingListScene } from 'pages/things/list/ThingsListScene';
 import { ThingListSceneRenderer } from 'pages/things/list/ThingsListRenderer';
 import { inferencePipelinesService } from 'services/inferencePipelinesService';
 import { describeApiError } from 'services/baseClient';
-import { mlUrls, pipelineListCard } from '../pipelineThing';
+import { mlUrls, pipelineFromThing } from '../pipelineThing';
 
 const PipelinesListRenderer = ThingListSceneRenderer('Pipeline', false, {
   showResourceThingsFilter: false,
+  // Same colours as the status badge of the pipeline details header
+  cardBadge: (thing) =>
+    pipelineFromThing(thing).status === 'active'
+      ? { label: 'Active', color: 'green' }
+      : { label: 'Paused', color: 'orange' },
   extraHeaderActions: () => (
-    <Button variant="secondary" icon="brain" onClick={() => locationService.push(mlUrls.models())}>
+    <Button variant="secondary" icon="layer-group" onClick={() => locationService.push(mlUrls.models())}>
       Manage models
     </Button>
   ),
@@ -50,7 +55,7 @@ export class PipelinesListScene extends ThingListScene {
           return;
         }
         this.setState({
-          things: result.items.map(pipelineListCard),
+          things: result.items,
           currentPage: result.items.length === 0 ? 1 : result.currentPage,
           totalPages: Math.max(1, result.totalPages),
           totalCount: result.totalCount,

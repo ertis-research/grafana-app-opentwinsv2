@@ -33,8 +33,12 @@ class ConnectionService extends BaseApiClient {
         return this.delete(`${SERVICE_ID}/connections/${encodeURIComponent(id)}`)
     }
 
-    getConnectionPod(id: string){
-        return this.get<any>(`${SERVICE_ID}/connections/${encodeURIComponent(id)}/pod`)
+    /**
+     * Pod running the connection. The list asks for one pod per card, so it can abort the request and turn the
+     * alert off: a connection without a pod is a normal case there, not an error worth a toast.
+     */
+    getConnectionPod(id: string, signal?: AbortSignal, showErrorAlert = true){
+        return this.get<any>(`${SERVICE_ID}/connections/${encodeURIComponent(id)}/pod`, undefined, undefined, signal, showErrorAlert)
     }
 
     getConnectionConfigMap(id: string){

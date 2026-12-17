@@ -1,11 +1,23 @@
 import React, { ReactNode, useEffect, useRef } from 'react';
-import { useStyles2, Button, Input, ConfirmModal, Icon, Checkbox } from '@grafana/ui';
+import { useStyles2, Button, Input, ConfirmModal, Icon, Checkbox, Badge, BadgeColor } from '@grafana/ui';
 import { SceneComponentProps } from '@grafana/scenes';
+import { WoTThing } from 'types/wot.types';
 import { ThingListScene } from './ThingsListScene';
 import { getThingListStyles } from './thingsList.styles';
 
+/** Small status label drawn over the image of a card. */
+export interface ThingCardBadge {
+  label: string;
+  color: BadgeColor;
+}
+
 /** Variations of the list for the concrete kinds of Things (connections, inference pipelines...). */
 export interface ThingListRendererOptions {
+  /**
+   * Status badge drawn in the corner of each card image. Receives the list scene so a list can read state it
+   * loads on its own (e.g. connection statuses); return null to draw no badge, e.g. while it is still loading.
+   */
+  cardBadge?: (thing: WoTThing, model: ThingListScene) => ThingCardBadge | null;
   /** Shows the "Show resource things" filter; only meaningful for the generic Things list. Defaults to true. */
   showResourceThingsFilter?: boolean;
   /** Extra buttons placed in the header, before the "Add" button. */
@@ -25,7 +37,7 @@ const describeDeletion = (targets: Array<{ id: string; title: string }>, entity:
 };
 
 export const ThingListSceneRenderer = (entityName = "Thing", selectionAllowed = false, options: ThingListRendererOptions = {}) => {
-const { showResourceThingsFilter = true, extraHeaderActions } = options;
+const { showResourceThingsFilter = true, extraHeaderActions, cardBadge } = options;
 const ThingListRenderer = ({ model }: SceneComponentProps<ThingListScene>) => {
   const styles = useStyles2(getThingListStyles);
 
@@ -131,6 +143,7 @@ const ThingListRenderer = ({ model }: SceneComponentProps<ThingListScene>) => {
       <div ref={gridRef} className={styles.grid}>
         {things.map((thing, index) => {
           const isSelected = selectedThings.has(thing.id);
+          const badge = cardBadge?.(thing, model) ?? null;
 
           // Determine the visual classes based on mode and selection
           let cardClass = styles.card;
@@ -149,6 +162,12 @@ const ThingListRenderer = ({ model }: SceneComponentProps<ThingListScene>) => {
               {isSelectionMode && (
                 <div className={`${styles.selectionIndicator} ${isSelected ? styles.selectionIndicatorActive : ''}`}>
                   {isSelected && '✓'}
+                </div>
+              )}
+
+              {badge && (
+                <div className={styles.cardBadge}>
+                  <Badge text={badge.label} color={badge.color} />
                 </div>
               )}
 

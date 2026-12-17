@@ -6,10 +6,8 @@ import React from "react";
 import { connectionService } from "services/connectionService";
 import { thingService } from "services/thingService";
 import { ConfigMap, Log, Pod } from "types/k8s.types"
-import { getAppEvents } from "@grafana/runtime";
 import { ROUTES } from "app-constants";
 import { prefixRoute } from "utils/utils.routing";
-import { BusEventWithPayload } from "@grafana/data";
 
 export interface ConnectionDetailsSceneState extends ThingDetailsSceneState{
     pod: Pod | null,
@@ -51,7 +49,9 @@ export class ConnectionDetailsScene extends ThingDetailsScene<ConnectionDetailsS
         this.setState({ isLoading: true });
 
         try{
-            const [td, tdState, podInfo, configMapInfo, podLogs] = await Promise.all([
+            // The connection and its state are what the page shows; the Kubernetes data degrades to empty
+            // states in the Connection tab when a call fails (e.g. the connection has no pod)
+            const [tdResult, stateResult, podResult, configMapResult, logsResult] = await Promise.allSettled([
                 connectionService.getConnection(this.state.thingId),
                 thingService.getThingStateById(this.state.thingId),
                 connectionService.getConnectionPod(this.state.thingId),
@@ -61,13 +61,16 @@ export class ConnectionDetailsScene extends ThingDetailsScene<ConnectionDetailsS
 
             if(!this.isActive) { return; }
 
+            if (tdResult.status === 'rejected') { throw tdResult.reason; }
+            if (stateResult.status === 'rejected') { throw stateResult.reason; }
+
             this.setState({
                 isLoading: false,
-                thing: td,
-                thingState: tdState,
-                pod: podInfo,
-                configMap: configMapInfo,
-                logs: podLogs
+                thing: tdResult.value,
+                thingState: stateResult.value,
+                pod: podResult.status === 'fulfilled' ? podResult.value : null,
+                configMap: configMapResult.status === 'fulfilled' ? configMapResult.value : null,
+                logs: logsResult.status === 'fulfilled' ? logsResult.value : []
             })
         }catch (err) {
             console.error("Error loading Thing details or state:", err);
@@ -109,43 +112,4 @@ export class ConnectionDetailsScene extends ThingDetailsScene<ConnectionDetailsS
             throw tdResult.reason;
         }
     }
-
-    public static reloadPodInfo = async () => {
-        await new Promise<void>((resolve) => {
-            // Fire the event and pass 'resolve' as the callback
-            getAppEvents().publish(new ReloadEvent({
-                onComplete: resolve 
-            }));
-        });
-    }
-
-    public activate() {
-        super.activate();
-        
-        // The instance listens for a global event when it mounts
-        const appEvents = getAppEvents();
-        const sub = appEvents.subscribe(ReloadEvent, async (event) => {
-            const {thingId} = this.state;
-            
-            const [podInfo, podLogs] = await Promise.all([
-                connectionService.getConnectionPod(thingId),
-                connectionService.getConnectionLogs(thingId)
-            ])
-            this.setState({ pod: podInfo, logs: podLogs });
-
-            if (event.payload.onComplete) {
-                event.payload.onComplete(); 
-    }
-        });
-
-        return () => sub.unsubscribe();
-    }
-}
-
-export type ReloadPayload = {
-    onComplete?: () => void
-}
-
-export class ReloadEvent extends BusEventWithPayload<ReloadPayload> {
-    public static type = 'UPDATE_FORM_EVENT';
 }
