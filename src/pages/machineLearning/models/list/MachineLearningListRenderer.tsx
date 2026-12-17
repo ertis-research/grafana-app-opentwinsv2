@@ -10,6 +10,7 @@ import { VersionTab } from "./VersionTab";
 import { DeploymentsTab } from "./DeploymentsTab";
 import { TryItTab } from "./TryItTab";
 import { getModelViewStyles } from "./modelView.styles";
+import { getOpenTwinsPermissions } from "utils/utils.permissions";
 
 /** While the model trains or deploys, its view refreshes itself this often. */
 const REFRESH_WHILE_BUSY_MS = 15000;
@@ -54,7 +55,8 @@ export const MachineLearningListRenderer = ({ model }: SceneComponentProps<any>)
         }
     }, [activeTab, tryDeploymentId, defaultDeployment, scene]);
 
-    const addModelButton = (
+    // Viewers can try deployed models but not train new ones
+    const addModelButton = !getOpenTwinsPermissions().canEdit ? null : (
         <Button variant="primary" style={{ height: '100%', width: '100%' }} icon="plus" onClick={(e) => scene.navigateToNew(e)}>
             Add model
         </Button>

@@ -23,22 +23,86 @@
     {
       "path": "api/*",
       "url": "{{ .JsonData.apiUrl }}",
-      "method": "*"
+      "method": "GET",
+      "reqRole": "Viewer"
+    },
+    {
+      "path": "api/*",
+      "url": "{{ .JsonData.apiUrl }}",
+      "method": "*",
+      "reqRole": "Editor"
     },
     {
       "path": "ml-api/*",
       "url": "{{ .JsonData.mlApiUrl }}",
-      "method": "*"
+      "method": "GET",
+      "reqRole": "Viewer"
+    },
+    {
+      "path": "ml-api/*",
+      "url": "{{ .JsonData.mlApiUrl }}",
+      "method": "*",
+      "reqRole": "Editor"
     },
     {
       "path": "inference-pipelines-api/*",
       "url": "{{ .JsonData.inferencePipelinesApiUrl }}",
-      "method": "*"
+      "method": "GET",
+      "reqRole": "Viewer"
+    },
+    {
+      "path": "inference-pipelines-api/*",
+      "url": "{{ .JsonData.inferencePipelinesApiUrl }}",
+      "method": "*",
+      "reqRole": "Editor"
+    },
+    {
+      "path": "bentloy-api/list_models",
+      "url": "{{ .JsonData.bentloyApiUrl }}/list_models",
+      "method": "POST",
+      "reqRole": "Viewer"
+    },
+    {
+      "path": "bentloy-api/deploy_status",
+      "url": "{{ .JsonData.bentloyApiUrl }}/deploy_status",
+      "method": "POST",
+      "reqRole": "Viewer"
+    },
+    {
+      "path": "bentloy-api/deployment_logs",
+      "url": "{{ .JsonData.bentloyApiUrl }}/deployment_logs",
+      "method": "POST",
+      "reqRole": "Viewer"
+    },
+    {
+      "path": "bentloy-api/build_logs",
+      "url": "{{ .JsonData.bentloyApiUrl }}/build_logs",
+      "method": "POST",
+      "reqRole": "Viewer"
+    },
+    {
+      "path": "bentloy-api/predict",
+      "url": "{{ .JsonData.bentloyApiUrl }}/predict",
+      "method": "POST",
+      "reqRole": "Viewer"
+    },
+    {
+      "path": "bentloy-api/batch_predict",
+      "url": "{{ .JsonData.bentloyApiUrl }}/batch_predict",
+      "method": "POST",
+      "reqRole": "Viewer"
     },
     {
       "path": "bentloy-api/*",
       "url": "{{ .JsonData.bentloyApiUrl }}",
-      "method": "*"
+      "method": "GET",
+      "reqRole": "Viewer"
+    },
+    {
+      "path": "bentloy-api/*",
+      "url": "{{ .JsonData.bentloyApiUrl }}",
+      "method": "*",
+      "reqRole": "Editor"
     }
   ],
   "includes": [
@@ -102,6 +166,7 @@
       "type": "page",
       "name": "Query",
       "path": "/a/ertis-opentwinsv2-app/semantics/query",
+      "role": "Editor",
       "addToNav": true,
       "defaultNav": false
     }

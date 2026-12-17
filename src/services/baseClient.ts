@@ -44,8 +44,17 @@ export function stripStackTrace(message: string): string {
     return cleaned || message;
 }
 
-/** Extracts the most useful message from a BackendSrv / fetch error. */
+/** Message for a 403 from the plugin proxy, which rejects the route when the org role is below its `reqRole`. */
+export const PERMISSION_DENIED_MESSAGE = "You don't have permission to perform this action (Editor role required).";
+
+/**
+ * Extracts the most useful message from a BackendSrv / fetch error. A 403 is reported as a missing role because the
+ * proxy answers it with a body ("plugin proxy route access denied") that tells the user nothing.
+ */
 export function describeApiError(error: any, fallback: string): string {
+    if (error?.status === 403) {
+        return PERMISSION_DENIED_MESSAGE;
+    }
     if (typeof error?.data === 'string' && error.data.trim()) {
         return stripStackTrace(error.data);
     }
@@ -215,7 +224,7 @@ export class BaseApiClient {
         const response = await fetch(`${this.proxyBaseUrl}${endpoint}`, { method: 'GET', signal });
         if (!response.ok) {
             const errorText = await response.text();
-            throw new Error(`Error ${response.status}: ${errorText}`);
+            throw Object.assign(new Error(`Error ${response.status}: ${errorText}`), { status: response.status });
         }
         return response.text();
     }

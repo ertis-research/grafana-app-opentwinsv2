@@ -7,12 +7,14 @@ import { ListSplitRenderer } from "pages/listsplitview/ListSplitRenderer";
 import React from "react";
 import { KIND_APPEARANCE } from "pages/overview/OverviewNode";
 import type { TwinsListScene } from "./TwinsListScene";
+import { getOpenTwinsPermissions } from "utils/utils.permissions";
 
 export const TwinsListRenderer = ({model, entity, graphScene}: SceneComponentProps<any> & {entity: string} & {graphScene: KnowledgeGraphScene}) => {
       const typedModel = model as TwinsListScene;
       const { selected } = typedModel.useState();
       const exportButton = <ExportButton itemId={selected} formats={['ttl', 'jsonld', 'nquads']} fetchExport={typedModel.exportTwin}/>;
-      const twinInput = (
+      // Viewers can still export, but not create or import twins
+      const twinInput = !getOpenTwinsPermissions().canEdit ? null : (
         // Creating from scratch is the main flow, so Add twin takes the remaining width and Import stays compact
         <div style={{ display: 'flex', gap: '8px', width: '100%' }}>
           <Button variant="primary" icon="plus" style={{ flex: 1 }} onClick={(e) => typedModel.navigateToNew(e)}>Add twin</Button>

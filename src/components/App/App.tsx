@@ -5,7 +5,7 @@ import { AppRootProps, GrafanaTheme2 } from '@grafana/data';
 import { PluginPropsContext } from '../../utils/utils.plugin';
 import { ontologiesPage } from 'pages/ontologies/ontologiesPage';
 import { AppHeader } from './AppHeader';
-import { useStyles2 } from '@grafana/ui';
+import { Alert, TextLink, useStyles2 } from '@grafana/ui';
 import { css } from '@emotion/css';
 import { overviewPage } from 'pages/overview/overviewPage';
 import { thingsListPage } from 'pages/things/list/thingsListPage';
@@ -28,6 +28,7 @@ import { modelsPage } from 'pages/machineLearning/models/modelsPage';
 import { trainingNewFormPage } from 'pages/machineLearning/models/form/trainingNewFormPage';
 import { validationPage } from 'pages/validation/validationPage';
 import { trackPluginHistory } from 'utils/utils.navigation';
+import { getOpenTwinsPermissions } from 'utils/utils.permissions';
 
 // Back buttons need to know which earlier history entries are pages of the plugin
 trackPluginHistory();
@@ -105,6 +106,31 @@ const isBrowserScrollPage = (pathname: string, basePath: string) => {
     return new RegExp(`${escapeRegExp(basePath)}/${routePattern}$`).test(path);
   });
 };
+
+/** Create/edit pages and the query page: Viewers get a notice instead, with the page they should go back to. */
+const EDITOR_ONLY_PAGES: ReadonlyArray<{ pattern: RegExp; listRoute: ROUTES; listLabel: string }> = [
+  { pattern: new RegExp(`^${ROUTES.Twins}/new$`), listRoute: ROUTES.Twins, listLabel: 'Twins' },
+  { pattern: new RegExp(`^${ROUTES.Things}/new$`), listRoute: ROUTES.Things, listLabel: 'Things' },
+  { pattern: new RegExp(`^${ROUTES.Connections}/new$`), listRoute: ROUTES.Connections, listLabel: 'Connections' },
+  { pattern: new RegExp(`^${ROUTES.InferencePipelines}/new$`), listRoute: ROUTES.Inference, listLabel: 'Inference Pipelines' },
+  { pattern: new RegExp(`^${ROUTES.InferencePipelines}/[^/]+/edit$`), listRoute: ROUTES.Inference, listLabel: 'Inference Pipelines' },
+  { pattern: new RegExp(`^${ROUTES.Models}/new$`), listRoute: ROUTES.Models, listLabel: 'Models' },
+  // SPARQL queries go out as POST, which the proxy only allows to Editors
+  { pattern: new RegExp(`^${ROUTES.Query}$`), listRoute: ROUTES.Overview, listLabel: 'Overview' },
+];
+
+/** Notice shown instead of a create/edit page when the user lacks the Editor role. */
+function EditorRoleRequired({ listRoute, listLabel }: { listRoute: ROUTES; listLabel: string }) {
+  return (
+    <Alert severity="warning" title="This action requires the Editor role">
+      Your Grafana role is read-only here. Ask an administrator for the Editor role, or go back to{' '}
+      <TextLink href={prefixRoute(listRoute)} inline>
+        {listLabel}
+      </TextLink>
+      .
+    </Alert>
+  );
+}
 
 function getSceneApp() {
   return new SceneApp({
@@ -192,6 +218,10 @@ function AppWithScenes() {
     return <Navigate to={`${prefixRoute(redirectRoute)}${search}`} replace />;
   }
 
+  const editorOnlyPage = getOpenTwinsPermissions().canEdit
+    ? undefined
+    : EDITOR_ONLY_PAGES.find(({ pattern }) => pluginRoute !== undefined && pattern.test(pluginRoute));
+
   return (
     <div className={`${styles.appContainer} ${browserScroll} otv2-intial`}>
       <div className={`${styles.appLayout} ${browserScroll}`}>
@@ -200,7 +230,11 @@ function AppWithScenes() {
 
         {/* Scene Render Area */}
         <div className={`${styles.sceneContainer} ${browserScroll} scene-initial`}>
-          <scene.Component model={scene} />
+          {editorOnlyPage ? (
+            <EditorRoleRequired listRoute={editorOnlyPage.listRoute} listLabel={editorOnlyPage.listLabel} />
+          ) : (
+            <scene.Component model={scene} />
+          )}
         </div>
       </div>
     </div>

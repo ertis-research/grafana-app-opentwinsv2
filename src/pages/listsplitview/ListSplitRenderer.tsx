@@ -6,6 +6,7 @@ import { getStyles } from "./listSplit.styles";
 import { EmptyStateIcon } from "components/EmptyState/EmptyStateIcon";
 import { useParams } from "react-router-dom";
 import { LIST_SPLIT_ITEM_ROUTE_PARAM } from "./listSplitPage";
+import { getOpenTwinsPermissions } from "utils/utils.permissions";
 
 export const ListSplitRenderer = ( {
   model, 
@@ -22,7 +23,8 @@ export const ListSplitRenderer = ( {
   loadingMessage = "Building Graph"
 }:  
   SceneComponentProps<ListSplitScene> & 
-  {inputComponent: React.JSX.Element} & 
+  /** Create/import controls above the list; `null` hides the whole block (e.g. for read-only Viewers). */
+  {inputComponent: React.JSX.Element | null} & 
   {viewComponent: React.JSX.Element} & 
   {entityName: string} & 
   {headerComponent?: React.JSX.Element} & 
@@ -39,6 +41,7 @@ export const ListSplitRenderer = ( {
   {loadingMessage?: string}) => {
     const state = model.useState();
     const styles = useStyles2(getStyles);
+    const { canEdit } = getOpenTwinsPermissions();
 
     const [showJsonLd, setShowJsonLd] = useState(false);
     const [jsonLdCopied, setJsonLdCopied] = useState(false);
@@ -112,14 +115,16 @@ export const ListSplitRenderer = ( {
               {showJsonLd ? 'Hide JSON-LD' : 'View JSON-LD'}
             </Button>
             {headerActions}
-            <Button
-              variant="destructive"
-              icon={state.deleting ? "spinner" : "trash-alt"}
-              onClick={() => setIsDeleteModalOpen(true)}
-              disabled={!state.selected || state.deleting}
-            >
-              {state.deleting ? 'Deleting...' : `Delete ${entityName}`}
-            </Button>
+            {canEdit && (
+              <Button
+                variant="destructive"
+                icon={state.deleting ? "spinner" : "trash-alt"}
+                onClick={() => setIsDeleteModalOpen(true)}
+                disabled={!state.selected || state.deleting}
+              >
+                {state.deleting ? 'Deleting...' : `Delete ${entityName}`}
+              </Button>
+            )}
           </div>
         </>)
 
@@ -142,9 +147,11 @@ export const ListSplitRenderer = ( {
       {/* ========================================= */}
       <div className={styles.sidebar}>
 
-        <div className={styles.graphHeader}>
-          {inputComponent}
-        </div>
+        {inputComponent && (
+          <div className={styles.graphHeader}>
+            {inputComponent}
+          </div>
+        )}
 
 
         {/* Row 2: Search and Infinite Scroll List */}

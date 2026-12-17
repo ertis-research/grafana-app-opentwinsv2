@@ -10,6 +10,7 @@ import { ThingDetailsScene } from './ThingDetailsScene';
 import { TabElement } from '../../TabManager';
 import { TabKey } from "../../../app-constants";
 import { WoTThing } from 'types/wot.types';
+import { getOpenTwinsPermissions } from 'utils/utils.permissions';
 
 /**
  * Tab to show: the requested one, or the overview when it does not apply to this Thing. The URL can ask
@@ -70,6 +71,10 @@ export interface DeleteThingButtonProps {
  */
 export const DeleteThingButton = ({ entityLabel, entityName, onDelete, isDeleting }: DeleteThingButtonProps) => {
   const [isConfirmOpen, setConfirmOpen] = useState(false);
+  // Viewers cannot delete: the proxy would answer 403
+  if (!getOpenTwinsPermissions().canEdit) {
+    return null;
+  }
   return (
     <>
       <Button

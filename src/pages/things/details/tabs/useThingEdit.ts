@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
 import { describeApiError } from 'services/baseClient';
+import { getOpenTwinsPermissions } from 'utils/utils.permissions';
 import type { ThingDetailsScene } from '../ThingDetailsScene';
 
 /**
@@ -35,5 +36,8 @@ export function useThingEdit(scene: ThingDetailsScene | undefined) {
 
   const clearError = useCallback(() => setError(undefined), []);
 
-  return { runEdit, isSaving, error, clearError, canEdit: !!scene };
+  // Editable only inside a details scene, and only for users whose role lets them save (Editor or Admin)
+  const canEdit = !!scene && getOpenTwinsPermissions().canEdit;
+
+  return { runEdit, isSaving, error, clearError, canEdit };
 }

@@ -11,6 +11,7 @@ import { parsePrediction, RunFeature, runFeatures } from './ludwigRun';
 import { versionNumber } from './modelLifecycle';
 import { getModelViewStyles } from './modelView.styles';
 import { describeTryInputProblems, emptyRow, findTryInputProblems, Row, typedValue } from './tryItInputs';
+import { getOpenTwinsPermissions } from 'utils/utils.permissions';
 
 const PLACEHOLDERS: Record<string, string> = { number: 'e.g. 21.5', category: 'e.g. warning', text: 'Some text', date: 'e.g. 2026-01-31' };
 
@@ -82,17 +83,19 @@ export const UseInPipelineButton = ({
   size?: 'sm' | 'md';
   /** Deployment the pipeline form opens with as its deployed model; none leaves the field empty. */
   deployment?: DeployedModel;
-}) => (
-  <Button
-    variant="secondary"
-    fill="outline"
-    size={size}
-    icon="arrow-right"
-    onClick={() => locationService.push(mlUrls.newPipeline(deployment && bentloyModelName(deployment)))}
-  >
-    {children}
-  </Button>
-);
+}) =>
+  // The button leads to the create-pipeline page, which Viewers cannot use
+  getOpenTwinsPermissions().canEdit ? (
+    <Button
+      variant="secondary"
+      fill="outline"
+      size={size}
+      icon="arrow-right"
+      onClick={() => locationService.push(mlUrls.newPipeline(deployment && bentloyModelName(deployment)))}
+    >
+      {children}
+    </Button>
+  ) : null;
 
 /**
  * Tries a deployment of the model: one row (or several) of input values, and the predicted value of

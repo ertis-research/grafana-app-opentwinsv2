@@ -9,6 +9,7 @@ import { pipelineFromThing } from '../../pipelineThing';
 import { describeCron, humanizePipelineDescription } from '../../form/pipelinePayload';
 import { ROUTES } from 'app-constants';
 import { prefixRoute } from 'utils/utils.routing';
+import { getOpenTwinsPermissions } from 'utils/utils.permissions';
 import type { PipelineDetailsScene } from '../PipelineDetailsScene';
 
 const EXECUTION_STATUS_TONES = { succeeded: 'success', failed: 'error', running: 'info' } as const;
@@ -81,25 +82,27 @@ export const PipelineTab = ({ scene }: { scene: PipelineDetailsScene }) => {
                 {pipeline.targetEvents.length} output {pipeline.targetEvents.length === 1 ? 'event' : 'events'}
               </span>{' '}
             </div>
-            <div className={toolbarClassName}>
-              {/* A paused pipeline's main action is to resume it, so Resume takes the primary style then */}
-              <Button
-                variant={isActive ? 'primary' : 'secondary'}
-                icon="bolt"
-                onClick={scene.runNow}
-                disabled={isActionRunning}
-              >
-                Run now
-              </Button>
-              <Button
-                variant={isActive ? 'secondary' : 'primary'}
-                icon={isActive ? 'pause' : 'play'}
-                onClick={scene.togglePause}
-                disabled={isActionRunning}
-              >
-                {isActive ? 'Pause' : 'Resume'}
-              </Button>
-            </div>
+            {getOpenTwinsPermissions().canEdit && (
+              <div className={toolbarClassName}>
+                {/* A paused pipeline's main action is to resume it, so Resume takes the primary style then */}
+                <Button
+                  variant={isActive ? 'primary' : 'secondary'}
+                  icon="bolt"
+                  onClick={scene.runNow}
+                  disabled={isActionRunning}
+                >
+                  Run now
+                </Button>
+                <Button
+                  variant={isActive ? 'secondary' : 'primary'}
+                  icon={isActive ? 'pause' : 'play'}
+                  onClick={scene.togglePause}
+                  disabled={isActionRunning}
+                >
+                  {isActive ? 'Pause' : 'Resume'}
+                </Button>
+              </div>
+            )}
           </div>
         </section>
 

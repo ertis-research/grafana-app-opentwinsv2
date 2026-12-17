@@ -6,6 +6,7 @@ import logoSrc from '../../img/logo.svg';
 import pluginJson from 'plugin.json';
 import { NAV_GROUPS, ROUTES } from 'app-constants';
 import { getAppHeaderStyles } from './AppHeader.styles';
+import { getOpenTwinsPermissions } from 'utils/utils.permissions';
 
 /** Entry of the header navigation. A section with `children` groups them and has no page of its own. */
 interface NavItem {
@@ -22,6 +23,7 @@ interface AppHeaderProps {
 
 export const AppHeader = ({ basePath }: AppHeaderProps) => {
   const styles = useStyles2(getAppHeaderStyles);
+  const { canEdit, canConfigure } = getOpenTwinsPermissions();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   // useLocation hooks into the router to re-render when the URL changes
@@ -36,7 +38,9 @@ export const AppHeader = ({ basePath }: AppHeaderProps) => {
     ...NAV_GROUPS.map((group) => ({
       path: `${basePath}/${group.route}`,
       label: group.label,
-      children: group.sections.map(({ route, label, parentRoute }) => ({ path: `${basePath}/${route}`, label, isSubsection: Boolean(parentRoute) })),
+      children: group.sections
+        .filter(({ editorOnly }) => canEdit || !editorOnly)
+        .map(({ route, label, parentRoute }) => ({ path: `${basePath}/${route}`, label, isSubsection: Boolean(parentRoute) })),
     })),
   ];
 
@@ -154,20 +158,22 @@ export const AppHeader = ({ basePath }: AppHeaderProps) => {
 
       {/* Actions (Config Icon & Mobile Toggle) */}
       <div className={styles.actionsContainer}>
-        <a
-          href={`/plugins/${pluginJson.id}?page=configuration`}
-          onClick={(e) => handleNavigation(e, `/plugins/${pluginJson.id}?page=configuration`)}
-          title="Plugin Configuration"
-        >
-          <Icon
-            name="cog"
-            size="lg"
-            style={{
-              color: isConfigActive ? 'var(--text-link)' : 'var(--text-color-weak)',
-              cursor: 'pointer',
-            }}
-          />
-        </a>
+        {canConfigure && (
+          <a
+            href={`/plugins/${pluginJson.id}?page=configuration`}
+            onClick={(e) => handleNavigation(e, `/plugins/${pluginJson.id}?page=configuration`)}
+            title="Plugin Configuration"
+          >
+            <Icon
+              name="cog"
+              size="lg"
+              style={{
+                color: isConfigActive ? 'var(--text-link)' : 'var(--text-color-weak)',
+                cursor: 'pointer',
+              }}
+            />
+          </a>
+        )}
 
         <div className={styles.mobileMenuToggle}>
           <IconButton

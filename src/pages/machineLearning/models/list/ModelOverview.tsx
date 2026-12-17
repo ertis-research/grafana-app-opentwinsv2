@@ -7,6 +7,7 @@ import { isExperimentTrainingActive, LIFECYCLE_STEPS, LifecycleStepState, ModelS
 import { formatRunDuration } from './ludwigRun';
 import { getModelViewStyles, toneColor } from './modelView.styles';
 import { getStyles as getListSplitStyles } from 'pages/listsplitview/listSplit.styles';
+import { getOpenTwinsPermissions } from 'utils/utils.permissions';
 
 const formatTime = (ts?: number | null) => (ts ? new Date(ts).toLocaleString() : undefined);
 
@@ -75,6 +76,7 @@ export const ModelOverview = ({ scene, stage }: { scene: MachineLearningListScen
   const listSplitStyles = useStyles2(getListSplitStyles);
   const state = scene.useState() as unknown as MachineLearningListSceneState;
   const { selected, runs, selectedRunId, deleting, loadingView, refreshing, autoRefreshInterval, experiment, cancelling } = state;
+  const { canEdit } = getOpenTwinsPermissions();
   const [isDeleteOpen, setDeleteOpen] = useState(false);
   const [isCancelOpen, setCancelOpen] = useState(false);
 
@@ -103,21 +105,30 @@ export const ModelOverview = ({ scene, stage }: { scene: MachineLearningListScen
             onRefresh={scene.refreshSelected}
             onIntervalChanged={scene.setAutoRefreshInterval}
           />
-          <Tooltip content="A training is in progress. Wait for it to finish or cancel it to train another version." show={isTrainingActive ? undefined : false}>
-            <span>
-              <Button variant="secondary" icon="plus" disabled={isTrainingActive} onClick={() => scene.navigateToNewVersion(selected)}>
-                New version
-              </Button>
-            </span>
-          </Tooltip>
-          {isTrainingActive && (
-            <Button variant="destructive" fill="outline" icon={cancelling ? 'spinner' : 'times'} disabled={cancelling} onClick={() => setCancelOpen(true)}>
-              {cancelling ? 'Cancelling…' : 'Cancel training'}
-            </Button>
+          {canEdit && (
+            <>
+              {/* The span keeps the tooltip working while the button is disabled, to explain why */}
+              <Tooltip content={isTrainingActive ? 'A training is in progress. Wait for it to finish or cancel it to train another version.' : 'New version'}>
+                <span>
+                  <Button variant="secondary" icon="plus" aria-label="New version" disabled={isTrainingActive} onClick={() => scene.navigateToNewVersion(selected)} />
+                </span>
+              </Tooltip>
+              {isTrainingActive && (
+                <Button variant="destructive" fill="outline" icon={cancelling ? 'spinner' : 'times'} disabled={cancelling} onClick={() => setCancelOpen(true)}>
+                  {cancelling ? 'Cancelling…' : 'Cancel training'}
+                </Button>
+              )}
+              <Button
+                variant="destructive"
+                fill="outline"
+                icon={deleting ? 'spinner' : 'trash-alt'}
+                tooltip="Delete model"
+                aria-label="Delete model"
+                disabled={deleting}
+                onClick={() => setDeleteOpen(true)}
+              />
+            </>
           )}
-          <Button variant="destructive" fill="outline" icon="trash-alt" disabled={deleting} onClick={() => setDeleteOpen(true)}>
-            Delete model
-          </Button>
         </div>
       </div>
 

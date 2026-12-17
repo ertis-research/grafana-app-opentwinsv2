@@ -25,6 +25,8 @@ export interface NavSection {
   label: string;
   /** Section this one belongs to: it is listed right under it, marked as part of it. */
   parentRoute?: ROUTES;
+  /** Only listed for users with the Editor role, because the proxy rejects what the page sends for Viewers. */
+  editorOnly?: boolean;
 }
 
 /**
@@ -50,7 +52,8 @@ export const NAV_GROUPS: ReadonlyArray<{ route: ROUTES; label: string; sections:
     sections: [
       { route: ROUTES.Ontologies, label: 'Ontologies' },
       { route: ROUTES.Validation, label: 'Validation' },
-      { route: ROUTES.Query, label: 'Query' },
+      // SPARQL queries are sent with POST, which the proxy only allows to Editors until there is a read-only endpoint
+      { route: ROUTES.Query, label: 'Query', editorOnly: true },
     ],
   },
 ];

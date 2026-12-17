@@ -7,6 +7,7 @@ import { lastValueFrom } from 'rxjs';
 import { testIds } from '../testIds';
 import { FormSection } from '../forms/FormSection';
 import { describeApiError } from '../../services/baseClient';
+import { getOpenTwinsPermissions } from '../../utils/utils.permissions';
 
 /** Non-sensitive plugin settings saved in Grafana. Each URL is read by a route of `plugin.json` (the plugin proxy). */
 type JsonData = {
@@ -116,6 +117,7 @@ export interface AppConfigProps extends PluginConfigPageProps<AppPluginMeta<Json
 
 const AppConfig = ({ plugin }: AppConfigProps) => {
   const s = useStyles2(getStyles);
+  const { canConfigure } = getOpenTwinsPermissions();
   const { enabled, pinned, jsonData } = plugin.meta;
   const [urls, setUrls] = useState<ServiceUrls>({
     apiUrl: normalizeServiceUrl(jsonData?.apiUrl),
@@ -225,6 +227,11 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
 
   return (
     <form onSubmit={saveAndTestConnections} className={s.form}>
+      {!canConfigure && (
+        <Alert severity="info" title="Read-only configuration">
+          Only users with the Admin role can change the plugin configuration.
+        </Alert>
+      )}
       <p className={s.intro}>
         Tell the plugin where each OpenTwins service is running. It reaches them through the Grafana proxy, so the URLs only need to be
         reachable from the Grafana server.
@@ -285,11 +292,13 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
         </Alert>
       )}
 
-      <div className={s.footer}>
-        <Button type="submit" variant="primary" icon="save" data-testid={testIds.appConfig.submit} disabled={areActionsDisabled}>
-          Save configuration
-        </Button>
-      </div>
+      {canConfigure && (
+        <div className={s.footer}>
+          <Button type="submit" variant="primary" icon="save" data-testid={testIds.appConfig.submit} disabled={areActionsDisabled}>
+            Save configuration
+          </Button>
+        </div>
+      )}
     </form>
   );
 };

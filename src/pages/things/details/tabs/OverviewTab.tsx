@@ -9,6 +9,7 @@ import type { ThingDetailsScene } from '../ThingDetailsScene';
 import { applyGraphEdits, pendingSubscriptionKeys } from './overview/graphEdits';
 import { RuleEditorModal } from './rules/RuleEditorModal';
 import { SubscriptionFormModal } from './SubscriptionFormModal';
+import { getOpenTwinsPermissions } from 'utils/utils.permissions';
 
 // In a new tab, so a misclick does not lose the exploration of the current graph
 const openThingOverview = (thingId: string) => window.open(thingOverviewUrl(thingId), '_blank', 'noopener');
@@ -121,7 +122,8 @@ export const OverviewTab: React.FC<{ thing: WoTThing; thingState: StateWrapper; 
         </div>
       )}
       <div className={styles.reactFlowContainer}>
-        {scene ? (
+        {/* Viewers get the read-only graph: it has no edit entries and no draft to save */}
+        {scene && getOpenTwinsPermissions().canEdit ? (
           <EditableThingGraph thing={thing} thingState={thingState} scene={scene} />
         ) : (
           <ThingDescriptionGraph key={thing.id} thing={thing} thingState={thingState} onOpenThing={openThingOverview} />

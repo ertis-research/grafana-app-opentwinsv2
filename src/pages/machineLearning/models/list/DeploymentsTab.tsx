@@ -27,6 +27,7 @@ import {
 import { LogsPanel, type LogsSnapshot } from './LogsPanel';
 import { getModelViewStyles } from './modelView.styles';
 import { UseInPipelineButton } from './TryItTab';
+import { getOpenTwinsPermissions } from 'utils/utils.permissions';
 
 const formatTime = (iso?: string) => (iso ? new Date(iso).toLocaleString() : '');
 
@@ -165,6 +166,8 @@ const BuildLogsPanel = ({ operation }: { operation: DeployingOp }) => {
  */
 export const DeploymentsTab = ({ scene, deployments, operations }: { scene: MachineLearningListScene; deployments: DeployedModel[]; operations: DeployingOp[] }) => {
   const styles = useStyles2(getModelViewStyles);
+  // Viewers see the deployments and can try them, but cannot deploy or delete anything
+  const { canEdit } = getOpenTwinsPermissions();
   const state = scene.useState() as unknown as MachineLearningListSceneState;
   const { selected, runs, selectedRunId, deploymentsError, deploying, isOperationsOpen } = state;
   const [deployName, setDeployName] = useState('');
@@ -220,6 +223,7 @@ export const DeploymentsTab = ({ scene, deployments, operations }: { scene: Mach
     <>
       {deploymentsError && <div className={styles.emptyState}>The deployments are unavailable: {deploymentsError}</div>}
 
+      {canEdit && (
       <section className={styles.card}>
         <h4 className={styles.cardTitle}>Deploy version {version ?? '–'}</h4>
         <p className={styles.cardHint}>
@@ -264,6 +268,7 @@ export const DeploymentsTab = ({ scene, deployments, operations }: { scene: Mach
           </Alert>
         )}
       </section>
+      )}
 
       {(inProgress.length > 0 || failedOperations.length > 0) && (
         <section className={styles.card}>
@@ -312,7 +317,9 @@ export const DeploymentsTab = ({ scene, deployments, operations }: { scene: Mach
                   Try it
                 </Button>
                 <UseInPipelineButton size="sm" deployment={deployment}>Use in pipeline</UseInPipelineButton>
-                <IconButton name="trash-alt" aria-label={`Delete ${deployment.id}`} tooltip="Delete deployment" onClick={() => setDeploymentToDelete(deployment.id)} />
+                {canEdit && (
+                  <IconButton name="trash-alt" aria-label={`Delete ${deployment.id}`} tooltip="Delete deployment" onClick={() => setDeploymentToDelete(deployment.id)} />
+                )}
               </div>
             </div>
           </div>
@@ -404,6 +411,7 @@ const OperationsModal = ({ scene }: { scene: MachineLearningListScene }) => {
   // Without the model they serve, these deployments are not shown in any model: only here
   const unassigned = models.filter((model) => !model.experimentName && !model.runId).length;
   const hasDeletingOperation = operations.some(isOperationDeleting);
+  const { canEdit } = getOpenTwinsPermissions();
 
   // The deletion is asynchronous: keep reloading until the operations disappear or fail
   useEffect(() => {
@@ -436,14 +444,16 @@ const OperationsModal = ({ scene }: { scene: MachineLearningListScene }) => {
                 text={operationStep(operation.status)}
                 color={operationColor(operation.status)}
               />
-              <IconButton
-                style={{ marginLeft: 'auto' }}
-                name="trash-alt"
-                aria-label={`Delete operation ${operation.deployedName}`}
-                tooltip="Removes the operation from the history. It only removes the model if this operation created it and it was not replaced. To remove a deployed model, use Delete deployment."
-                disabled={isOperationDeleting(operation)}
-                onClick={() => scene.deleteOperation(operation.id)}
-              />
+              {canEdit && (
+                <IconButton
+                  style={{ marginLeft: 'auto' }}
+                  name="trash-alt"
+                  aria-label={`Delete operation ${operation.deployedName}`}
+                  tooltip="Removes the operation from the history. It only removes the model if this operation created it and it was not replaced. To remove a deployed model, use Delete deployment."
+                  disabled={isOperationDeleting(operation)}
+                  onClick={() => scene.deleteOperation(operation.id)}
+                />
+              )}
             </div>
             <span className={cx(styles.muted, styles.mono)}>{operation.imageRef}</span>
             <span className={styles.muted}>Updated {formatTime(operation.updatedAt)}</span>

@@ -10,6 +10,7 @@ import { inferencePipelinesService, InferencePipelineStatus, PipelineExecution }
 import { StateWrapper, thingService } from 'services/thingService';
 import { buildPipelineThingState, isPipelineThingId, mlUrls, pipelineFromThing, pipelineIdFromRoute } from '../pipelineThing';
 import { PipelineTabsManager } from './PipelineTabs';
+import { getOpenTwinsPermissions } from 'utils/utils.permissions';
 
 /**
  * Outcome of the last control action. Run, pause, resume and reload are reported inside the pipeline tab, where
@@ -34,7 +35,7 @@ export interface PipelineDetailsSceneState extends ThingDetailsSceneState {
 }
 
 /**
- * Controls of the details header, visible on every tab: edit, duplicate, reload and delete.
+ * Controls of the details header, visible on every tab: reload, edit, duplicate and delete.
  * Run and pause live in the pipeline tab. All actions are disabled while one is running,
  * as the API handles one change at a time.
  */
@@ -44,34 +45,41 @@ const PipelineHeaderActions = ({ model }: { model: PipelineDetailsScene }) => {
   const pipeline = pipelineFromThing(thing);
   const isActionRunning = runningAction !== undefined;
 
+  // Viewers can only reload: editing, duplicating and deleting are hidden for them
+  const { canEdit } = getOpenTwinsPermissions();
+
   return (
     <>
-      <Button
-        variant="secondary"
-        icon="pen"
-        tooltip="Edit pipeline"
-        aria-label="Edit pipeline"
-        onClick={() => locationService.push(mlUrls.editPipeline(pipeline.id))}
-        disabled={isActionRunning}
-      />
-      <Button
-        variant="secondary"
-        icon="copy"
-        tooltip="Duplicate pipeline"
-        aria-label="Duplicate pipeline"
-        onClick={() => locationService.push(mlUrls.duplicatePipeline(pipeline.id))}
-        disabled={isActionRunning}
-      />
       <DetailsReloadAction model={model} entityLabel="pipeline" />
-      <Button
-        variant="destructive"
-        fill="outline"
-        icon={runningAction === 'delete' ? 'spinner' : 'trash-alt'}
-        tooltip="Delete pipeline"
-        aria-label="Delete pipeline"
-        onClick={() => setDeleteModalOpen(true)}
-        disabled={isActionRunning}
-      />
+      {canEdit && (
+        <>
+          <Button
+            variant="secondary"
+            icon="pen"
+            tooltip="Edit pipeline"
+            aria-label="Edit pipeline"
+            onClick={() => locationService.push(mlUrls.editPipeline(pipeline.id))}
+            disabled={isActionRunning}
+          />
+          <Button
+            variant="secondary"
+            icon="copy"
+            tooltip="Duplicate pipeline"
+            aria-label="Duplicate pipeline"
+            onClick={() => locationService.push(mlUrls.duplicatePipeline(pipeline.id))}
+            disabled={isActionRunning}
+          />
+          <Button
+            variant="destructive"
+            fill="outline"
+            icon={runningAction === 'delete' ? 'spinner' : 'trash-alt'}
+            tooltip="Delete pipeline"
+            aria-label="Delete pipeline"
+            onClick={() => setDeleteModalOpen(true)}
+            disabled={isActionRunning}
+          />
+        </>
+      )}
       <ConfirmModal
         isOpen={isDeleteModalOpen}
         title="Delete pipeline"

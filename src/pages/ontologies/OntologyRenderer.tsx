@@ -6,12 +6,14 @@ import { ExportButton } from "components/ExportButton/ExportButton";
 import { ImportButton } from "components/ImportButton/ImportButton";
 import type { OntologyScene } from "./OntologyScene";
 import { KIND_APPEARANCE } from "pages/overview/OverviewNode";
+import { getOpenTwinsPermissions } from "utils/utils.permissions";
 
 export const OntologyRenderer = ({model, entity, graphScene}: SceneComponentProps<any> & {entity: string} & {graphScene: KnowledgeGraphScene}) => {
   const typedModel = model as OntologyScene;
   const state = typedModel.useState();
 
-  const ontologyInput = (
+  // Viewers can still export, but not import ontologies
+  const ontologyInput = !getOpenTwinsPermissions().canEdit ? null : (
     <ImportButton
       entityName={entity}
       formats={['ttl']}

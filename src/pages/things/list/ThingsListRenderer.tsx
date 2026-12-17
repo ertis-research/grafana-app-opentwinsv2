@@ -4,6 +4,7 @@ import { SceneComponentProps } from '@grafana/scenes';
 import { WoTThing } from 'types/wot.types';
 import { ThingListScene } from './ThingsListScene';
 import { getThingListStyles } from './thingsList.styles';
+import { getOpenTwinsPermissions } from 'utils/utils.permissions';
 
 /** Small status label drawn over the image of a card. */
 export interface ThingCardBadge {
@@ -40,6 +41,8 @@ export const ThingListSceneRenderer = (entityName = "Thing", selectionAllowed = 
 const { showResourceThingsFilter = true, extraHeaderActions, cardBadge } = options;
 const ThingListRenderer = ({ model }: SceneComponentProps<ThingListScene>) => {
   const styles = useStyles2(getThingListStyles);
+  // Viewers only browse: creating and deleting is hidden for them
+  const { canEdit } = getOpenTwinsPermissions();
 
   // Extraemos todo el estado desde el modelo
   const {
@@ -94,7 +97,7 @@ const ThingListRenderer = ({ model }: SceneComponentProps<ThingListScene>) => {
         <div className={styles.headerActions}>
 
           {/* Contextual buttons based on Selection Mode */}
-          {selectionAllowed && isSelectionMode ? (
+          {canEdit && selectionAllowed && isSelectionMode ? (
             <>
               <Button
                 variant="secondary"
@@ -117,13 +120,15 @@ const ThingListRenderer = ({ model }: SceneComponentProps<ThingListScene>) => {
             </>
           ) : (
             <>
-              {selectionAllowed ? (<Button variant="secondary" onClick={model.toggleSelectionMode} icon="check-square">
+              {canEdit && selectionAllowed ? (<Button variant="secondary" onClick={model.toggleSelectionMode} icon="check-square">
                 Select Items
               </Button>) : (<></>)}
               {extraHeaderActions?.()}
-              <Button onClick={model.handleCreate} icon="plus">
-                Add {entityName.toLowerCase()}
-              </Button>
+              {canEdit && (
+                <Button onClick={model.handleCreate} icon="plus">
+                  Add {entityName.toLowerCase()}
+                </Button>
+              )}
             </>
           )}
 
@@ -189,7 +194,7 @@ const ThingListRenderer = ({ model }: SceneComponentProps<ThingListScene>) => {
               </div>
 
               {/* Hide individual delete buttons when in selection mode to avoid confusion */}
-              {(!selectionAllowed || !isSelectionMode) && (
+              {canEdit && (!selectionAllowed || !isSelectionMode) && (
                 <div className={styles.cardActions}>
                   <Button
                     variant="destructive"
