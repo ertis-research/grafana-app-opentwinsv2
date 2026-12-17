@@ -3,7 +3,8 @@ import { css } from '@emotion/css';
 import {
   SceneComponentProps,
 } from '@grafana/scenes';
-import { useStyles2, Spinner, Button, Alert, ConfirmModal } from '@grafana/ui';
+import { useStyles2, Spinner, Button, Alert, ConfirmModal, RefreshPicker } from '@grafana/ui';
+import { AUTO_REFRESH_INTERVALS } from 'pages/machineLearning/models/list/MachineLearningListScene';
 import { getThingDetailsStyles } from './thingDetails.styles';
 import { ThingDetailsScene } from './ThingDetailsScene';
 import { TabElement } from '../../TabManager';
@@ -108,6 +109,33 @@ export const ThingDeleteAction = ({ model, entityLabel }: { model: ThingDetailsS
   );
 };
 
+/** Props of {@link DetailsReloadAction}. */
+export interface DetailsReloadActionProps {
+  /** Only the reload members are required, so subclasses such as the pipeline scene fit without casts. */
+  model: Pick<ThingDetailsScene, 'useState' | 'reloadDetails' | 'setAutoRefreshInterval'>;
+  /** What is reloaded, in lower case, for the tooltip ("thing", "connection", "pipeline"). */
+  entityLabel: string;
+}
+
+/**
+ * Reload control of the details header, the same on Things, connections and pipelines: reloads now and
+ * lets the user pick how often it reloads by itself.
+ */
+export const DetailsReloadAction = ({ model, entityLabel }: DetailsReloadActionProps) => {
+  const { autoRefreshInterval, isRefreshing } = model.useState();
+  return (
+    <RefreshPicker
+      text="Reload"
+      tooltip={`Reload the ${entityLabel} now, or choose how often it reloads by itself`}
+      intervals={AUTO_REFRESH_INTERVALS}
+      value={autoRefreshInterval}
+      isLoading={isRefreshing}
+      onRefresh={model.reloadDetails}
+      onIntervalChanged={model.setAutoRefreshInterval}
+    />
+  );
+};
+
 const BackButton = ({ onClick }: { onClick: () => void }) => (
   <Button variant="secondary" fill="outline" icon="arrow-left" tooltip="Back" aria-label="Back" onClick={onClick} />
 );
@@ -166,10 +194,11 @@ export const ThingDetailsSceneRenderer = ({
           </div>
           {headerActions && <div className={styles.headerActions}>{headerActions}</div>}
         </div>
-        {(notices || state.deleteError) && (
+        {(notices || state.deleteError || state.refreshError) && (
           // The details page stretches its direct children; the notices only take the height they need (none if empty)
           <div className={noticesClassName}>
             {state.deleteError && <Alert severity="error" title={state.deleteError} onRemove={model.clearDeleteError} />}
+            {state.refreshError && <Alert severity="error" title={state.refreshError} onRemove={model.clearRefreshError} />}
             {notices}
           </div>
         )}

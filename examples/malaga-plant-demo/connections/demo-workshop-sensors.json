@@ -9,7 +9,7 @@
       "type": "array",
       "readOnly": true,
       "const": [
-        "tcp://opentwinsv2-mosquitto:1883"
+        "tcp://opentwinsv2-mosquitto.opentwinsv2:1883"
       ],
       "forms": []
     },

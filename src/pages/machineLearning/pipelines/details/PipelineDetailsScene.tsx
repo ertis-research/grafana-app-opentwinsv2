@@ -1,10 +1,9 @@
 import React, { useState } from 'react';
-import { rangeUtil } from '@grafana/data';
 import { SceneComponentProps } from '@grafana/scenes';
 import { locationService } from '@grafana/runtime';
 import { Alert, Badge, Button, ConfirmModal } from '@grafana/ui';
 import { ThingDetailsScene, ThingDetailsSceneState } from 'pages/things/details/ThingDetailsScene';
-import { ThingDetailsSceneRenderer } from 'pages/things/details/ThingDetailsRenderer';
+import { DetailsReloadAction, ThingDetailsSceneRenderer } from 'pages/things/details/ThingDetailsRenderer';
 import { WoTThing } from 'types/wot.types';
 import { describeApiError } from 'services/baseClient';
 import { inferencePipelinesService, InferencePipelineStatus, PipelineExecution } from 'services/inferencePipelinesService';
@@ -32,15 +31,11 @@ export interface PipelineDetailsSceneState extends ThingDetailsSceneState {
   executionsError?: string;
   runningAction?: PipelineAction;
   actionMessage?: PipelineActionMessage;
-  /** How often the pipeline reloads by itself, as a Grafana interval such as '10s'. '' means off. */
-  autoRefreshInterval: string;
-  /** True while a reload (manual or automatic) is in flight. */
-  isRefreshing: boolean;
 }
 
 /**
- * Controls of the details header, visible on every tab: status, edit, duplicate and delete.
- * Run, pause and reload live in the pipeline tab. All actions are disabled while one is running,
+ * Controls of the details header, visible on every tab: status, edit, duplicate, reload and delete.
+ * Run and pause live in the pipeline tab. All actions are disabled while one is running,
  * as the API handles one change at a time.
  */
 const PipelineHeaderActions = ({ model }: { model: PipelineDetailsScene }) => {
@@ -69,6 +64,7 @@ const PipelineHeaderActions = ({ model }: { model: PipelineDetailsScene }) => {
         onClick={() => locationService.push(mlUrls.duplicatePipeline(pipeline.id))}
         disabled={isActionRunning}
       />
+      <DetailsReloadAction model={model} entityLabel="pipeline" />
       <Button
         variant="destructive"
         fill="outline"
@@ -124,51 +120,18 @@ export class PipelineDetailsScene extends ThingDetailsScene<PipelineDetailsScene
     super(pipelineIdFromRoute(pipelineIdParam), {
       executions: [],
       activeTab: 'overview',
-      autoRefreshInterval: '10s',
-      isRefreshing: false,
-    });
-    this.addActivationHandler(() => {
-      let stopTimer = this.startAutoRefresh();
-      const subscription = this.subscribeToState((next, previous) => {
-        if (next.autoRefreshInterval !== previous.autoRefreshInterval) {
-          stopTimer();
-          stopTimer = this.startAutoRefresh();
-        }
-      });
-      return () => {
-        subscription.unsubscribe();
-        stopTimer();
-      };
     });
   }
 
-  public setAutoRefreshInterval = (interval: string): void => this.setState({ autoRefreshInterval: interval });
-
-  /** Starts the timer for the current interval and returns the function that stops it. */
-  private startAutoRefresh(): () => void {
-    const { autoRefreshInterval } = this.state;
-    if (!autoRefreshInterval) {
-      return () => {};
-    }
-    const timer = setInterval(() => {
-      // Overlapping reloads would pile up on a slow server, and an action reloads by itself when it ends
-      if (this.state.isLoading || this.state.isRefreshing || this.state.runningAction) {
-        return;
-      }
-      void this.refreshSilently();
-    }, rangeUtil.intervalToMs(autoRefreshInterval));
-    return () => clearInterval(timer);
+  // An action reloads by itself when it ends, so the timer does not overlap with it
+  protected override canAutoRefresh(): boolean {
+    return this.state.runningAction === undefined;
   }
 
-  /** Automatic reload: a failure is not reported, since the next tick tries again. */
-  private async refreshSilently(): Promise<void> {
-    this.setState({ isRefreshing: true });
-    try {
-      await this.refreshPipeline();
-    } finally {
-      if (this.isActive) {
-        this.setState({ isRefreshing: false });
-      }
+  protected override async refreshDetails(): Promise<void> {
+    const reloadError = await this.refreshPipeline();
+    if (reloadError) {
+      throw new Error(reloadError);
     }
   }
 
@@ -247,18 +210,6 @@ export class PipelineDetailsScene extends ThingDetailsScene<PipelineDetailsScene
     }
     this.setState(this.runsStateFrom(runsResult));
     return pipelineResult.status === 'rejected' ? describeApiError(pipelineResult.reason, 'Could not reload the pipeline.') : undefined;
-  };
-
-  /** The Reload button: reloads and reports a failure in the tab. */
-  public reloadPipeline = async (): Promise<void> => {
-    this.setState({ isRefreshing: true });
-    const reloadError = await this.refreshPipeline();
-    if (this.isActive) {
-      this.setState({ isRefreshing: false });
-    }
-    if (reloadError) {
-      this.setActionMessage('error', reloadError, undefined);
-    }
   };
 
   public runNow = () =>

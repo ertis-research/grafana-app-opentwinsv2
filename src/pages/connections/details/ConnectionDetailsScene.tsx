@@ -69,8 +69,6 @@ export class ConnectionDetailsScene extends ThingDetailsScene<ConnectionDetailsS
                 configMap: configMapInfo,
                 logs: podLogs
             })
-
-            console.log(this.state)
         }catch (err) {
             console.error("Error loading Thing details or state:", err);
             this.setState({ 
@@ -83,7 +81,34 @@ export class ConnectionDetailsScene extends ThingDetailsScene<ConnectionDetailsS
         }
     }
 
-    
+    /**
+     * Silent refetch of the connection, its state and its Kubernetes data. Each piece settles on its own, so a
+     * failing call (e.g. the pod is restarting) keeps the previous value instead of blanking the view.
+     */
+    protected override async refreshDetails(): Promise<void> {
+        const { thingId } = this.state;
+        const [tdResult, stateResult, podResult, configMapResult, logsResult] = await Promise.allSettled([
+            connectionService.getConnection(thingId),
+            thingService.getThingStateById(thingId),
+            connectionService.getConnectionPod(thingId),
+            connectionService.getConnectionConfigMap(thingId),
+            connectionService.getConnectionLogs(thingId),
+        ]);
+        if (!this.isActive) { return; }
+
+        this.setState({
+            thing: tdResult.status === 'fulfilled' ? tdResult.value : this.state.thing,
+            thingState: stateResult.status === 'fulfilled' ? stateResult.value : this.state.thingState,
+            pod: podResult.status === 'fulfilled' ? podResult.value : this.state.pod,
+            configMap: configMapResult.status === 'fulfilled' ? configMapResult.value : this.state.configMap,
+            logs: logsResult.status === 'fulfilled' ? logsResult.value : this.state.logs,
+        });
+
+        // The connection itself is what the page shows; the rest degrades quietly
+        if (tdResult.status === 'rejected') {
+            throw tdResult.reason;
+        }
+    }
 
     public static reloadPodInfo = async () => {
         await new Promise<void>((resolve) => {

@@ -2,8 +2,7 @@ import React from 'react';
 import { css, cx } from '@emotion/css';
 import { dateTime, GrafanaTheme2 } from '@grafana/data';
 import { locationService } from '@grafana/runtime';
-import { Alert, Badge, Button, Icon, RefreshPicker, Tooltip, useStyles2 } from '@grafana/ui';
-import { AUTO_REFRESH_INTERVALS } from 'pages/machineLearning/models/list/MachineLearningListScene';
+import { Alert, Badge, Button, Icon, Tooltip, useStyles2 } from '@grafana/ui';
 import { getModelViewStyles, toneColor } from 'pages/machineLearning/models/list/modelView.styles';
 import { PipelineExecution } from 'services/inferencePipelinesService';
 import { pipelineFromThing } from '../../pipelineThing';
@@ -41,14 +40,13 @@ const noticesClassName = css`
 
 /**
  * Pipeline-specific tab, in the visual language of the Version tab of a model: what the pipeline reads,
- * where it publishes, its fixed values and its recent runs. It also holds the run, pause and reload controls;
- * edit, duplicate and delete live in the page header.
+ * where it publishes, its fixed values and its recent runs. It also holds the run and pause controls;
+ * edit, duplicate, reload and delete live in the page header.
  */
 export const PipelineTab = ({ scene }: { scene: PipelineDetailsScene }) => {
   const styles = useStyles2(getModelViewStyles);
   const layoutStyles = useStyles2(getLayoutStyles);
-  const { thing, executions, executionsError, runningAction, actionMessage, autoRefreshInterval, isRefreshing } =
-    scene.useState();
+  const { thing, executions, executionsError, runningAction, actionMessage } = scene.useState();
 
   if (!thing) {
     return <div>No pipeline data available.</div>;
@@ -80,15 +78,6 @@ export const PipelineTab = ({ scene }: { scene: PipelineDetailsScene }) => {
             </span>{' '}
           </div>
           <div className={toolbarClassName}>
-            <RefreshPicker
-              text="Reload"
-              tooltip="Reload the pipeline now, or choose how often it reloads by itself"
-              intervals={AUTO_REFRESH_INTERVALS}
-              value={autoRefreshInterval}
-              isLoading={isRefreshing}
-              onRefresh={scene.reloadPipeline}
-              onIntervalChanged={scene.setAutoRefreshInterval}
-            />
             {/* A paused pipeline's main action is to resume it, so Resume takes the primary style then */}
             <Button
               variant={isActive ? 'primary' : 'secondary'}

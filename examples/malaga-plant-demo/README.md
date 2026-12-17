@@ -49,7 +49,7 @@ The relations use `otv2:hasChild` for composition and `otv2:hasPart` for aggrega
 ## Requirements
 
 - An empty OpenTwins v2 platform, with Grafana and this plugin configured. The IDs above must not exist yet.
-- The Mosquitto broker reachable from the cluster as `opentwinsv2-mosquitto:1883`. If the broker has another address, edit `connections/demo-workshop-sensors.json` before installing.
+- The Mosquitto broker reachable from the cluster as `opentwinsv2-mosquitto.opentwinsv2:1883` (service `opentwinsv2-mosquitto` in namespace `opentwinsv2`). If the broker has another address, edit `connections/demo-workshop-sensors.json` before installing.
 - The ML services (kMLOps and Bentloy) running and configured in the plugin.
 - Node.js 18 or later.
 

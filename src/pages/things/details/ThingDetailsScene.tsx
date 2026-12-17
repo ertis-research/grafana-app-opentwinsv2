@@ -2,9 +2,10 @@ import { StateWrapper, thingService } from 'services/thingService';
 import { describeApiError } from 'services/baseClient';
 import { applyGraphEdits, GraphEdit, withGraphEdit } from './tabs/overview/graphEdits';
 import { WoTThing } from 'types/wot.types';
+import { rangeUtil } from '@grafana/data';
 import { SceneComponentProps, SceneObjectBase, SceneObjectState, SceneObjectUrlSyncConfig, SceneObjectUrlValues } from '@grafana/scenes';
 import { locationService } from '@grafana/runtime';
-import { ThingDetailsSceneRenderer, ThingDeleteAction } from './ThingDetailsRenderer';
+import { ThingDetailsSceneRenderer, ThingDeleteAction, DetailsReloadAction } from './ThingDetailsRenderer';
 import { ROUTES, TabKey } from '../../../app-constants';
 import { prefixRoute } from 'utils/utils.routing';
 import { navigateBack } from 'utils/utils.navigation';
@@ -29,6 +30,12 @@ export interface ThingDetailsSceneState extends SceneObjectState {
   graphEditsError?: string;
   isDeleting?: boolean;
   deleteError?: string;
+  /** How often the details reload by themselves, as a Grafana interval such as '10s'. '' means off. */
+  autoRefreshInterval: string;
+  /** True while a reload (manual or automatic) is in flight. */
+  isRefreshing: boolean;
+  /** Why the last manual reload failed; automatic reloads stay silent since the next tick tries again. */
+  refreshError?: string;
 }
 
 
@@ -36,7 +43,7 @@ export class ThingDetailsScene<TState extends ThingDetailsSceneState = ThingDeta
   static tabManager = new ThingTabsManager();
   static tabs = this.tabManager.getTabs();
   static Component = ({ model }: SceneComponentProps<ThingDetailsScene>) => 
-    <ThingDetailsSceneRenderer model={model} tabs={this.tabs} headerActions={<ThingDeleteAction model={model} entityLabel="thing"/>}/>;
+    <ThingDetailsSceneRenderer model={model} tabs={this.tabs} headerActions={<><DetailsReloadAction model={model} entityLabel="thing"/><ThingDeleteAction model={model} entityLabel="thing"/></>}/>;
   protected _abortController: AbortController | null = null;
   /** Keeps the active tab in the URL (`?tab=`) so reloads and shared links open the same tab. */
   protected _urlSync = new SceneObjectUrlSyncConfig(this, { keys: ['tab'] });
@@ -50,16 +57,90 @@ export class ThingDetailsScene<TState extends ThingDetailsSceneState = ThingDeta
       activeTab: DEFAULT_TAB,
       graphEdits: [] as GraphEdit[],
       isSavingGraphEdits: false,
+      autoRefreshInterval: '10s',
+      isRefreshing: false,
       ...childState,
     } as TState);
 
     this.addActivationHandler(() => {
       this._fetchThingData();
+      let stopTimer = this.startAutoRefresh();
+      const subscription = this.subscribeToState((next, previous) => {
+        if (next.autoRefreshInterval !== previous.autoRefreshInterval) {
+          stopTimer();
+          stopTimer = this.startAutoRefresh();
+        }
+      });
       return () => {
+        subscription.unsubscribe();
+        stopTimer();
         this._abortController?.abort();
       };
     });
   }
+
+  /** Sets how often the details reload by themselves ('' turns it off). */
+  public setAutoRefreshInterval = (interval: string): void => {
+    this.setState({ autoRefreshInterval: interval } as Partial<TState> as TState);
+  };
+
+  /** Starts the timer for the current interval and returns the function that stops it. */
+  private startAutoRefresh(): () => void {
+    const { autoRefreshInterval } = this.state;
+    if (!autoRefreshInterval) {
+      return () => {};
+    }
+    const timer = setInterval(() => {
+      // Overlapping reloads would pile up on a slow server; a pending save reloads by itself when it ends
+      if (this.state.isLoading || this.state.isRefreshing || this.state.isSavingGraphEdits || !this.canAutoRefresh()) {
+        return;
+      }
+      void this.runRefresh(false);
+    }, rangeUtil.intervalToMs(autoRefreshInterval));
+    return () => clearInterval(timer);
+  }
+
+  /** Lets a subclass hold the automatic reloads back (e.g. while one of its own actions is running). */
+  protected canAutoRefresh(): boolean {
+    return true;
+  }
+
+  /**
+   * Silent refetch of what the details show: no full-page spinner and the active tab stays as it is.
+   * Subclasses override it to refetch their own data. It must reject when the main data cannot be read.
+   */
+  protected async refreshDetails(): Promise<void> {
+    const { thingId } = this.state;
+    const [thing, thingState] = await Promise.all([
+      this.fetchThingDescription(thingId),
+      thingService.getThingStateById(thingId).catch(() => this.state.thingState), // keep the last state if only it fails
+    ]);
+    if (this.isActive) {
+      this.setState({ thing, thingState: thingState || {} } as Partial<TState> as TState);
+    }
+  }
+
+  private async runRefresh(reportError: boolean): Promise<void> {
+    this.setState({ isRefreshing: true, ...(reportError ? { refreshError: undefined } : {}) } as Partial<TState> as TState);
+    let refreshError: string | undefined;
+    try {
+      await this.refreshDetails();
+    } catch (error) {
+      if (reportError) {
+        refreshError = describeApiError(error, 'Could not reload the details.');
+      }
+    }
+    if (this.isActive) {
+      this.setState({ isRefreshing: false, ...(reportError ? { refreshError } : {}) } as Partial<TState> as TState);
+    }
+  }
+
+  /** The Reload button: refetches the details and reports a failure under the header, keeping the current view. */
+  public reloadDetails = (): Promise<void> => this.runRefresh(true);
+
+  public clearRefreshError = (): void => {
+    this.setState({ refreshError: undefined } as Partial<TState> as TState);
+  };
 
   public async _fetchThingData(): Promise<void> {
     this._abortController?.abort();
