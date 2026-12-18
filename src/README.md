@@ -1,50 +1,32 @@
-<!-- This README file is going to be the one displayed on the Grafana.com website for your plugin. Uncomment and replace the content here before publishing.
+<p align="center">Build, manage and visualize composite digital twins from Grafana.</p>
 
-Remove any remaining comments before publishing as these may be displayed on Grafana.com -->
+<p align="center">
+  <a href="https://ertis-research.github.io/opentwins/"><img src="https://img.shields.io/badge/docs-OpenTwinsV2-blue" alt="Documentation"></a>
+  <img src="https://img.shields.io/badge/version-2.0.0--alpha.1-orange" alt="Version 2.0.0-alpha.1">
+  <img src="https://img.shields.io/badge/Grafana-%3E%3D12.3.0-F46800" alt="Grafana >=12.3.0">
+  <a href="https://github.com/ertis-research/opentwins"><img src="https://img.shields.io/badge/GitHub-OpenTwinsV2-181717?logo=github" alt="OpenTwinsV2 on GitHub"></a>
+  <a href="https://github.com/ertis-research/grafana-app-opentwinsv2"><img src="https://img.shields.io/badge/GitHub-this%20plugin-181717?logo=github" alt="Plugin on GitHub"></a>
+</p>
 
-# Opentwinsv2
+## What is this plugin?
 
-<!-- To help maximize the impact of your README and improve usability for users, we propose the following loose structure:
+This plugin is the management and visualization interface of OpenTwinsV2, the second version of the OpenTwins digital twin platform.
 
-**BEFORE YOU BEGIN**
-- Ensure all links are absolute URLs so that they will work when the README is displayed within Grafana and Grafana.com
-- Be inspired ✨
-  - [grafana-polystat-panel](https://github.com/grafana/grafana-polystat-panel)
-  - [volkovlabs-variable-panel](https://github.com/volkovlabs/volkovlabs-variable-panel)
+In OpenTwinsV2, digital twins are defined as knowledge graphs, optionally instantiated from an ontology, whose nodes reference Web of Things (WoT) Things that provide their live state. Each twin exposes a single Thing as its interface, which allows it to become part of larger twins, forming composite digital twins.
 
-**ADD SOME BADGES**
+From this plugin you can create and explore twins, ontologies and Things, configure data connections (Benthos pipelines) and inference pipelines and models, and query and validate your twins, all through the OpenTwinsV2 API.
 
-Badges convey useful information at a glance for users whether in the Catalog or viewing the source code. You can use the generator on [Shields.io](https://shields.io/badges/dynamic-json-badge) together with the Grafana.com API
-to create dynamic badges that update automatically when you publish a new version to the marketplace.
+## Features
 
-- For the URL parameter use `https://grafana.com/api/plugins/your-plugin-id`.
-- Example queries:
-  - Downloads: `$.downloads`
-  - Catalog Version: `$.version`
-  - Grafana Dependency: `$.grafanaDependency`
-  - Signature Type: `$.versionSignatureType`
-- Optionally, for the logo parameter use `grafana`.
-
-Full example: ![Dynamic JSON Badge](https://img.shields.io/badge/dynamic/json?logo=grafana&query=$.version&url=https://grafana.com/api/plugins/grafana-polystat-panel&label=Marketplace&prefix=v&color=F47A20)
-
-Consider other [badges](https://shields.io/badges) as you feel appropriate for your project.
-
-## Overview / Introduction
-Provide one or more paragraphs as an introduction to your plugin to help users understand why they should use it.
-
-Consider including screenshots:
-- in [plugin.json](https://grafana.com/developers/plugin-tools/reference/plugin-json#info) include them as relative links.
-- in the README ensure they are absolute URLs.
-
-## Requirements
-List any requirements or dependencies they may need to run the plugin.
-
-## Getting Started
-Provide a quick start on how to configure and use the plugin.
+- **Twins**: create and explore digital twins and compose them into composite digital twins.
+- **Things**: manage WoT Things and their Thing Descriptions.
+- **Ontologies**: define the concepts and relationships of your domain.
+- **Connections**: configure Benthos data pipelines that feed your Things.
+- **Inference pipelines & models**: deploy and run machine learning models.
+- **Validation & Query**: validate twins against ontologies and query the knowledge graph.
 
 ## Documentation
-If your project has dedicated documentation available for users, provide links here. For help in following Grafana's style recommendations for technical documentation, refer to our [Writer's Toolkit](https://grafana.com/docs/writers-toolkit/).
 
-## Contributing
-Do you want folks to contribute to the plugin or provide feedback through specific means? If so, tell them how!
--->
+Installation, concepts and guides are available in the **[OpenTwinsV2 documentation](https://ertis-research.github.io/opentwins/)**.
+
+The source code of the **[OpenTwinsV2 platform](https://github.com/ertis-research/opentwins)** and of **[this plugin](https://github.com/ertis-research/grafana-app-opentwinsv2)** is available on GitHub.

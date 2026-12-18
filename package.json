@@ -1,6 +1,18 @@
 {
   "name": "opentwinsv2",
-  "version": "1.0.0",
+  "version": "2.0.0-alpha.1",
+  "description": "Grafana app for the OpenTwinsV2 platform to build, manage and visualize composite digital twins.",
+  "keywords": [
+    "opentwins",
+    "digital twin",
+    "composite digital twin",
+    "web of things",
+    "wot",
+    "knowledge graph",
+    "ontology",
+    "iot",
+    "industry 4.0"
+  ],
   "scripts": {
     "build": "webpack -c ./.config/webpack/webpack.config.ts --env production",
     "dev": "webpack -w -c ./.config/webpack/webpack.config.ts --env development",
@@ -13,7 +25,7 @@
     "server": "docker compose up --build",
     "sign": "npx --yes @grafana/sign-plugin@latest"
   },
-  "author": "Ertis",
+  "author": "ERTIS",
   "license": "Apache-2.0",
   "devDependencies": {
     "@grafana/eslint-config": "^9.0.0",

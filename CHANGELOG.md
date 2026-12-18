@@ -1,5 +1,5 @@
 # Changelog
 
-## 1.0.0 (Unreleased)
+## 2.0.0-alpha.1
 
-Initial release.
+First alpha release of OpenTwinsV2.

@@ -27,6 +27,9 @@ import { computeViewHighlight, OverviewViewNode, sameEntityEdges, TWIN_BOX, TWIN
 import { getOverviewStyles } from './overview.styles';
 import { AUTO_REFRESH_INTERVALS } from 'pages/machineLearning/models/list/MachineLearningListScene';
 
+/** Public OpenTwins documentation, opened from the empty-state "learn more" hint. */
+const OPENTWINS_DOCS_URL = 'https://ertis-research.github.io/opentwins/';
+
 /**
  * Kinds the Things list can be narrowed to. Connections are just Things, and other resource Things
  * (ML or simulation models...) are expected: each is one more entry here.
@@ -329,8 +332,7 @@ export const OverviewRenderer = ({ model }: SceneComponentProps<OverviewScene>) 
               <CanvasHint
                 learnMore={{
                   label: 'New here? Learn how OpenTwinsV2 works',
-                  // TODO: the help target is still pending, so the link does nothing for now
-                  onClick: () => {},
+                  onClick: () => window.open(OPENTWINS_DOCS_URL, '_blank', 'noopener,noreferrer'),
                 }}
               >
                 Add twins, ontologies or Things from the lists to see how they relate.
