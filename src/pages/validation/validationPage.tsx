@@ -21,7 +21,11 @@ function getScene(): EmbeddedScene {
   });
 }
 
-/** Validation section: checks the knowledge graphs against shapes graphs. */
+/**
+ * Validation section: checks the knowledge graphs against shapes graphs.
+ * Deliberately hidden from the menus until it is implemented (the route stays registered). To list it
+ * again, add it back to NAV_GROUPS in app-constants.ts and to `includes` in plugin.json.
+ */
 export const validationPage = new SceneAppPage({
   title: 'Validation',
   url: prefixRoute(ROUTES.Validation),

@@ -46,12 +46,11 @@ export const NAV_GROUPS: ReadonlyArray<{ route: ROUTES; label: string; sections:
     ],
   },
   {
-    // Conceptual layer: the domain model, the rules to validate the graphs and the queries over them
+    // Conceptual layer: the domain model and the queries over the graphs
     route: ROUTES.Semantics,
     label: 'Semantics',
     sections: [
       { route: ROUTES.Ontologies, label: 'Ontologies' },
-      { route: ROUTES.Validation, label: 'Validation' },
       // SPARQL queries are sent with POST, which the proxy only allows to Editors until there is a read-only endpoint
       { route: ROUTES.Query, label: 'Query', editorOnly: true },
     ],

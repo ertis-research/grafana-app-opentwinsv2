@@ -1,5 +1,6 @@
 import { labelFromId } from 'components/Graph/knowledgeGraph/iri';
 import { JsonLdGraph, JsonLdNode } from 'types/jsonLd.types';
+import { TD_CONTEXT, withTypeFirst } from 'pages/things/form/thingPayload';
 import { WoTThing } from 'types/wot.types';
 import {
   ContextPropertyDefinition,
@@ -11,9 +12,6 @@ import {
   TwinFormMode,
   TwinNodeKind,
 } from './twinForm.types';
-
-/** Same TD context as the standalone Thing creation form, so both produce equivalent Things. */
-const WOT_TD_CONTEXT = 'https://www.w3.org/2019/wot/td/v1';
 
 /**
  * Builds the `@type` an instance of an ontology node must carry. The Twins service registers
@@ -185,15 +183,25 @@ const withDescription = (target: JsonObject, description?: string): JsonObject =
  * and replaces it with a plain `{ type }` schema once the user picks another type.
  */
 const resolveSchema = (sourceSchema: unknown, type?: DataSchemaType): unknown =>
-  !type ? undefined : schemaTypeOf(sourceSchema) === type ? sourceSchema : { type };
+  !type ? undefined : withTypeFirst(schemaTypeOf(sourceSchema) === type ? sourceSchema : { type });
 
-/** Converts a Thing defined in the form into a WoT Thing Description for `POST /things`. */
+/**
+ * Converts a Thing defined in the form into a WoT Thing Description for `POST /things`. It must match
+ * what the Things form writes (TD 1.1, no empty affordance maps, "type" first in every schema), so a
+ * Thing is the same wherever it is created.
+ */
 export function buildThingDescription(data: NewThingNodeData): WoTThing {
   const properties: JsonObject = {};
   for (const property of data.properties) {
-    const source = property.source ?? {};
-    const base = source.type === property.type ? source : pick(source, AFFORDANCE_KEYS);
-    properties[property.name.trim()] = withDescription({ ...base, type: property.type, readOnly: property.readOnly }, property.description);
+    const source = property.source;
+    const base = source?.type === property.type ? source : pick(source ?? {}, AFFORDANCE_KEYS);
+    // An imported `readOnly: false` is kept as written; a checked box always wins over the source
+    const readOnly = property.readOnly ? { readOnly: true } : source?.readOnly === false ? { readOnly: false } : {};
+    // Properties created here are observable, as in the Things form; imported ones keep what they had
+    const observable = source ? {} : { observable: true };
+    properties[property.name.trim()] = withTypeFirst(
+      withDescription({ ...omit(base, ['readOnly']), ...observable, type: property.type, ...readOnly }, property.description)
+    );
   }
 
   const actions: JsonObject = {};
@@ -223,19 +231,21 @@ export function buildThingDescription(data: NewThingNodeData): WoTThing {
       ...(link.rel.trim() ? { rel: link.rel.trim() } : {}),
     }));
 
+  const nonEmpty = (name: string, affordances: JsonObject): JsonObject => (Object.keys(affordances).length > 0 ? { [name]: affordances } : {});
+
   return {
-    '@context': WOT_TD_CONTEXT,
+    '@context': [TD_CONTEXT],
+    // An imported "@context" (even TD 1.0) is the author's choice and is kept
     ...data.importedFields,
     id: data.entityId.trim(),
     title: data.label.trim() || data.entityId.trim(),
     ...(data.description.trim() ? { description: data.description.trim() } : {}),
-    properties,
-    actions,
-    events,
+    ...nonEmpty('properties', properties),
+    ...nonEmpty('actions', actions),
+    ...nonEmpty('events', events),
     ...(links.length > 0 ? { links } : {}),
   };
 }
-
 
 /**
  * Converts a pasted Thing Description into an editable new Thing, keeping every field the form does

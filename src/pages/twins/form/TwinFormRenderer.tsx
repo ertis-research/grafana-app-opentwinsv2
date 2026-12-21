@@ -436,7 +436,7 @@ const ThingImportModal = ({ model }: SceneComponentProps<TwinFormScene>) => {
             autoFocus
             rows={16}
             className={styles.codeTextArea}
-            placeholder={'{\n  "@context": "https://www.w3.org/2019/wot/td/v1",\n  "id": "urn:dev:ops:lamp-1",\n  "title": "Lamp",\n  "properties": { ... }\n}'}
+            placeholder={'{\n  "@context": "https://www.w3.org/2022/wot/td/v1.1",\n  "id": "urn:dev:ops:lamp-1",\n  "title": "Lamp",\n  "properties": { ... }\n}'}
             value={thingImport.text}
             onChange={(e) => model.updateThingImport(e.currentTarget.value)}
           />

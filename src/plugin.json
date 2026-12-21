@@ -178,13 +178,6 @@
     },
     {
       "type": "page",
-      "name": "Validation",
-      "path": "/a/ertis-opentwinsv2-app/semantics/validation",
-      "addToNav": true,
-      "defaultNav": false
-    },
-    {
-      "type": "page",
       "name": "Query",
       "path": "/a/ertis-opentwinsv2-app/semantics/query",
       "role": "Editor",

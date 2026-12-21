@@ -14,7 +14,7 @@ This plugin is the management and visualization interface of OpenTwinsV2, the se
 
 In OpenTwinsV2, digital twins are defined as knowledge graphs, optionally instantiated from an ontology, whose nodes reference Web of Things (WoT) Things that provide their live state. Each twin exposes a single Thing as its interface, which allows it to become part of larger twins, forming composite digital twins.
 
-From this plugin you can create and explore twins, ontologies and Things, configure data connections (Benthos pipelines) and inference pipelines and models, and query and validate your twins, all through the OpenTwinsV2 API.
+From this plugin you can create and explore twins, ontologies and Things, configure data connections (Benthos pipelines) and inference pipelines and models, and query your twins, all through the OpenTwinsV2 API.
 
 ## Features
 
@@ -23,7 +23,7 @@ From this plugin you can create and explore twins, ontologies and Things, config
 - **Ontologies**: define the concepts and relationships of your domain.
 - **Connections**: configure Benthos data pipelines that feed your Things.
 - **Inference pipelines & models**: deploy and run machine learning models.
-- **Validation & Query**: validate twins against ontologies and query the knowledge graph.
+- **Query**: query the knowledge graph.
 
 ## Documentation
 

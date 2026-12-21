@@ -17,6 +17,7 @@ import {
   TwinNodeData,
   TwinNodeKind,
 } from 'pages/twins/form/twinForm.types';
+import { buildThingDescription as buildThingFormDescription, emptyThingFields, newAction, newEvent, newProperty } from 'pages/things/form/thingPayload';
 
 const node =(id: string, data: TwinNodeData): TwinFlowNode => ({ id, position: { x: 0, y: 0 }, data });
 
@@ -197,31 +198,55 @@ describe('buildOntologyInstanceGraph', () => {
 });
 
 describe('buildThingDescription', () => {
-  it('maps the form definition to WoT affordances', () => {
-    const td = buildThingDescription(
-      newThing({
-        description: 'Water tank',
-        properties: [{ name: 'level', type: 'number', readOnly: true }],
-        actions: [{ name: 'drain', inputType: 'integer' }],
-        events: [{ name: 'overflow', dataType: 'boolean', description: 'Level above limit' }],
-      })
-    );
+  const tank = () =>
+    newThing({
+      description: 'Water tank',
+      properties: [{ name: 'level', type: 'number', readOnly: true }],
+      actions: [{ name: 'drain', inputType: 'integer' }],
+      events: [{ name: 'overflow', dataType: 'boolean', description: 'Level above limit' }],
+    });
 
-    expect(td).toEqual({
-      '@context': 'https://www.w3.org/2019/wot/td/v1',
+  it('maps the form definition to WoT affordances as TD 1.1', () => {
+    expect(buildThingDescription(tank())).toEqual({
+      '@context': ['https://www.w3.org/2022/wot/td/v1.1'],
       id: 'urn:dev:tank-1',
       title: 'Tank 1',
       description: 'Water tank',
-      properties: { level: { type: 'number', readOnly: true } },
+      properties: { level: { type: 'number', readOnly: true, observable: true } },
       actions: { drain: { input: { type: 'integer' } } },
       events: { overflow: { description: 'Level above limit', data: { type: 'boolean' } } },
     });
+  });
+
+  it('equals the Thing Description of the Things form for the same definition', () => {
+    const thingsFormTd = buildThingFormDescription({
+      ...emptyThingFields(),
+      id: 'urn:dev:tank-1',
+      title: 'Tank 1',
+      description: 'Water tank',
+      properties: [{ ...newProperty(), name: 'level', type: 'number', readOnly: true }],
+      actions: [{ ...newAction(), name: 'drain', inputType: 'integer' }],
+      events: [{ ...newEvent(), name: 'overflow', dataType: 'boolean', description: 'Level above limit' }],
+    });
+
+    expect(buildThingDescription(tank())).toEqual(thingsFormTd);
+  });
+
+  it('omits empty affordance maps and an unchecked readOnly', () => {
+    expect(buildThingDescription(newThing())).toEqual({
+      '@context': ['https://www.w3.org/2022/wot/td/v1.1'],
+      id: 'urn:dev:tank-1',
+      title: 'Tank 1',
+    });
+
+    const td = buildThingDescription(newThing({ properties: [{ name: 'level', type: 'number', readOnly: false }] }));
+    expect(td.properties).toEqual({ level: { type: 'number', observable: true } });
   });
 });
 
 describe('thingDescriptionToDraft', () => {
   const pastedTd = {
-    '@context': 'https://www.w3.org/2019/wot/td/v1',
+    '@context': 'https://www.w3.org/2022/wot/td/v1.1',
     id: 'urn:dev:ops:lamp-1',
     title: 'Lamp',
     securityDefinitions: { nosec_sc: { scheme: 'nosec' } },
@@ -256,6 +281,42 @@ describe('thingDescriptionToDraft', () => {
 
     expect(td.properties).toEqual({ status: { forms: [{ href: 'https://lamp/status' }], type: 'boolean', readOnly: true } });
     expect(td.actions).toEqual({ toggle: { forms: [{ href: 'https://lamp/toggle' }] } });
+  });
+
+  it('keeps an imported TD 1.0 context', () => {
+    const draft = thingDescriptionToDraft(JSON.stringify({ ...pastedTd, '@context': 'https://www.w3.org/2019/wot/td/v1' }));
+
+    expect(buildThingDescription(draft)['@context']).toBe('https://www.w3.org/2019/wot/td/v1');
+  });
+
+  it('puts "type" first in imported schemas, also after a type change', () => {
+    const draft = thingDescriptionToDraft(
+      JSON.stringify({
+        id: 'urn:dev:ops:lamp-1',
+        properties: { config: { description: 'Settings', type: 'object', properties: { on: { unit: 'x', type: 'boolean' } } } },
+        actions: { toggle: { input: { enum: ['a'], type: 'string' } } },
+        events: { alarm: { data: { unit: 'c', type: 'number' } } },
+      })
+    );
+    const td = buildThingDescription(draft);
+    const config = td.properties?.config as Record<string, unknown>;
+
+    expect(Object.keys(config)[0]).toBe('type');
+    expect(Object.keys((config.properties as Record<string, object>).on)[0]).toBe('type');
+    expect(Object.keys((td.actions?.toggle as { input: object }).input)[0]).toBe('type');
+    expect(Object.keys((td.events?.alarm as { data: object }).data)[0]).toBe('type');
+
+    const changed = buildThingDescription({ ...draft, properties: [{ ...draft.properties[0], type: 'string' }] });
+    expect(Object.keys(changed.properties?.config as object)[0]).toBe('type');
+  });
+
+  it('does not keep an imported readOnly true once it is unchecked, but keeps an explicit false', () => {
+    const draft = thingDescriptionToDraft(JSON.stringify(pastedTd));
+    const unchecked = buildThingDescription({ ...draft, properties: [{ ...draft.properties[0], readOnly: false }] });
+    expect(unchecked.properties?.status).not.toHaveProperty('readOnly');
+
+    const explicitFalse = thingDescriptionToDraft(JSON.stringify({ id: 'urn:a:b', properties: { p: { type: 'number', readOnly: false } } }));
+    expect(buildThingDescription(explicitFalse).properties?.p).toEqual({ type: 'number', readOnly: false });
   });
 
   it('rejects text that is not a Thing Description', () => {
