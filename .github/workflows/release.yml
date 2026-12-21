@@ -1,29 +1,148 @@
-# This GitHub Action automates the process of building Grafana plugins.
-# (For more information, see https://github.com/grafana/plugin-actions/blob/main/build-plugin/README.md)
 name: Release
 
 on:
   push:
-    tags:
-      - 'v*' # Run workflow on version tags, e.g. v1.0.0.
+    branches: [main]
+    paths: [package.json]
+  workflow_dispatch:
 
-permissions: read-all
+permissions:
+  contents: write
+
+# Serialize releases so two quick version bumps cannot race on tags.
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
   release:
-    permissions:
-      contents: write
+    # Releases are only cut from main, also when triggered manually.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
         with:
-          persist-credentials: false
+          # Full history and tags are needed to find the previous release and build the notes.
+          fetch-depth: 0
 
-      - uses: grafana/plugin-actions/build-plugin@build-plugin/v1.0.2
-        # Uncomment to enable plugin signing
-        # (For more info on how to generate the access policy token see https://grafana.com/developers/plugin-tools/publish-a-plugin/sign-a-plugin#generate-an-access-policy-token)
-        #with:
-        # Make sure to save the token in your repository secrets
-        #policy_token: $
-        # Usage of GRAFANA_API_KEY is deprecated, prefer `policy_token` option above
-        #grafana_token: $
+      - name: Check version
+        id: version
+        run: |
+          version=$(jq -r .version package.json)
+          semver='^[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?$'
+          if ! [[ "$version" =~ $semver ]]; then
+            echo "::error::package.json version '$version' is not X.Y.Z or X.Y.Z-(alpha|beta|rc).N"
+            exit 1
+          fi
+          # Tags carry a "v" prefix that package.json does not; strip it so versions compare uniformly.
+          # grep exits 1 when there are no tags; that must not abort the step under pipefail.
+          # GNU sort -V ranks "2.0.0-rc.1" above "2.0.0" because the suffix makes the string longer.
+          # Swapping "-" for "~" fixes that: "~" sorts before the end of the string, so prereleases
+          # come before their stable version (alpha.2 < alpha.10 < beta.1 < rc.1 < stable).
+          previous=$(git tag --list 'v*' | sed 's/^v//' | { grep -E "$semver" || true; } | tr '-' '~' | sort -V | tail -1 | tr '~' '-')
+          release=true
+          if [ -n "$previous" ]; then
+            highest=$(printf '%s\n%s\n' "$version" "$previous" | tr '-' '~' | sort -V | tail -1 | tr '~' '-')
+            # Only a strictly higher version publishes; equal or lower is a no-op.
+            if [ "$version" = "$previous" ] || [ "$highest" != "$version" ]; then
+              echo "::notice::Version $version is not greater than the latest release $previous, skipping"
+              release=false
+            fi
+          fi
+          prerelease=false
+          if [[ "$version" == *-* ]]; then prerelease=true; fi
+          {
+            echo "version=$version"
+            echo "previous=$previous"
+            echo "release=$release"
+            echo "prerelease=$prerelease"
+          } >> "$GITHUB_OUTPUT"
+
+      # Yarn 4 is pinned through packageManager; setup-node's yarn cache lookup runs yarn, so corepack must be on first.
+      - name: Enable corepack
+        if: steps.version.outputs.release == 'true'
+        run: corepack enable
+
+      - uses: actions/setup-node@v6
+        if: steps.version.outputs.release == 'true'
+        with:
+          node-version-file: .nvmrc
+          cache: yarn
+
+      - name: Install dependencies
+        if: steps.version.outputs.release == 'true'
+        run: yarn install --immutable
+
+      - name: Typecheck
+        if: steps.version.outputs.release == 'true'
+        run: yarn typecheck
+
+      - name: Lint
+        if: steps.version.outputs.release == 'true'
+        run: yarn lint
+
+      - name: Test
+        if: steps.version.outputs.release == 'true'
+        run: yarn test:ci
+
+      - name: Build
+        if: steps.version.outputs.release == 'true'
+        run: yarn build
+
+      - name: Package
+        if: steps.version.outputs.release == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          # Guard against releasing a build whose plugin.json was not bumped.
+          built=$(jq -r .info.version dist/plugin.json)
+          if [ "$built" != "$VERSION" ]; then
+            echo "::error::dist/plugin.json version '$built' differs from package.json version '$VERSION'"
+            exit 1
+          fi
+          # Grafana expects the zip to contain a folder named after the plugin id.
+          mv dist ertis-opentwinsv2-app
+          zip -r "ertis-opentwinsv2-app-$VERSION.zip" ertis-opentwinsv2-app
+
+      - name: Build release notes
+        if: steps.version.outputs.release == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          PREVIOUS: ${{ steps.version.outputs.previous }}
+          SERVER: ${{ github.server_url }}
+          REPO: ${{ github.repository }}
+        run: |
+          notes="$RUNNER_TEMP/notes.md"
+          body=""
+          if [ -f CHANGELOG.md ]; then
+            # Literal field comparison so "## 1.7.1 (Unreleased)" matches without regex escaping issues;
+            # CRs are stripped for CRLF files. Only "## " headings end a section, "###" ones are kept.
+            # The changelog uses the unprefixed version.
+            body=$(tr -d '\r' < CHANGELOG.md | awk -v v="$VERSION" '
+              $1 == "##" { found = ($2 == v); next }
+              found { print }')
+          fi
+          if [ -z "$(printf '%s' "$body" | tr -d '[:space:]')" ]; then
+            # No changelog entry: fall back to commit subjects so the release is never empty.
+            if [ -n "$PREVIOUS" ]; then range="v$PREVIOUS..HEAD"; else range="HEAD"; fi
+            body=$(printf '## Changes\n\n'; git log --no-merges --pretty='- %s (%h)' "$range")
+          fi
+          printf '%s\n' "$body" > "$notes"
+          if [ -n "$PREVIOUS" ]; then
+            printf '\n**Full Changelog**: %s/%s/compare/v%s...v%s\n' "$SERVER" "$REPO" "$PREVIOUS" "$VERSION" >> "$notes"
+          fi
+
+      - name: Publish release
+        if: steps.version.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          PRERELEASE: ${{ steps.version.outputs.prerelease }}
+        run: |
+          # Versions with a -alpha/-beta/-rc suffix must not become the "latest" release.
+          if [ "$PRERELEASE" = "true" ]; then channel="--prerelease"; else channel="--latest"; fi
+          gh release create "v$VERSION" "ertis-opentwinsv2-app-$VERSION.zip" \
+            --target "$GITHUB_SHA" \
+            --title "v$VERSION" \
+            --notes-file "$RUNNER_TEMP/notes.md" \
+            "$channel"

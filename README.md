@@ -45,3 +45,11 @@ yarn server    # start Grafana with the plugin (docker compose)
 ```
 
 A ready-to-install example is available in [`examples/malaga-plant-demo/`](examples/malaga-plant-demo/).
+
+## Releasing
+
+1. Bump `version` in `package.json`.
+2. Add a matching `## <version>` section to `CHANGELOG.md`.
+3. Push to `main`.
+
+The Release workflow then publishes `v<version>` with the plugin zip attached. Versions with an `-alpha.N`, `-beta.N` or `-rc.N` suffix are published as prereleases.
