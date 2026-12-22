@@ -1,17 +1,30 @@
 import React from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { SceneApp, useSceneApp } from '@grafana/scenes';
-import { AppRootProps, GrafanaTheme2 } from '@grafana/data';
-import { PluginPropsContext } from '../../utils/utils.plugin';
+import { AppRootProps, GrafanaTheme2, locationUtil } from '@grafana/data';
+import {
+  isMachineLearningConfigured,
+  PluginPropsContext,
+  rememberPluginJsonData,
+  usePluginMeta,
+} from '../../utils/utils.plugin';
+import type { JsonData } from 'types/pluginSettings.types';
 import { ontologiesPage } from 'pages/ontologies/ontologiesPage';
 import { AppHeader } from './AppHeader';
-import { Alert, TextLink, useStyles2 } from '@grafana/ui';
+import { Alert, LinkButton, TextLink, useStyles2 } from '@grafana/ui';
 import { css } from '@emotion/css';
 import { overviewPage } from 'pages/overview/overviewPage';
 import { thingsListPage } from 'pages/things/list/thingsListPage';
 import { twinsListPage } from 'pages/twins/list/twinsListPage';
 import pluginJson from 'plugin.json';
-import { BROWSER_SCROLL_ROUTES, EXACT_ROUTE_REDIRECTS, LEGACY_ROUTE_REDIRECTS, NAV_GROUPS, ROUTES } from 'app-constants';
+import {
+  BROWSER_SCROLL_ROUTES,
+  EXACT_ROUTE_REDIRECTS,
+  LEGACY_ROUTE_REDIRECTS,
+  NAV_GROUPS,
+  PLUGIN_CONFIG_URL,
+  ROUTES,
+} from 'app-constants';
 import { prefixRoute } from 'utils/utils.routing';
 import { thingsDetailsPage } from 'pages/things/details/thingsDetailsPage';
 import { thingNewFormPage } from 'pages/things/form/thingNewFormPage';
@@ -91,6 +104,14 @@ const getStyles = (theme: GrafanaTheme2) => ({
     flex: 0 0 auto;
     overflow: visible;
   `,
+  // Page-wide notices read better as a centred box than stretched across the whole scene area
+  centeredNotice: css`
+    align-self: flex-start;
+    width: 100%;
+    max-width: 720px;
+    margin: ${theme.spacing(4)} auto;
+    padding: 0 ${theme.spacing(2)};
+  `,
 });
 
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -128,6 +149,36 @@ function EditorRoleRequired({ listRoute, listLabel }: { listRoute: ROUTES; listL
         {listLabel}
       </TextLink>
       .
+    </Alert>
+  );
+}
+
+/** Sections that need the Machine Learning services (kMLOps, Inference Pipelines and Bentloy APIs). */
+const ML_ROUTE_PREFIXES: readonly ROUTES[] = [ROUTES.Inference, ROUTES.Models];
+
+const isMachineLearningRoute = (pluginRoute: string | undefined): boolean =>
+  pluginRoute !== undefined &&
+  ML_ROUTE_PREFIXES.some((prefix) => pluginRoute === prefix || pluginRoute.startsWith(`${prefix}/`));
+
+/**
+ * Notice shown instead of the Machine Learning pages while the service URLs are not set. Only admins can
+ * change the plugin configuration, so the others are told to ask one.
+ */
+function MachineLearningNotConfigured() {
+  const { canConfigure } = getOpenTwinsPermissions();
+  return (
+    <Alert severity="info" title="Machine Learning is not configured">
+      <p>
+        Machine Learning is optional. To use it, set all the Machine Learning URLs in the plugin configuration.
+      </p>
+      {canConfigure ? (
+        // assureBaseUrl keeps the link working when Grafana is served under a sub path
+        <LinkButton href={locationUtil.assureBaseUrl(PLUGIN_CONFIG_URL)} icon="cog" variant="secondary" size="sm">
+          Go to configuration
+        </LinkButton>
+      ) : (
+        <p>Ask a Grafana administrator to enable it in the plugin configuration.</p>
+      )}
     </Alert>
   );
 }
@@ -207,10 +258,10 @@ const getRedirectRoute = (pluginRoute: string): string | undefined => {
 
 function AppWithScenes() {
   const scene = useSceneApp(getSceneApp);
+  const jsonData = usePluginMeta()?.jsonData as JsonData | undefined;
   const styles = useStyles2(getStyles);
   const basePath = `/a/${pluginJson.id}`;
   const { pathname, search } = useLocation();
-  const browserScroll = isBrowserScrollPage(pathname, basePath) ? styles.browserScroll : '';
   const pluginRoute = getPluginRoute(pathname, basePath);
   const redirectRoute = pluginRoute === undefined ? undefined : getRedirectRoute(pluginRoute);
 
@@ -218,9 +269,13 @@ function AppWithScenes() {
     return <Navigate to={`${prefixRoute(redirectRoute)}${search}`} replace />;
   }
 
+  const showMachineLearningNotice = isMachineLearningRoute(pluginRoute) && !isMachineLearningConfigured(jsonData);
   const editorOnlyPage = getOpenTwinsPermissions().canEdit
     ? undefined
     : EDITOR_ONLY_PAGES.find(({ pattern }) => pluginRoute !== undefined && pattern.test(pluginRoute));
+  const showsNotice = showMachineLearningNotice || editorOnlyPage !== undefined;
+  // A notice replacing a form is short: letting it shrink the layout would leave Grafana's grey canvas below it
+  const browserScroll = !showsNotice && isBrowserScrollPage(pathname, basePath) ? styles.browserScroll : '';
 
   return (
     <div className={`${styles.appContainer} ${browserScroll} otv2-intial`}>
@@ -230,7 +285,11 @@ function AppWithScenes() {
 
         {/* Scene Render Area */}
         <div className={`${styles.sceneContainer} ${browserScroll} scene-initial`}>
-          {editorOnlyPage ? (
+          {showMachineLearningNotice ? (
+            <div className={styles.centeredNotice}>
+              <MachineLearningNotConfigured />
+            </div>
+          ) : editorOnlyPage ? (
             <EditorRoleRequired listRoute={editorOnlyPage.listRoute} listLabel={editorOnlyPage.listLabel} />
           ) : (
             <scene.Component model={scene} />
@@ -242,6 +301,8 @@ function AppWithScenes() {
 }
 
 function App(props: AppRootProps) {
+  // Rendering is the only moment the settings are at hand; scenes read them later through this
+  rememberPluginJsonData(props.meta?.jsonData as JsonData | undefined);
   return (
     <PluginPropsContext.Provider value={props}>
       <AppWithScenes />

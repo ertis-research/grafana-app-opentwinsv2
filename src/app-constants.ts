@@ -2,6 +2,9 @@ import pluginJson from './plugin.json';
 
 export const PLUGIN_BASE_URL = `/a/${pluginJson.id}`;
 
+/** Configuration page of the plugin (admins only), where the service URLs are set. */
+export const PLUGIN_CONFIG_URL = `/plugins/${pluginJson.id}?page=configuration`;
+
 export enum ROUTES {
   Overview = 'overview',
   Things = 'things',

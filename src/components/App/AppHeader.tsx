@@ -3,8 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { Dropdown, Icon, IconButton, Menu, useStyles2 } from '@grafana/ui';
 import { locationService } from '@grafana/runtime';
 import logoSrc from '../../img/logo.svg';
-import pluginJson from 'plugin.json';
-import { NAV_GROUPS, ROUTES } from 'app-constants';
+import { NAV_GROUPS, PLUGIN_CONFIG_URL, ROUTES } from 'app-constants';
 import { getAppHeaderStyles } from './AppHeader.styles';
 import { getOpenTwinsPermissions } from 'utils/utils.permissions';
 
@@ -160,8 +159,8 @@ export const AppHeader = ({ basePath }: AppHeaderProps) => {
       <div className={styles.actionsContainer}>
         {canConfigure && (
           <a
-            href={`/plugins/${pluginJson.id}?page=configuration`}
-            onClick={(e) => handleNavigation(e, `/plugins/${pluginJson.id}?page=configuration`)}
+            href={PLUGIN_CONFIG_URL}
+            onClick={(e) => handleNavigation(e, PLUGIN_CONFIG_URL)}
             title="Plugin Configuration"
           >
             <Icon

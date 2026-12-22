@@ -8,16 +8,7 @@ import { testIds } from '../testIds';
 import { FormSection } from '../forms/FormSection';
 import { describeApiError } from '../../services/baseClient';
 import { getOpenTwinsPermissions } from '../../utils/utils.permissions';
-
-/** Non-sensitive plugin settings saved in Grafana. Each URL is read by a route of `plugin.json` (the plugin proxy). */
-type JsonData = {
-  apiUrl?: string;
-  mlApiUrl?: string;
-  inferencePipelinesApiUrl?: string;
-  /** Former name of `inferencePipelinesApiUrl`; only read so that saving the form migrates it. */
-  opentrackApiUrl?: string;
-  bentloyApiUrl?: string;
-};
+import type { JsonData } from '../../types/pluginSettings.types';
 
 /** Settings key of each service URL; it is also the key of its connection status. */
 type ServiceUrlKey = 'apiUrl' | 'mlApiUrl' | 'inferencePipelinesApiUrl' | 'bentloyApiUrl';

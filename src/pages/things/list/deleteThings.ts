@@ -2,6 +2,7 @@ import { isNotFound } from 'services/baseClient';
 import { inferencePipelinesService } from 'services/inferencePipelinesService';
 import { thingService } from 'services/thingService';
 import { isPipelineThing, isPipelineThingId } from 'pages/machineLearning/pipelines/pipelineThing';
+import { isMachineLearningConfiguredNow } from 'utils/utils.plugin';
 import type { WoTThing } from 'types/wot.types';
 
 /**
@@ -16,10 +17,15 @@ export const isPipelineToDelete = (thingId: string, thingsOnPage: Array<Pick<WoT
 /**
  * Deletes a Thing of the Things list. A pipeline also has a CronJob and a database row, so it goes through the
  * pipelines API; if that does not know it (404, e.g. its row is gone but its Thing was left behind), the Thing
- * is deleted from the Things service.
+ * is deleted from the Things service. Without Machine Learning configured the pipelines API is unreachable, so
+ * the Thing is deleted directly.
  */
-export async function deleteThingOrPipeline(thingId: string, isPipeline: boolean): Promise<void> {
-  if (!isPipeline) {
+export async function deleteThingOrPipeline(
+  thingId: string,
+  isPipeline: boolean,
+  isMachineLearningAvailable: boolean = isMachineLearningConfiguredNow()
+): Promise<void> {
+  if (!isPipeline || !isMachineLearningAvailable) {
     await thingService.deleteThing(thingId);
     return;
   }

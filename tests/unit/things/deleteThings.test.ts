@@ -33,9 +33,15 @@ describe('deleteThingOrPipeline', () => {
   });
 
   it('deletes a pipeline through the pipelines API only', async () => {
-    await deleteThingOrPipeline(PIPELINE_ID, true);
+    await deleteThingOrPipeline(PIPELINE_ID, true, true);
     expect(deletePipeline).toHaveBeenCalledWith(PIPELINE_ID);
     expect(deleteThing).not.toHaveBeenCalled();
+  });
+
+  it('deletes a pipeline Thing directly when Machine Learning is not configured', async () => {
+    await deleteThingOrPipeline(PIPELINE_ID, true, false);
+    expect(deleteThing).toHaveBeenCalledWith(PIPELINE_ID);
+    expect(deletePipeline).not.toHaveBeenCalled();
   });
 
   it('deletes any other Thing through the Things service', async () => {
@@ -46,13 +52,13 @@ describe('deleteThingOrPipeline', () => {
 
   it('deletes the leftover Thing when the pipelines API does not know the pipeline (404)', async () => {
     deletePipeline.mockRejectedValue({ status: 404 });
-    await deleteThingOrPipeline(PIPELINE_ID, true);
+    await deleteThingOrPipeline(PIPELINE_ID, true, true);
     expect(deleteThing).toHaveBeenCalledWith(PIPELINE_ID);
   });
 
   it('does not touch the Thing when the pipelines API fails otherwise, and reports it', async () => {
     deletePipeline.mockRejectedValue({ status: 502 });
-    await expect(deleteThingOrPipeline(PIPELINE_ID, true)).rejects.toMatchObject({ status: 502 });
+    await expect(deleteThingOrPipeline(PIPELINE_ID, true, true)).rejects.toMatchObject({ status: 502 });
     expect(deleteThing).not.toHaveBeenCalled();
   });
 });
